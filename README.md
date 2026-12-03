@@ -122,7 +122,7 @@ Create the graph once, at startup and outside any transaction, with
 
 Generate sqlc and gqlc into separate packages: gqlc refuses an output
 directory holding sqlc's files, and sqlc run after gqlc overwrites
-gqlc's `db.go` and `models.go`. Share one pool (with `SessionInit`) and
+gqlc's `db.go`, `models.go` and `querier.go`. Share one pool (with `SessionInit`) and
 one transaction, opened either way; call order inside it does not
 matter.
 

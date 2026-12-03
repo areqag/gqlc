@@ -70,13 +70,6 @@ var txSurfaceNames = []string{
 // would either collide with the real ones or hand the core back out.
 var txCoreLifecycleNames = []string{"Begin", "Commit", "Rollback", "Queries", "WithTx"}
 
-// txPrivateBeginErrors are the errors.New literals inside Begin that one
-// backend emits and the other does not. AGE's `DBTX` seam admits a caller
-// fake that cannot begin a transaction, so AGE must answer that case;
-// neo4j's driverDB always can, so no counterpart exists there (spec §4.3).
-// That is a body difference, not a surface difference, which is why it is
-// declared here rather than compared across backends — but it is declared
-// exhaustively, so a third literal appearing on either side fails.
 // txDriverEmbeds is the one embed beside the core each backend's Tx may
 // carry. AGE's Tx embeds the pgx.Tx it runs on, so a *Tx is itself a
 // pgx.Tx that other pgx code can join; the method set that adds is
@@ -89,6 +82,13 @@ var txDriverEmbeds = map[string]string{
 	"apache-age-pgx-v5": "pgx.Tx",
 }
 
+// txPrivateBeginErrors are the errors.New literals inside Begin that one
+// backend emits and the other does not. AGE's `DBTX` seam admits a caller
+// fake that cannot begin a transaction, so AGE must answer that case;
+// neo4j's driverDB always can, so no counterpart exists there (spec §4.3).
+// That is a body difference, not a surface difference, which is why it is
+// declared here rather than compared across backends — but it is declared
+// exhaustively, so a third literal appearing on either side fails.
 var txPrivateBeginErrors = map[string][]string{
 	"neo4j-go-v5":       {},
 	"apache-age-pgx-v5": {"gqlc: the DBTX bound by New cannot begin a transaction"},

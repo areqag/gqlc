@@ -119,8 +119,11 @@ var ErrTxDone = errors.New("gqlc: transaction has already been committed or roll
 // New(tx). Commit and Rollback are this type's own, with the semantics
 // documented on them. Ending the transaction through the embedded value
 // directly bypasses them: a later Commit then returns pgx's closed-
-// transaction error rather than ErrTxDone. The promoted Begin is pgx's
-// savepoint and returns a pgx.Tx, not a *Tx.
+// transaction error rather than ErrTxDone. The reverse holds too: Commit
+// on a Tx finished through its own methods returns ErrTxDone, which is
+// not pgx.ErrTxClosed, so pgx code testing for that sentinel does not
+// see it. The promoted Begin is pgx's savepoint and returns a pgx.Tx,
+// not a *Tx.
 type Tx struct {
 	queries
 	pgx.Tx

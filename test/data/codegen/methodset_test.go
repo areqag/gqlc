@@ -63,7 +63,7 @@ func TestTxMethodSet(t *testing.T) {
 	reserved := codegenMapKeys(t, "reservedIdentifiers")
 	driver := codegenMapKeys(t, "txDriverMethods")
 	for _, name := range pgxTxMethods {
-		require.True(t, slices.Contains(reserved, name) != slices.Contains(driver, name),
+		require.NotEqual(t, slices.Contains(reserved, name), slices.Contains(driver, name),
 			"pgx.Tx method %s must be refused as a query name by exactly one of reservedIdentifiers and txDriverMethods in internal/codegen/prepare.go; a query taking it otherwise generates an AGE package that does not compile", name)
 	}
 	for _, name := range driver {

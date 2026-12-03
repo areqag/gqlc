@@ -32,7 +32,10 @@ func NewShared(tx pgx.Tx, users *sqldb.Queries, graph *graphdb.Queries) Shared {
 
 // Owned is both query sets over a transaction graphdb's Begin opened. A
 // *graphdb.Tx is a pgx.Tx, so sqlc's WithTx takes it; Commit and
-// Rollback are the *graphdb.Tx's.
+// Rollback are the *graphdb.Tx's. gqlc's query methods are promoted one
+// level deeper here than sqlc's, so a query name both generators emit
+// resolves to sqlc's without a compile error; in Shared the same clash
+// does not compile.
 type Owned struct {
 	*graphdb.Tx
 	*sqldb.Queries

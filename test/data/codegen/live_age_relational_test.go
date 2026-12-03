@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/appdb"
@@ -184,6 +185,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 						}
 
 						require.NoError(t, finish(commit))
+						requireNoOpenTransaction(ctx, t, pool)
 
 						for _, id := range userIDs {
 							got, err := users.GetUserName(ctx, id)
@@ -220,4 +222,17 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 			}
 		})
 	})
+}
+
+// requireNoOpenTransaction asks the server whether any session of the app
+// role is still inside a transaction. A row's absence checks cannot tell a
+// rolled-back transaction from one that was abandoned or never ended:
+// neither shows its writes to the pool.
+func requireNoOpenTransaction(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	var open int
+	require.NoError(t, pool.QueryRow(ctx,
+		"SELECT count(*) FROM pg_stat_activity WHERE usename = $1 AND state LIKE 'idle in transaction%'", ageAppRole,
+	).Scan(&open))
+	require.Zero(t, open, "a session is still inside a transaction after the row finished it")
 }
