@@ -76,7 +76,7 @@ func TestAGEExplainsAConnectionThatSkippedSessionInit(t *testing.T) {
 			require.NoError(t, q.EnsureGraph(ctx), "ensure graph %s", graph)
 			t.Cleanup(func() { require.NoError(t, q.DropGraph(ctx), "drop graph %s", graph) })
 		}
-		require.NoError(t, graphdb.New(pool, populated).CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "a"}))
+		require.NoError(t, graphdb.New(pool, populated).CreatePerson(ctx, graphdb.CreatePersonParams{ID: 1, Name: "a"}))
 
 		skipped := connectWithoutSessionInit(ctx, t, dsn)
 		tag := "x"
@@ -91,7 +91,7 @@ func TestAGEExplainsAConnectionThatSkippedSessionInit(t *testing.T) {
 				return err
 			}},
 			{"first CREATE of a label", "graphdb", "42704", func() error {
-				return graphdb.New(skipped, unlabelled).CreatePerson(ctx, graphdb.CreatePersonParams{Id: 2, Name: "b"})
+				return graphdb.New(skipped, unlabelled).CreatePerson(ctx, graphdb.CreatePersonParams{ID: 2, Name: "b"})
 			}},
 			{"EnsureGraph of a new graph", "graphdb", "42704", func() error {
 				return graphdb.New(skipped, "gqlc_hint_new").EnsureGraph(ctx)
@@ -151,7 +151,7 @@ func TestAGEExplainsAConnectionThatSkippedSessionInit(t *testing.T) {
 		q := graphdb.New(pool, graph)
 		require.NoError(t, q.EnsureGraph(ctx))
 		t.Cleanup(func() { require.NoError(t, q.DropGraph(ctx), "drop graph %s", graph) })
-		require.NoError(t, q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "a"}))
+		require.NoError(t, q.CreatePerson(ctx, graphdb.CreatePersonParams{ID: 1, Name: "a"}))
 
 		skipped := connectWithoutSessionInit(ctx, t, dsn)
 		_, err := graphdb.New(skipped, graph).GetPersonName(ctx, 1)

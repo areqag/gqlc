@@ -75,7 +75,7 @@ func TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors(t *testing.T) {
 			q := graphdb.New(failingDB{err: pgErr}, "gqlc_hint")
 
 			calls := map[string]error{
-				"exec":         q.CreatePerson(context.Background(), graphdb.CreatePersonParams{Id: 1, Name: "a"}),
+				"exec":         q.CreatePerson(context.Background(), graphdb.CreatePersonParams{ID: 1, Name: "a"}),
 				"one":          func() error { _, err := q.GetPersonName(context.Background(), 1); return err }(),
 				"ensure graph": q.EnsureGraph(context.Background()),
 			}
