@@ -87,3 +87,32 @@ func TestFoldPreservesTokens(t *testing.T) {
 		}
 	}
 }
+
+// TestStreamFoldsEveryClass pins the fold itself, which TestFoldPreservesTokens
+// cannot: a rune left unfolded keeps every token too, and only costs time. It
+// checks the raised DFA-edge bound and, for one rune per class in each table,
+// the symbol the lexer is shown. Class 0 is probed with U+FFFD and with an
+// invalid byte, which decodes to it. Whether the parsers read through Stream at
+// all is carried by the timed gqlc-jjot2.17 fuzz seeds, not here.
+func TestStreamFoldsEveryClass(t *testing.T) {
+	require.Equal(t, lexfold.MaxDFAEdge, antlr.LexerATNSimulatorMaxDFAEdge)
+	probes := map[uint8][]string{0: {"�", "\x9f"}}
+	for _, rg := range lexfold.Ranges {
+		if _, ok := probes[rg.Class]; !ok {
+			probes[rg.Class] = []string{string(rg.Lo)}
+		}
+	}
+	for name, table := range map[string]lexfold.Table{"gql": lexfold.GQL, "cypher": lexfold.Cypher} {
+		require.Len(t, probes, len(table), "%s: a class with no range to probe", name)
+		for class, ins := range probes {
+			for _, in := range ins {
+				want := table[class]
+				if want == lexfold.Keep {
+					want = []rune(in)[0]
+				}
+				got := lexfold.NewStream(strings.NewReader(in), table).LA(1)
+				require.Equal(t, int(want), got, "%s class %d input %q", name, class, in)
+			}
+		}
+	}
+}

@@ -57,7 +57,8 @@ type parseResult struct {
 // error, a cost lexfold does not remove, and at 256 KiB that alone took the
 // GQL twin of this seed past Guard's limit on CI runners (bd gqlc-opakn). A
 // valid non-Latin-1 run costs about what ASCII does with lexfold, and seconds
-// without it.
+// without it. lexfold's TestStreamFoldsEveryClass pins the fold for every
+// class; this seed is what shows the parser reads through lexfold.Stream.
 func FuzzCypherParse(f *testing.F) {
 	fuzzkit.SeedFiles(f,
 		"../../../test/data/resolver/valid/*.cypher",
