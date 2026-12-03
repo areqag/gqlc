@@ -1,8 +1,12 @@
 package fixtures_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -43,13 +47,29 @@ var (
 // transaction, because that boundness is a dynamic-type fact no method
 // set can express. The live battery's
 // txBeginIsRefusedOnATransactionBoundHandle holds that half.
+//
+// It also holds codegen's Phase A refusals to pgx.Tx. Every pgx.Tx method
+// is promoted into the AGE *Tx beside the query methods, so a query
+// taking one of those names is ambiguous there and the emitted package
+// fails to compile at its own pins. The names are read out of
+// internal/codegen/prepare.go — this module does not depend on the root
+// one — and each pgx.Tx method must be refused by exactly one of
+// reservedIdentifiers and txDriverMethods, with txDriverMethods naming
+// nothing else.
 func TestTxMethodSet(t *testing.T) {
-	// pgxTxMethods is pgx.Tx's method set, written out so that a pgx
-	// release changing it reddens here. Every name not already in the
-	// reserved set is in codegen's txDriverMethods, which refuses a
-	// query taking it.
-	pgxTxMethods := []string{"Begin", "Commit", "Conn", "CopyFrom", "Exec", "LargeObjects", "Prepare", "Query", "QueryRow", "Rollback", "SendBatch"}
-	require.Equal(t, pgxTxMethods, methodNames(reflect.TypeOf((*pgx.Tx)(nil)).Elem()))
+	pgxTxMethods := methodNames(reflect.TypeOf((*pgx.Tx)(nil)).Elem())
+	require.NotEmpty(t, pgxTxMethods)
+
+	reserved := codegenMapKeys(t, "reservedIdentifiers")
+	driver := codegenMapKeys(t, "txDriverMethods")
+	for _, name := range pgxTxMethods {
+		require.True(t, slices.Contains(reserved, name) != slices.Contains(driver, name),
+			"pgx.Tx method %s must be refused as a query name by exactly one of reservedIdentifiers and txDriverMethods in internal/codegen/prepare.go; a query taking it otherwise generates an AGE package that does not compile", name)
+	}
+	for _, name := range driver {
+		require.Contains(t, pgxTxMethods, name,
+			"txDriverMethods refuses %s, which pgx.Tx does not declare", name)
+	}
 
 	queryMethods := []string{"GetPersonName", "RemovePerson"}
 	tests := []struct {
@@ -116,4 +136,46 @@ func methodNames(typ reflect.Type) []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// codegenPrepareFile is the root module's Phase A source, read as text
+// because this module does not depend on the root one.
+const codegenPrepareFile = "../../../internal/codegen/prepare.go"
+
+// codegenMapKeys returns the string keys of the package-level map literal
+// named varName in codegenPrepareFile, sorted.
+func codegenMapKeys(t *testing.T, varName string) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), codegenPrepareFile, nil, parser.SkipObjectResolution)
+	require.NoError(t, err)
+	var keys []string
+	found := false
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			vs, ok := spec.(*ast.ValueSpec)
+			if !ok || len(vs.Names) != 1 || vs.Names[0].Name != varName || len(vs.Values) != 1 {
+				continue
+			}
+			lit, ok := vs.Values[0].(*ast.CompositeLit)
+			require.True(t, ok, "%s is not a composite literal", varName)
+			found = true
+			for _, elt := range lit.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				require.True(t, ok, "%s holds a non-keyed element", varName)
+				bl, ok := kv.Key.(*ast.BasicLit)
+				require.True(t, ok && bl.Kind == token.STRING, "%s has a key that is not a string literal", varName)
+				key, err := strconv.Unquote(bl.Value)
+				require.NoError(t, err)
+				keys = append(keys, key)
+			}
+		}
+	}
+	require.True(t, found, "%s declares no var %s", codegenPrepareFile, varName)
+	require.NotEmpty(t, keys, "%s is empty", varName)
+	slices.Sort(keys)
+	return keys
 }

@@ -114,8 +114,9 @@ var reservedIdentifiers = map[string]identifierScope{
 // method set, and the emitted package no longer compiles. Refused on
 // every target, as reservedIdentifiers is (D2 Resolved). None of them is
 // a declaration the emitter writes, so they stay out of that set and its
-// golden sweeps; TestTxMethodSet in test/data/codegen holds this list to
-// pgx.Tx's method set.
+// golden sweeps. TestTxMethodSet in test/data/codegen reads this literal
+// and reservedIdentifiers out of this file and requires every pgx.Tx
+// method to be in exactly one of them, and this one to name nothing else.
 var txDriverMethods = map[string]struct{}{
 	"Conn":         {},
 	"CopyFrom":     {},
