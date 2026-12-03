@@ -1794,8 +1794,8 @@ func justifiedByQuerySource(src string) bool {
 //
 // Membership is all this asserts. The scope column is held by the sweep
 // above, which covers any name once it is a row. A method is recorded
-// whatever its receiver, and exportedness rather than the receiver is
-// what the filter below applies, so an exported method on a receiver
+// whatever its receiver, unpromotedReceivers' aside, and exportedness
+// rather than the receiver is what the filter below applies, so an exported method on a receiver
 // other than *Queries is forced into reservedIdentifiers, where Phase A
 // refuses a query on membership alone. Two are, both on *Tx: Commit and
 // Rollback. That is correct rather than tolerated — a query taking one
@@ -1872,7 +1872,7 @@ func TestFixedDeclarationSweepEqualsTheReservedSet(t *testing.T) {
 			declaredBy[base] = map[string]map[string]bool{}
 		}
 		emittedBy[base][fixture] = true
-		eachDecl(file, func(name string, _ codegen.IdentifierScope) {
+		eachDecl(withoutUnpromotedMethods(file), func(name string, _ codegen.IdentifierScope) {
 			if !ast.IsExported(name) {
 				return
 			}
@@ -2017,6 +2017,31 @@ func namedType(expr ast.Expr) (string, bool) {
 	}
 }
 
+// unpromotedReceivers are the emitted types that carry exported methods
+// and do not embed queryCoreType, by decision. A query on the core
+// neither promotes into one nor is shadowed by it, so its methods owe no
+// reservedIdentifiers row and the fixed-declaration sweep skips them.
+//
+// pgxSentinel is apache-age-pgx-v5's: its Unwrap is the errors-package
+// protocol that lets ErrNoRows and ErrTxDone match pgx's sentinels
+// (bd gqlc-w5del), and the name is fixed by that protocol, not chosen.
+var unpromotedReceivers = map[string]bool{"pgxSentinel": true}
+
+// withoutUnpromotedMethods is file without the methods declared on an
+// unpromotedReceivers type. The copy is shallow; file is not modified.
+func withoutUnpromotedMethods(file *ast.File) *ast.File {
+	out := *file
+	out.Decls = slices.DeleteFunc(slices.Clone(file.Decls), func(decl ast.Decl) bool {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
+			return false
+		}
+		recv, ok := namedType(fn.Recv.List[0].Type)
+		return ok && unpromotedReceivers[recv]
+	})
+	return &out
+}
+
 // TestSweptMethodReceiversEmbedTheQueryCore fences the antecedent that
 // makes the sweep above correct.
 //
@@ -2103,8 +2128,16 @@ func TestSweptMethodReceiversEmbedTheQueryCore(t *testing.T) {
 	}
 
 	checked := 0
+	unpromotedSeen := map[string]bool{}
 	for _, dir := range slices.Sorted(maps.Keys(receivers)) {
 		for _, recv := range slices.Sorted(maps.Keys(receivers[dir])) {
+			if unpromotedReceivers[recv] {
+				require.Falsef(t, embedsCore[dir][recv],
+					"%s: %s embeds %s, so its methods are promoted query-surface and belong in the sweep; remove it from unpromotedReceivers",
+					dir, recv, queryCoreType)
+				unpromotedSeen[recv] = true
+				continue
+			}
 			checked++
 			require.Truef(t, embedsCore[dir][recv],
 				"%s declares exported method %s on %s, which does not embed %s. The fixed-declaration sweep will demand a reservedIdentifiers row for %s, and Phase A then refuses any query of that name — but a query emitted on the core neither promotes into %s nor is shadowed by it, so that refusal rejects a name which generates fine. Either %s embeds the core, or %s must be excluded from the sweep rather than reserved",
@@ -2114,6 +2147,11 @@ func TestSweptMethodReceiversEmbedTheQueryCore(t *testing.T) {
 	require.NotZero(t, checked,
 		"no golden under %s declares an exported method in a fixedDeclarationFiles file, so this fence excluded nothing; the emitter stopped emitting the fixed method surface, or fixedDeclarationFiles no longer names the file carrying it",
 		goldenCorpusGlob)
+	for _, recv := range slices.Sorted(maps.Keys(unpromotedReceivers)) {
+		require.Truef(t, unpromotedSeen[recv],
+			"no golden under %s declares an exported method on %s, so excluding it from the sweep excludes nothing; the name is stale",
+			goldenCorpusGlob, recv)
+	}
 }
 
 // allCapsNameFixture builds a one-node schema, optionally with one edge

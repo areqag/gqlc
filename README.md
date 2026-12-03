@@ -138,6 +138,11 @@ users := sqldb.New(pool).WithTx(gtx)
 // ... gtx.Commit(ctx)
 ```
 
+One not-found check serves both packages: `errors.Is(err, pgx.ErrNoRows)`
+holds for gqlc's `ErrNoRows` as for sqlc's, and `errors.Is(err,
+pgx.ErrTxClosed)` holds for the `ErrTxDone` a finished `*graphdb.Tx`'s
+`Commit` returns. Both still match their own sentinels too.
+
 [test/data/codegen/examples/age-with-sqlc](test/data/codegen/examples/age-with-sqlc) is the runnable
 version, including one struct embedding both query sets so a single
 value carries the whole transaction.

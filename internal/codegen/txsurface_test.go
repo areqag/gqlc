@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"go/types"
 	"maps"
 	"slices"
 	"strconv"
@@ -452,7 +453,7 @@ func extractTxSurface(t *testing.T, target string) txSurface {
 						out.names = append(out.names, "var ErrTxDone")
 						require.Less(t, i, len(s.Values),
 							"%s: ErrTxDone is declared with no value", target)
-						out.errTxDone = errorsNewLiteral(t, s.Values[i])
+						out.errTxDone = sentinelMessage(t, s.Values[i])
 					}
 				}
 			}
@@ -550,6 +551,20 @@ func beginRefusals(t *testing.T, d *ast.FuncDecl) []string {
 	})
 	slices.Sort(out)
 	return out
+}
+
+// sentinelMessage reads the message out of a sentinel's value: an
+// errors.New(...) call, or apache-age-pgx-v5's pgxSentinel literal, whose
+// first element is that call and whose second is the pgx sentinel it
+// unwraps to.
+func sentinelMessage(t *testing.T, expr ast.Expr) string {
+	t.Helper()
+	if lit, ok := expr.(*ast.CompositeLit); ok {
+		require.Equal(t, "pgxSentinel", types.ExprString(lit.Type), "a sentinel literal of an unknown type")
+		require.Len(t, lit.Elts, 2, "pgxSentinel takes its message and the pgx sentinel")
+		return errorsNewLiteral(t, lit.Elts[0])
+	}
+	return errorsNewLiteral(t, expr)
 }
 
 // errorsNewLiteral reads the message out of an errors.New(...) call. It

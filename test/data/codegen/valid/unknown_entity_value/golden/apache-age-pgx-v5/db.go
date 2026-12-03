@@ -12,9 +12,21 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// pgxSentinel is a sentinel of this package that unwraps to the pgx
+// sentinel of the same meaning, so one errors.Is check serves errors from
+// this package and from other pgx code, sqlc's included. It keeps its own
+// message, and == against the exported variable still holds.
+type pgxSentinel struct {
+	error
+	pgx error
+}
+
+func (e pgxSentinel) Unwrap() error { return e.pgx }
+
 // ErrNoRows is returned by a :one method when the query produced zero
-// rows. Callers branch with errors.Is.
-var ErrNoRows = errors.New("gqlc: no rows in result set")
+// rows. Callers branch with errors.Is, which matches it against
+// pgx.ErrNoRows too.
+var ErrNoRows error = pgxSentinel{errors.New("gqlc: no rows in result set"), pgx.ErrNoRows}
 
 // ErrMultipleResults is returned by a :one method when the query
 // produced more than one row. Callers branch with errors.Is.
@@ -110,7 +122,8 @@ func (q *queries) cypherStmt(tag, text, record string) (string, error) {
 // ErrTxDone is returned by Commit when the transaction has already
 // been committed or rolled back. Rollback on a finished transaction
 // returns nil instead, so a deferred tx.Rollback(ctx) is always safe.
-var ErrTxDone = errors.New("gqlc: transaction has already been committed or rolled back")
+// errors.Is matches it against pgx.ErrTxClosed too.
+var ErrTxDone error = pgxSentinel{errors.New("gqlc: transaction has already been committed or rolled back"), pgx.ErrTxClosed}
 
 // Tx is an open write transaction on the graph its Queries was bound to.
 // Begin is the only constructor; the zero value is not usable. Finish it
@@ -127,10 +140,10 @@ var ErrTxDone = errors.New("gqlc: transaction has already been committed or roll
 // New(tx). Commit and Rollback are this type's own, with the semantics
 // documented on them. Ending the transaction through the embedded value
 // directly bypasses them: a later Commit then returns pgx's closed-
-// transaction error rather than ErrTxDone. The reverse holds too: Commit
-// on a Tx finished through its own methods returns ErrTxDone, which is
-// not pgx.ErrTxClosed, so pgx code testing for that sentinel does not
-// see it. The promoted Begin is pgx's savepoint and returns a pgx.Tx,
+// transaction error rather than ErrTxDone. Commit on a Tx finished
+// through its own methods returns ErrTxDone, which errors.Is matches
+// against pgx.ErrTxClosed, so pgx code testing for that sentinel sees it.
+// The promoted Begin is pgx's savepoint and returns a pgx.Tx,
 // not a *Tx.
 type Tx struct {
 	queries

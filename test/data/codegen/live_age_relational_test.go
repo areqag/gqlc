@@ -210,6 +210,33 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 			}
 		}
 
+		// A caller holding the union writes one not-found check and one
+		// finished-transaction check, pgx's, whichever package answered and
+		// whichever way the transaction was opened (bd gqlc-w5del).
+		for _, dir := range directions {
+			t.Run(dir.name+"/pgx sentinels match both packages", func(t *testing.T) {
+				q, finish := dir.open(t)
+				const absent = -1
+				_, sqlErr := q.GetUserName(ctx, absent)
+				require.ErrorIs(t, sqlErr, pgx.ErrNoRows, "sqlc's not-found")
+				_, gqlcErr := q.GetPersonName(ctx, absent)
+				require.ErrorIs(t, gqlcErr, pgx.ErrNoRows, "gqlc's not-found, under pgx's check")
+				require.ErrorIs(t, gqlcErr, graphdb.ErrNoRows, "gqlc's not-found, under its own check")
+
+				require.NoError(t, finish(true))
+				require.ErrorIs(t, finish(true), pgx.ErrTxClosed, "a second Commit, under pgx's check")
+			})
+		}
+		t.Run("a finished gqlc Tx's Commit is ErrTxDone and pgx.ErrTxClosed", func(t *testing.T) {
+			gtx, err := people.Begin(ctx)
+			require.NoError(t, err)
+			rollbackAtCleanup(ctx, t, gtx)
+			require.NoError(t, gtx.Commit(ctx))
+			err = gtx.Commit(ctx)
+			require.ErrorIs(t, err, graphdb.ErrTxDone)
+			require.ErrorIs(t, err, pgx.ErrTxClosed)
+		})
+
 		// A *graphdb.Tx is a pgx.Tx, so a handle bound to one is
 		// transaction-bound and Begin on it must still be refused.
 		t.Run("Begin is refused on a handle bound to a gqlc Tx", func(t *testing.T) {

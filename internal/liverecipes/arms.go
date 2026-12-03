@@ -77,8 +77,12 @@ var LiveArms = map[string]Arm{
 	// row above rather than paying for an AGE image it never talks to.
 	"TestAGERefusesAUnionParameterOutsideTheDeclaredMemberSet": ArmNeo4j,
 	// The encode half of bd gqlc-3jhv, over a nil DBTX for the same
-	// reason as the row above and in the same cheap half.
+	// reason as the row above and in the same cheap half. Then the AGE
+	// sentinels' match against pgx's (bd gqlc-w5del), read off the example
+	// package with no container; its live half is
+	// TestAGEServesARelationalAppOnTheSamePool.
 	"TestAGEBindsANullElementInAUnionListParameter": ArmNeo4j,
+	"TestAGESentinelsMatchPgxs":                     ArmNeo4j,
 	"TestAGESessionInit":                            ArmAGE,
 	"TestAGERefusesRelationshipTypeAlternation":     ArmAGE,
 	"TestAGERefusesTheFunctionsItDoesNotDefine":     ArmAGE,

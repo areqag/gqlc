@@ -3128,7 +3128,7 @@ func (s *EmissionSuite) callee(call *ast.CallExpr) string {
 // with nothing behind it.
 func (s *EmissionSuite) TestOneMethodsReturnMatchableSentinels() {
 	sentinels := map[string]string{
-		"ErrNoRows":          `var ErrNoRows = errors.New("gqlc: no rows in result set")`,
+		"ErrNoRows":          `var ErrNoRows error = pgxSentinel{errors.New("gqlc: no rows in result set"), pgx.ErrNoRows}`,
 		"ErrMultipleResults": `var ErrMultipleResults = errors.New("gqlc: multiple rows in :one result set")`,
 	}
 

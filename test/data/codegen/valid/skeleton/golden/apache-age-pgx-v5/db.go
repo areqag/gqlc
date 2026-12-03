@@ -11,6 +11,17 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// pgxSentinel is a sentinel of this package that unwraps to the pgx
+// sentinel of the same meaning, so one errors.Is check serves errors from
+// this package and from other pgx code, sqlc's included. It keeps its own
+// message, and == against the exported variable still holds.
+type pgxSentinel struct {
+	error
+	pgx error
+}
+
+func (e pgxSentinel) Unwrap() error { return e.pgx }
+
 // DBTX is the pgx surface the generated methods run against.
 // *pgxpool.Pool, *pgx.Conn and pgx.Tx all satisfy it, so the caller
 // chooses the scope without this package naming a concrete type.
@@ -80,7 +91,8 @@ func (q *queries) boundGraph() (string, error) {
 // ErrTxDone is returned by Commit when the transaction has already
 // been committed or rolled back. Rollback on a finished transaction
 // returns nil instead, so a deferred tx.Rollback(ctx) is always safe.
-var ErrTxDone = errors.New("gqlc: transaction has already been committed or rolled back")
+// errors.Is matches it against pgx.ErrTxClosed too.
+var ErrTxDone error = pgxSentinel{errors.New("gqlc: transaction has already been committed or rolled back"), pgx.ErrTxClosed}
 
 // Tx is an open write transaction on the graph its Queries was bound to.
 // Begin is the only constructor; the zero value is not usable. Finish it
@@ -97,10 +109,10 @@ var ErrTxDone = errors.New("gqlc: transaction has already been committed or roll
 // New(tx). Commit and Rollback are this type's own, with the semantics
 // documented on them. Ending the transaction through the embedded value
 // directly bypasses them: a later Commit then returns pgx's closed-
-// transaction error rather than ErrTxDone. The reverse holds too: Commit
-// on a Tx finished through its own methods returns ErrTxDone, which is
-// not pgx.ErrTxClosed, so pgx code testing for that sentinel does not
-// see it. The promoted Begin is pgx's savepoint and returns a pgx.Tx,
+// transaction error rather than ErrTxDone. Commit on a Tx finished
+// through its own methods returns ErrTxDone, which errors.Is matches
+// against pgx.ErrTxClosed, so pgx code testing for that sentinel sees it.
+// The promoted Begin is pgx's savepoint and returns a pgx.Tx,
 // not a *Tx.
 type Tx struct {
 	queries
