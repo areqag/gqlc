@@ -19,7 +19,7 @@ func (q *queries) Eithers(ctx context.Context) ([]*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Eithers: %w", err)
+		return nil, fmt.Errorf("Eithers: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]*any, 0)
@@ -39,7 +39,7 @@ func (q *queries) Eithers(ctx context.Context) ([]*any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Eithers: %w", err)
+		return nil, fmt.Errorf("Eithers: %w", sessionHint(err))
 	}
 	return out, nil
 }

@@ -51,7 +51,7 @@ func (q *queries) SlotsMatching(ctx context.Context, arg SlotsMatchingParams) ([
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("SlotsMatching: %w", err)
+		return nil, fmt.Errorf("SlotsMatching: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -70,7 +70,7 @@ func (q *queries) SlotsMatching(ctx context.Context, arg SlotsMatchingParams) ([
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("SlotsMatching: %w", err)
+		return nil, fmt.Errorf("SlotsMatching: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -87,7 +87,7 @@ func (q *queries) AllSlots(ctx context.Context) ([]Slot, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AllSlots: %w", err)
+		return nil, fmt.Errorf("AllSlots: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Slot, 0)
@@ -106,7 +106,7 @@ func (q *queries) AllSlots(ctx context.Context) ([]Slot, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AllSlots: %w", err)
+		return nil, fmt.Errorf("AllSlots: %w", sessionHint(err))
 	}
 	return out, nil
 }

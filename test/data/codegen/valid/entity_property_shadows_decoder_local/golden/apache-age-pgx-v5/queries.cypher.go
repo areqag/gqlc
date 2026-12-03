@@ -19,12 +19,12 @@ func (q *queries) OneMarker(ctx context.Context) (Marker, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Marker{}, fmt.Errorf("OneMarker: %w", err)
+		return Marker{}, fmt.Errorf("OneMarker: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Marker{}, fmt.Errorf("OneMarker: %w", err)
+			return Marker{}, fmt.Errorf("OneMarker: %w", sessionHint(err))
 		}
 		return Marker{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) OneMarker(ctx context.Context) (Marker, error) {
 		return Marker{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Marker{}, fmt.Errorf("OneMarker: %w", err)
+		return Marker{}, fmt.Errorf("OneMarker: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Marker{}, fmt.Errorf("OneMarker: column %q is non-nullable but arrived null", "m")
@@ -60,12 +60,12 @@ func (q *queries) OneLink(ctx context.Context) (Links, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Links{}, fmt.Errorf("OneLink: %w", err)
+		return Links{}, fmt.Errorf("OneLink: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Links{}, fmt.Errorf("OneLink: %w", err)
+			return Links{}, fmt.Errorf("OneLink: %w", sessionHint(err))
 		}
 		return Links{}, ErrNoRows
 	}
@@ -77,7 +77,7 @@ func (q *queries) OneLink(ctx context.Context) (Links, error) {
 		return Links{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Links{}, fmt.Errorf("OneLink: %w", err)
+		return Links{}, fmt.Errorf("OneLink: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Links{}, fmt.Errorf("OneLink: column %q is non-nullable but arrived null", "l")

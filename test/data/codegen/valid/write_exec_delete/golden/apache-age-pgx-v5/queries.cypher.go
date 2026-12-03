@@ -22,7 +22,7 @@ func (q *queries) RemovePerson(ctx context.Context, arg int64) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("RemovePerson: %w", err)
+		return fmt.Errorf("RemovePerson: %w", sessionHint(err))
 	}
 	return nil
 }

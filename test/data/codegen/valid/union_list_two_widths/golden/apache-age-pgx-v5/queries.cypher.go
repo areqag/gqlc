@@ -23,12 +23,12 @@ func (q *queries) LedgerWhole(ctx context.Context, arg int64) (Ledger, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+		return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+			return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 		}
 		return Ledger{}, ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) LedgerWhole(ctx context.Context, arg int64) (Ledger, error) {
 		return Ledger{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+		return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Ledger{}, fmt.Errorf("LedgerWhole: column %q is non-nullable but arrived null", "l")
@@ -70,7 +70,7 @@ func (q *queries) LedgerLists(ctx context.Context) ([]LedgerListsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("LedgerLists: %w", err)
+		return nil, fmt.Errorf("LedgerLists: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]LedgerListsRow, 0)
@@ -112,7 +112,7 @@ func (q *queries) LedgerLists(ctx context.Context) ([]LedgerListsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LedgerLists: %w", err)
+		return nil, fmt.Errorf("LedgerLists: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -144,7 +144,7 @@ func (q *queries) LedgersByTags(ctx context.Context, arg *[]any) ([]int64, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("LedgersByTags: %w", err)
+		return nil, fmt.Errorf("LedgersByTags: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -163,7 +163,7 @@ func (q *queries) LedgersByTags(ctx context.Context, arg *[]any) ([]int64, error
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LedgersByTags: %w", err)
+		return nil, fmt.Errorf("LedgersByTags: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -212,7 +212,7 @@ func (q *queries) CreateLedger(ctx context.Context, arg CreateLedgerParams) erro
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("CreateLedger: %w", err)
+		return fmt.Errorf("CreateLedger: %w", sessionHint(err))
 	}
 	return nil
 }

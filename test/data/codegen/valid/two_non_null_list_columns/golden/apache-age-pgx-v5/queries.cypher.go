@@ -24,7 +24,7 @@ func (q *queries) ListyColumns(ctx context.Context) ([]ListyColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("ListyColumns: %w", err)
+		return nil, fmt.Errorf("ListyColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]ListyColumnsRow, 0)
@@ -54,7 +54,7 @@ func (q *queries) ListyColumns(ctx context.Context) ([]ListyColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ListyColumns: %w", err)
+		return nil, fmt.Errorf("ListyColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -76,12 +76,12 @@ func (q *queries) ListyRow(ctx context.Context) (ListyRowRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return ListyRowRow{}, fmt.Errorf("ListyRow: %w", err)
+		return ListyRowRow{}, fmt.Errorf("ListyRow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return ListyRowRow{}, fmt.Errorf("ListyRow: %w", err)
+			return ListyRowRow{}, fmt.Errorf("ListyRow: %w", sessionHint(err))
 		}
 		return ListyRowRow{}, ErrNoRows
 	}
@@ -94,7 +94,7 @@ func (q *queries) ListyRow(ctx context.Context) (ListyRowRow, error) {
 		return ListyRowRow{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return ListyRowRow{}, fmt.Errorf("ListyRow: %w", err)
+		return ListyRowRow{}, fmt.Errorf("ListyRow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return ListyRowRow{}, fmt.Errorf("ListyRow: column %q is non-nullable but arrived null", "tags")
@@ -134,7 +134,7 @@ func (q *queries) ListyMixed(ctx context.Context) ([]ListyMixedRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("ListyMixed: %w", err)
+		return nil, fmt.Errorf("ListyMixed: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]ListyMixedRow, 0)
@@ -174,7 +174,7 @@ func (q *queries) ListyMixed(ctx context.Context) ([]ListyMixedRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ListyMixed: %w", err)
+		return nil, fmt.Errorf("ListyMixed: %w", sessionHint(err))
 	}
 	return out, nil
 }

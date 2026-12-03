@@ -23,12 +23,12 @@ func (q *queries) PersonByStmt(ctx context.Context, arg string) (string, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("PersonByStmt: %w", err)
+		return "", fmt.Errorf("PersonByStmt: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("PersonByStmt: %w", err)
+			return "", fmt.Errorf("PersonByStmt: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) PersonByStmt(ctx context.Context, arg string) (string, error) 
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("PersonByStmt: %w", err)
+		return "", fmt.Errorf("PersonByStmt: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("PersonByStmt: column %q is non-nullable but arrived null", "p.name")
@@ -68,7 +68,7 @@ func (q *queries) PersonByArgs(ctx context.Context, arg string) ([]string, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("PersonByArgs: %w", err)
+		return nil, fmt.Errorf("PersonByArgs: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -87,7 +87,7 @@ func (q *queries) PersonByArgs(ctx context.Context, arg string) ([]string, error
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonByArgs: %w", err)
+		return nil, fmt.Errorf("PersonByArgs: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -108,7 +108,7 @@ func (q *queries) PersonByRows(ctx context.Context, arg string) ([]string, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("PersonByRows: %w", err)
+		return nil, fmt.Errorf("PersonByRows: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -127,7 +127,7 @@ func (q *queries) PersonByRows(ctx context.Context, arg string) ([]string, error
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonByRows: %w", err)
+		return nil, fmt.Errorf("PersonByRows: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -148,12 +148,12 @@ func (q *queries) PersonByRaw0(ctx context.Context, arg string) (string, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("PersonByRaw0: %w", err)
+		return "", fmt.Errorf("PersonByRaw0: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("PersonByRaw0: %w", err)
+			return "", fmt.Errorf("PersonByRaw0: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -165,7 +165,7 @@ func (q *queries) PersonByRaw0(ctx context.Context, arg string) (string, error) 
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("PersonByRaw0: %w", err)
+		return "", fmt.Errorf("PersonByRaw0: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("PersonByRaw0: column %q is non-nullable but arrived null", "p.name")
@@ -193,12 +193,12 @@ func (q *queries) PersonByValue0(ctx context.Context, arg string) (string, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("PersonByValue0: %w", err)
+		return "", fmt.Errorf("PersonByValue0: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("PersonByValue0: %w", err)
+			return "", fmt.Errorf("PersonByValue0: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -210,7 +210,7 @@ func (q *queries) PersonByValue0(ctx context.Context, arg string) (string, error
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("PersonByValue0: %w", err)
+		return "", fmt.Errorf("PersonByValue0: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("PersonByValue0: column %q is non-nullable but arrived null", "p.name")
@@ -237,7 +237,7 @@ func (q *queries) DeleteByStmt(ctx context.Context, arg string) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("DeleteByStmt: %w", err)
+		return fmt.Errorf("DeleteByStmt: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -257,7 +257,7 @@ func (q *queries) DeleteByArgs(ctx context.Context, arg string) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("DeleteByArgs: %w", err)
+		return fmt.Errorf("DeleteByArgs: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -278,12 +278,12 @@ func (q *queries) ConstShadowOne(ctx context.Context, arg string) (string, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("ConstShadowOne: %w", err)
+		return "", fmt.Errorf("ConstShadowOne: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("ConstShadowOne: %w", err)
+			return "", fmt.Errorf("ConstShadowOne: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -295,7 +295,7 @@ func (q *queries) ConstShadowOne(ctx context.Context, arg string) (string, error
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("ConstShadowOne: %w", err)
+		return "", fmt.Errorf("ConstShadowOne: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("ConstShadowOne: column %q is non-nullable but arrived null", "p.name")
@@ -323,7 +323,7 @@ func (q *queries) ConstShadowMany(ctx context.Context, arg string) ([]string, er
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("ConstShadowMany: %w", err)
+		return nil, fmt.Errorf("ConstShadowMany: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -342,7 +342,7 @@ func (q *queries) ConstShadowMany(ctx context.Context, arg string) ([]string, er
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ConstShadowMany: %w", err)
+		return nil, fmt.Errorf("ConstShadowMany: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -362,7 +362,7 @@ func (q *queries) ConstShadowExec(ctx context.Context, arg string) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("ConstShadowExec: %w", err)
+		return fmt.Errorf("ConstShadowExec: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -383,12 +383,12 @@ func (q *queries) ReceiverShadow(ctx context.Context, arg string) (string, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("ReceiverShadow: %w", err)
+		return "", fmt.Errorf("ReceiverShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("ReceiverShadow: %w", err)
+			return "", fmt.Errorf("ReceiverShadow: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -400,7 +400,7 @@ func (q *queries) ReceiverShadow(ctx context.Context, arg string) (string, error
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("ReceiverShadow: %w", err)
+		return "", fmt.Errorf("ReceiverShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("ReceiverShadow: column %q is non-nullable but arrived null", "p.name")
@@ -428,12 +428,12 @@ func (q *queries) ContextShadow(ctx context.Context, arg string) (string, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("ContextShadow: %w", err)
+		return "", fmt.Errorf("ContextShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("ContextShadow: %w", err)
+			return "", fmt.Errorf("ContextShadow: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -445,7 +445,7 @@ func (q *queries) ContextShadow(ctx context.Context, arg string) (string, error)
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("ContextShadow: %w", err)
+		return "", fmt.Errorf("ContextShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("ContextShadow: column %q is non-nullable but arrived null", "p.name")
@@ -473,12 +473,12 @@ func (q *queries) ImportShadow(ctx context.Context, arg string) (string, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("ImportShadow: %w", err)
+		return "", fmt.Errorf("ImportShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("ImportShadow: %w", err)
+			return "", fmt.Errorf("ImportShadow: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -490,7 +490,7 @@ func (q *queries) ImportShadow(ctx context.Context, arg string) (string, error) 
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("ImportShadow: %w", err)
+		return "", fmt.Errorf("ImportShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("ImportShadow: column %q is non-nullable but arrived null", "p.name")
@@ -518,12 +518,12 @@ func (q *queries) HelperShadow(ctx context.Context, arg string) (Person, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Person{}, fmt.Errorf("HelperShadow: %w", err)
+		return Person{}, fmt.Errorf("HelperShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Person{}, fmt.Errorf("HelperShadow: %w", err)
+			return Person{}, fmt.Errorf("HelperShadow: %w", sessionHint(err))
 		}
 		return Person{}, ErrNoRows
 	}
@@ -535,7 +535,7 @@ func (q *queries) HelperShadow(ctx context.Context, arg string) (Person, error) 
 		return Person{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Person{}, fmt.Errorf("HelperShadow: %w", err)
+		return Person{}, fmt.Errorf("HelperShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Person{}, fmt.Errorf("HelperShadow: column %q is non-nullable but arrived null", "p")
@@ -563,12 +563,12 @@ func (q *queries) ErrShadow(ctx context.Context, arg string) (string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("ErrShadow: %w", err)
+		return "", fmt.Errorf("ErrShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("ErrShadow: %w", err)
+			return "", fmt.Errorf("ErrShadow: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -580,7 +580,7 @@ func (q *queries) ErrShadow(ctx context.Context, arg string) (string, error) {
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("ErrShadow: %w", err)
+		return "", fmt.Errorf("ErrShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("ErrShadow: column %q is non-nullable but arrived null", "p.name")
@@ -608,7 +608,7 @@ func (q *queries) RecordsShadow(ctx context.Context, arg string) ([]string, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("RecordsShadow: %w", err)
+		return nil, fmt.Errorf("RecordsShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -627,7 +627,7 @@ func (q *queries) RecordsShadow(ctx context.Context, arg string) ([]string, erro
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("RecordsShadow: %w", err)
+		return nil, fmt.Errorf("RecordsShadow: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -648,7 +648,7 @@ func (q *queries) OutShadow(ctx context.Context, arg string) ([]string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("OutShadow: %w", err)
+		return nil, fmt.Errorf("OutShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -667,7 +667,7 @@ func (q *queries) OutShadow(ctx context.Context, arg string) ([]string, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("OutShadow: %w", err)
+		return nil, fmt.Errorf("OutShadow: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -688,12 +688,12 @@ func (q *queries) BlankShadow(ctx context.Context, arg string) (string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("BlankShadow: %w", err)
+		return "", fmt.Errorf("BlankShadow: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("BlankShadow: %w", err)
+			return "", fmt.Errorf("BlankShadow: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -705,7 +705,7 @@ func (q *queries) BlankShadow(ctx context.Context, arg string) (string, error) {
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("BlankShadow: %w", err)
+		return "", fmt.Errorf("BlankShadow: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("BlankShadow: column %q is non-nullable but arrived null", "p.name")

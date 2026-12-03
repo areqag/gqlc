@@ -28,12 +28,12 @@ func (q *queries) PersonById(ctx context.Context, arg int64) (PersonByIdRow, err
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return PersonByIdRow{}, fmt.Errorf("PersonById: %w", err)
+		return PersonByIdRow{}, fmt.Errorf("PersonById: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return PersonByIdRow{}, fmt.Errorf("PersonById: %w", err)
+			return PersonByIdRow{}, fmt.Errorf("PersonById: %w", sessionHint(err))
 		}
 		return PersonByIdRow{}, ErrNoRows
 	}
@@ -46,7 +46,7 @@ func (q *queries) PersonById(ctx context.Context, arg int64) (PersonByIdRow, err
 		return PersonByIdRow{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return PersonByIdRow{}, fmt.Errorf("PersonById: %w", err)
+		return PersonByIdRow{}, fmt.Errorf("PersonById: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return PersonByIdRow{}, fmt.Errorf("PersonById: column %q is non-nullable but arrived null", "p.name")

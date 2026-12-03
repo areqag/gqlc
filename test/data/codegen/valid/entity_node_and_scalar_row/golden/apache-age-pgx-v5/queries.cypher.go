@@ -24,12 +24,12 @@ func (q *queries) OnePersonWithAge(ctx context.Context) (OnePersonWithAgeRow, er
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", err)
+		return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", err)
+			return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", sessionHint(err))
 		}
 		return OnePersonWithAgeRow{}, ErrNoRows
 	}
@@ -42,7 +42,7 @@ func (q *queries) OnePersonWithAge(ctx context.Context) (OnePersonWithAgeRow, er
 		return OnePersonWithAgeRow{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", err)
+		return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return OnePersonWithAgeRow{}, fmt.Errorf("OnePersonWithAge: column %q is non-nullable but arrived null", "p")

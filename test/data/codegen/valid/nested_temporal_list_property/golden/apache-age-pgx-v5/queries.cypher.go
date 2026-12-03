@@ -19,12 +19,12 @@ func (q *queries) RosterWhole(ctx context.Context) (Roster, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Roster{}, fmt.Errorf("RosterWhole: %w", err)
+		return Roster{}, fmt.Errorf("RosterWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Roster{}, fmt.Errorf("RosterWhole: %w", err)
+			return Roster{}, fmt.Errorf("RosterWhole: %w", sessionHint(err))
 		}
 		return Roster{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) RosterWhole(ctx context.Context) (Roster, error) {
 		return Roster{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Roster{}, fmt.Errorf("RosterWhole: %w", err)
+		return Roster{}, fmt.Errorf("RosterWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Roster{}, fmt.Errorf("RosterWhole: column %q is non-nullable but arrived null", "r")
@@ -70,7 +70,7 @@ func (q *queries) RostersOn(ctx context.Context, arg [][]Date) ([]int64, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("RostersOn: %w", err)
+		return nil, fmt.Errorf("RostersOn: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -89,7 +89,7 @@ func (q *queries) RostersOn(ctx context.Context, arg [][]Date) ([]int64, error) 
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("RostersOn: %w", err)
+		return nil, fmt.Errorf("RostersOn: %w", sessionHint(err))
 	}
 	return out, nil
 }

@@ -19,12 +19,12 @@ func (q *queries) PersonHeight(ctx context.Context) (float32, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return 0, fmt.Errorf("PersonHeight: %w", err)
+		return 0, fmt.Errorf("PersonHeight: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return 0, fmt.Errorf("PersonHeight: %w", err)
+			return 0, fmt.Errorf("PersonHeight: %w", sessionHint(err))
 		}
 		return 0, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) PersonHeight(ctx context.Context) (float32, error) {
 		return 0, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("PersonHeight: %w", err)
+		return 0, fmt.Errorf("PersonHeight: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return 0, fmt.Errorf("PersonHeight: column %q is non-nullable but arrived null", "h")

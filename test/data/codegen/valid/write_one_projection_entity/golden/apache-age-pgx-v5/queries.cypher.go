@@ -28,12 +28,12 @@ func (q *queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Person{}, fmt.Errorf("CreatePerson: %w", err)
+		return Person{}, fmt.Errorf("CreatePerson: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Person{}, fmt.Errorf("CreatePerson: %w", err)
+			return Person{}, fmt.Errorf("CreatePerson: %w", sessionHint(err))
 		}
 		return Person{}, ErrNoRows
 	}
@@ -45,7 +45,7 @@ func (q *queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Per
 		return Person{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Person{}, fmt.Errorf("CreatePerson: %w", err)
+		return Person{}, fmt.Errorf("CreatePerson: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Person{}, fmt.Errorf("CreatePerson: column %q is non-nullable but arrived null", "p")

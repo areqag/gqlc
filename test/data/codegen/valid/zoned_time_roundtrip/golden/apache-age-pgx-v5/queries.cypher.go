@@ -31,7 +31,7 @@ func (q *queries) AddSlot(ctx context.Context, arg AddSlotParams) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("AddSlot: %w", err)
+		return fmt.Errorf("AddSlot: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -56,7 +56,7 @@ func (q *queries) SlotsFrom(ctx context.Context, arg Time) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("SlotsFrom: %w", err)
+		return nil, fmt.Errorf("SlotsFrom: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -75,7 +75,7 @@ func (q *queries) SlotsFrom(ctx context.Context, arg Time) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("SlotsFrom: %w", err)
+		return nil, fmt.Errorf("SlotsFrom: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -96,12 +96,12 @@ func (q *queries) SlotStart(ctx context.Context, arg int64) (Time, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Time{}, fmt.Errorf("SlotStart: %w", err)
+		return Time{}, fmt.Errorf("SlotStart: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Time{}, fmt.Errorf("SlotStart: %w", err)
+			return Time{}, fmt.Errorf("SlotStart: %w", sessionHint(err))
 		}
 		return Time{}, ErrNoRows
 	}
@@ -113,7 +113,7 @@ func (q *queries) SlotStart(ctx context.Context, arg int64) (Time, error) {
 		return Time{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Time{}, fmt.Errorf("SlotStart: %w", err)
+		return Time{}, fmt.Errorf("SlotStart: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Time{}, fmt.Errorf("SlotStart: column %q is non-nullable but arrived null", "startsAt")
@@ -141,12 +141,12 @@ func (q *queries) OneSlot(ctx context.Context, arg int64) (Slot, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Slot{}, fmt.Errorf("OneSlot: %w", err)
+		return Slot{}, fmt.Errorf("OneSlot: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Slot{}, fmt.Errorf("OneSlot: %w", err)
+			return Slot{}, fmt.Errorf("OneSlot: %w", sessionHint(err))
 		}
 		return Slot{}, ErrNoRows
 	}
@@ -158,7 +158,7 @@ func (q *queries) OneSlot(ctx context.Context, arg int64) (Slot, error) {
 		return Slot{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Slot{}, fmt.Errorf("OneSlot: %w", err)
+		return Slot{}, fmt.Errorf("OneSlot: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Slot{}, fmt.Errorf("OneSlot: column %q is non-nullable but arrived null", "s")

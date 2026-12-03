@@ -19,7 +19,7 @@ func (q *queries) AllPersonNames(ctx context.Context) ([]string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AllPersonNames: %w", err)
+		return nil, fmt.Errorf("AllPersonNames: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -38,7 +38,7 @@ func (q *queries) AllPersonNames(ctx context.Context) ([]string, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AllPersonNames: %w", err)
+		return nil, fmt.Errorf("AllPersonNames: %w", sessionHint(err))
 	}
 	return out, nil
 }

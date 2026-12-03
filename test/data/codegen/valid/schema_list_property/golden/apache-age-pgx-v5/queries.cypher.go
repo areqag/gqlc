@@ -19,12 +19,12 @@ func (q *queries) GetEventTags(ctx context.Context) (*[]*string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("GetEventTags: %w", err)
+		return nil, fmt.Errorf("GetEventTags: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("GetEventTags: %w", err)
+			return nil, fmt.Errorf("GetEventTags: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) GetEventTags(ctx context.Context) (*[]*string, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("GetEventTags: %w", err)
+		return nil, fmt.Errorf("GetEventTags: %w", sessionHint(err))
 	}
 	var value0 *[]*string
 	if raw0 != nil {
@@ -61,7 +61,7 @@ func (q *queries) AllEvents(ctx context.Context) ([]Event, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AllEvents: %w", err)
+		return nil, fmt.Errorf("AllEvents: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Event, 0)
@@ -80,7 +80,7 @@ func (q *queries) AllEvents(ctx context.Context) ([]Event, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AllEvents: %w", err)
+		return nil, fmt.Errorf("AllEvents: %w", sessionHint(err))
 	}
 	return out, nil
 }

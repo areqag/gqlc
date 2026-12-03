@@ -19,12 +19,12 @@ func (q *queries) GridWhole(ctx context.Context) (Grid, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Grid{}, fmt.Errorf("GridWhole: %w", err)
+		return Grid{}, fmt.Errorf("GridWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Grid{}, fmt.Errorf("GridWhole: %w", err)
+			return Grid{}, fmt.Errorf("GridWhole: %w", sessionHint(err))
 		}
 		return Grid{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) GridWhole(ctx context.Context) (Grid, error) {
 		return Grid{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Grid{}, fmt.Errorf("GridWhole: %w", err)
+		return Grid{}, fmt.Errorf("GridWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Grid{}, fmt.Errorf("GridWhole: column %q is non-nullable but arrived null", "g")
@@ -66,7 +66,7 @@ func (q *queries) GridColumns(ctx context.Context) ([]GridColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("GridColumns: %w", err)
+		return nil, fmt.Errorf("GridColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]GridColumnsRow, 0)
@@ -108,7 +108,7 @@ func (q *queries) GridColumns(ctx context.Context) ([]GridColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("GridColumns: %w", err)
+		return nil, fmt.Errorf("GridColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }

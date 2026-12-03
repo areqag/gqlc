@@ -52,7 +52,7 @@ func (q *queries) CountersMatching(ctx context.Context, arg CountersMatchingPara
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("CountersMatching: %w", err)
+		return nil, fmt.Errorf("CountersMatching: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -71,7 +71,7 @@ func (q *queries) CountersMatching(ctx context.Context, arg CountersMatchingPara
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("CountersMatching: %w", err)
+		return nil, fmt.Errorf("CountersMatching: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -117,7 +117,7 @@ func (q *queries) RecordCounter(ctx context.Context, arg RecordCounterParams) er
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("RecordCounter: %w", err)
+		return fmt.Errorf("RecordCounter: %w", sessionHint(err))
 	}
 	return nil
 }

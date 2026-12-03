@@ -23,12 +23,12 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Account{}, fmt.Errorf("AccountWhole: %w", err)
+			return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 		}
 		return Account{}, ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 		return Account{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Account{}, fmt.Errorf("AccountWhole: column %q is non-nullable but arrived null", "a")
@@ -64,7 +64,7 @@ func (q *queries) AccountEithers(ctx context.Context) ([][]any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountEithers: %w", err)
+		return nil, fmt.Errorf("AccountEithers: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]any, 0)
@@ -83,7 +83,7 @@ func (q *queries) AccountEithers(ctx context.Context) ([][]any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountEithers: %w", err)
+		return nil, fmt.Errorf("AccountEithers: %w", sessionHint(err))
 	}
 	return out, nil
 }

@@ -382,7 +382,7 @@ func writeIterBody(b *strings.Builder, p codegen.Query) {
 	argsExpr := writeStatement(b, p, fail)
 	fmt.Fprintf(b, "\t\trows, err := q.db.Query(ctx, stmt, %s)\n", argsExpr)
 	fmt.Fprintf(b, "\t\tif err != nil {\n\t\t\t%s\t\t}\n",
-		fail(fmt.Sprintf("fmt.Errorf(%q, err)", p.MethodName+": %w")))
+		fail(driverErr(p)))
 	b.WriteString("\t\tdefer rows.Close()\n")
 
 	b.WriteString("\t\tfor rows.Next() {\n")
@@ -401,7 +401,7 @@ func writeIterBody(b *strings.Builder, p codegen.Query) {
 	}
 	b.WriteString("\t\t}\n")
 	fmt.Fprintf(b, "\t\tif err := rows.Err(); err != nil {\n\t\t\t%s\t\t}\n",
-		fail(fmt.Sprintf("fmt.Errorf(%q, err)", p.MethodName+": %w")))
+		fail(driverErr(p)))
 	b.WriteString("\t}\n")
 }
 
@@ -506,13 +506,20 @@ func writeStatement(b *strings.Builder, p codegen.Query, fail failExit) string {
 // name; nothing else in an emitted method body is spelled this way.
 func boundParamName(i int) string { return fmt.Sprintf("param%d", i) }
 
+// driverErr is the expression every error from the server is returned
+// as: named for the method, and passed through sessionHint, which
+// renderGraph emits beside SessionInit.
+func driverErr(p codegen.Query) string {
+	return fmt.Sprintf("fmt.Errorf(%q, sessionHint(err))", p.MethodName+": %w")
+}
+
 // writeQueryCall emits the statement composition, the parameter
 // encoding, and the q.db.Query call every decoding body opens with.
 func writeQueryCall(b *strings.Builder, p codegen.Query) {
 	argsExpr := writeStatement(b, p, pairExit(p))
 	zero := zeroValueText(p)
 	fmt.Fprintf(b, "\trows, err := q.db.Query(ctx, stmt, %s)\n", argsExpr)
-	fmt.Fprintf(b, "\tif err != nil {\n\t\treturn %s, fmt.Errorf(%q, err)\n\t}\n", zero, p.MethodName+": %w")
+	fmt.Fprintf(b, "\tif err != nil {\n\t\treturn %s, %s\n\t}\n", zero, driverErr(p))
 	b.WriteString("\tdefer rows.Close()\n")
 }
 
@@ -527,8 +534,8 @@ func writeQueryCall(b *strings.Builder, p codegen.Query) {
 // identical to the one the Neo4j targets emit.
 func writeExecBody(b *strings.Builder, p codegen.Query) {
 	argsExpr := writeStatement(b, p, pairExit(p))
-	fmt.Fprintf(b, "\tif _, err := q.db.Exec(ctx, stmt, %s); err != nil {\n\t\treturn fmt.Errorf(%q, err)\n\t}\n",
-		argsExpr, p.MethodName+": %w")
+	fmt.Fprintf(b, "\tif _, err := q.db.Exec(ctx, stmt, %s); err != nil {\n\t\treturn %s\n\t}\n",
+		argsExpr, driverErr(p))
 	b.WriteString("\treturn nil\n")
 }
 
@@ -798,12 +805,12 @@ func encodedParamType(goType string, width graph.PropertyType) string {
 // and reporting it is worth one more round of the cursor.
 func writeOneBody(b *strings.Builder, p codegen.Query) {
 	zero := zeroValueText(p)
-	fmt.Fprintf(b, "\tif !rows.Next() {\n\t\tif err := rows.Err(); err != nil {\n\t\t\treturn %s, fmt.Errorf(%q, err)\n\t\t}\n\t\treturn %s, ErrNoRows\n\t}\n",
-		zero, p.MethodName+": %w", zero)
+	fmt.Fprintf(b, "\tif !rows.Next() {\n\t\tif err := rows.Err(); err != nil {\n\t\t\treturn %s, %s\n\t\t}\n\t\treturn %s, ErrNoRows\n\t}\n",
+		zero, driverErr(p), zero)
 	writeScan(b, p, "\t", pairExit(p))
 	fmt.Fprintf(b, "\tif rows.Next() {\n\t\treturn %s, ErrMultipleResults\n\t}\n", zero)
-	fmt.Fprintf(b, "\tif err := rows.Err(); err != nil {\n\t\treturn %s, fmt.Errorf(%q, err)\n\t}\n",
-		zero, p.MethodName+": %w")
+	fmt.Fprintf(b, "\tif err := rows.Err(); err != nil {\n\t\treturn %s, %s\n\t}\n",
+		zero, driverErr(p))
 	for i, f := range p.RowFields {
 		writeColumnDecode(b, p, i, f, "\t", pairExit(p))
 	}
@@ -838,8 +845,8 @@ func writeManyBody(b *strings.Builder, p codegen.Query) {
 		b.WriteString("\t\t})\n")
 	}
 	b.WriteString("\t}\n")
-	fmt.Fprintf(b, "\tif err := rows.Err(); err != nil {\n\t\treturn nil, fmt.Errorf(%q, err)\n\t}\n",
-		p.MethodName+": %w")
+	fmt.Fprintf(b, "\tif err := rows.Err(); err != nil {\n\t\treturn nil, %s\n\t}\n",
+		driverErr(p))
 	b.WriteString("\treturn out, nil\n")
 }
 

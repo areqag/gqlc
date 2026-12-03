@@ -19,12 +19,12 @@ func (q *queries) DwellingWhole(ctx context.Context) (Dwelling, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Dwelling{}, fmt.Errorf("DwellingWhole: %w", err)
+		return Dwelling{}, fmt.Errorf("DwellingWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Dwelling{}, fmt.Errorf("DwellingWhole: %w", err)
+			return Dwelling{}, fmt.Errorf("DwellingWhole: %w", sessionHint(err))
 		}
 		return Dwelling{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) DwellingWhole(ctx context.Context) (Dwelling, error) {
 		return Dwelling{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Dwelling{}, fmt.Errorf("DwellingWhole: %w", err)
+		return Dwelling{}, fmt.Errorf("DwellingWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Dwelling{}, fmt.Errorf("DwellingWhole: column %q is non-nullable but arrived null", "d")
@@ -79,7 +79,7 @@ func (q *queries) DwellingColumns(ctx context.Context) ([]DwellingColumnsRow, er
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("DwellingColumns: %w", err)
+		return nil, fmt.Errorf("DwellingColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]DwellingColumnsRow, 0)
@@ -135,7 +135,7 @@ func (q *queries) DwellingColumns(ctx context.Context) ([]DwellingColumnsRow, er
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("DwellingColumns: %w", err)
+		return nil, fmt.Errorf("DwellingColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }

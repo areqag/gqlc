@@ -19,7 +19,7 @@ func (q *queries) PersonKnowsEdges(ctx context.Context) ([]PersonKnows, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonKnowsEdges: %w", err)
+		return nil, fmt.Errorf("PersonKnowsEdges: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]PersonKnows, 0)
@@ -38,7 +38,7 @@ func (q *queries) PersonKnowsEdges(ctx context.Context) ([]PersonKnows, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonKnowsEdges: %w", err)
+		return nil, fmt.Errorf("PersonKnowsEdges: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -55,7 +55,7 @@ func (q *queries) CompanyKnowsEdges(ctx context.Context) ([]CompanyKnows, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("CompanyKnowsEdges: %w", err)
+		return nil, fmt.Errorf("CompanyKnowsEdges: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]CompanyKnows, 0)
@@ -74,7 +74,7 @@ func (q *queries) CompanyKnowsEdges(ctx context.Context) ([]CompanyKnows, error)
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("CompanyKnowsEdges: %w", err)
+		return nil, fmt.Errorf("CompanyKnowsEdges: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -91,7 +91,7 @@ func (q *queries) People(ctx context.Context) ([]Person, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("People: %w", err)
+		return nil, fmt.Errorf("People: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Person, 0)
@@ -110,7 +110,7 @@ func (q *queries) People(ctx context.Context) ([]Person, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("People: %w", err)
+		return nil, fmt.Errorf("People: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -127,7 +127,7 @@ func (q *queries) Companies(ctx context.Context) ([]Company, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Companies: %w", err)
+		return nil, fmt.Errorf("Companies: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Company, 0)
@@ -146,7 +146,7 @@ func (q *queries) Companies(ctx context.Context) ([]Company, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Companies: %w", err)
+		return nil, fmt.Errorf("Companies: %w", sessionHint(err))
 	}
 	return out, nil
 }

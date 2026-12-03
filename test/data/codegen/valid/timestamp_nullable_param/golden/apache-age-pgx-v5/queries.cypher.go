@@ -24,7 +24,7 @@ func (q *queries) SamplesSeenAfter(ctx context.Context, arg *time.Time) ([]int64
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("SamplesSeenAfter: %w", err)
+		return nil, fmt.Errorf("SamplesSeenAfter: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -43,7 +43,7 @@ func (q *queries) SamplesSeenAfter(ctx context.Context, arg *time.Time) ([]int64
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("SamplesSeenAfter: %w", err)
+		return nil, fmt.Errorf("SamplesSeenAfter: %w", sessionHint(err))
 	}
 	return out, nil
 }

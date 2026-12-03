@@ -23,12 +23,12 @@ func (q *queries) LedgerWhole(ctx context.Context, arg int64) (Ledger, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+		return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+			return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 		}
 		return Ledger{}, ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) LedgerWhole(ctx context.Context, arg int64) (Ledger, error) {
 		return Ledger{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Ledger{}, fmt.Errorf("LedgerWhole: %w", err)
+		return Ledger{}, fmt.Errorf("LedgerWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Ledger{}, fmt.Errorf("LedgerWhole: column %q is non-nullable but arrived null", "l")
@@ -64,7 +64,7 @@ func (q *queries) LedgerEntry(ctx context.Context) ([]*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("LedgerEntry: %w", err)
+		return nil, fmt.Errorf("LedgerEntry: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]*any, 0)
@@ -84,7 +84,7 @@ func (q *queries) LedgerEntry(ctx context.Context) ([]*any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LedgerEntry: %w", err)
+		return nil, fmt.Errorf("LedgerEntry: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -109,7 +109,7 @@ func (q *queries) LedgersByEntry(ctx context.Context, arg *any) ([]int64, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("LedgersByEntry: %w", err)
+		return nil, fmt.Errorf("LedgersByEntry: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -128,7 +128,7 @@ func (q *queries) LedgersByEntry(ctx context.Context, arg *any) ([]int64, error)
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LedgersByEntry: %w", err)
+		return nil, fmt.Errorf("LedgersByEntry: %w", sessionHint(err))
 	}
 	return out, nil
 }

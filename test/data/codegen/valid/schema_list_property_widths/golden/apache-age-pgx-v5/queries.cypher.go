@@ -26,7 +26,7 @@ func (q *queries) ReadingColumns(ctx context.Context) ([]ReadingColumnsRow, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("ReadingColumns: %w", err)
+		return nil, fmt.Errorf("ReadingColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]ReadingColumnsRow, 0)
@@ -78,7 +78,7 @@ func (q *queries) ReadingColumns(ctx context.Context) ([]ReadingColumnsRow, erro
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ReadingColumns: %w", err)
+		return nil, fmt.Errorf("ReadingColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -95,12 +95,12 @@ func (q *queries) ReadingWhole(ctx context.Context) (Reading, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Reading{}, fmt.Errorf("ReadingWhole: %w", err)
+		return Reading{}, fmt.Errorf("ReadingWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Reading{}, fmt.Errorf("ReadingWhole: %w", err)
+			return Reading{}, fmt.Errorf("ReadingWhole: %w", sessionHint(err))
 		}
 		return Reading{}, ErrNoRows
 	}
@@ -112,7 +112,7 @@ func (q *queries) ReadingWhole(ctx context.Context) (Reading, error) {
 		return Reading{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Reading{}, fmt.Errorf("ReadingWhole: %w", err)
+		return Reading{}, fmt.Errorf("ReadingWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Reading{}, fmt.Errorf("ReadingWhole: column %q is non-nullable but arrived null", "r")
@@ -139,7 +139,7 @@ func (q *queries) DropTagged(ctx context.Context, arg *[]*string) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("DropTagged: %w", err)
+		return fmt.Errorf("DropTagged: %w", sessionHint(err))
 	}
 	return nil
 }

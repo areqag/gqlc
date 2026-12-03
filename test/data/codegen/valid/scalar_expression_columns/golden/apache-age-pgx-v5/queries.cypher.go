@@ -26,12 +26,12 @@ func (q *queries) OneOfEachScalar(ctx context.Context) (OneOfEachScalarRow, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", err)
+		return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", err)
+			return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", sessionHint(err))
 		}
 		return OneOfEachScalarRow{}, ErrNoRows
 	}
@@ -46,7 +46,7 @@ func (q *queries) OneOfEachScalar(ctx context.Context) (OneOfEachScalarRow, erro
 		return OneOfEachScalarRow{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", err)
+		return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return OneOfEachScalarRow{}, fmt.Errorf("OneOfEachScalar: column %q is non-nullable but arrived null", "b")

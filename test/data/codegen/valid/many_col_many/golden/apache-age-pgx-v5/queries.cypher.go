@@ -33,7 +33,7 @@ func (q *queries) PeopleByAgeAndLocale(ctx context.Context, arg PeopleByAgeAndLo
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("PeopleByAgeAndLocale: %w", err)
+		return nil, fmt.Errorf("PeopleByAgeAndLocale: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]PeopleByAgeAndLocaleRow, 0)
@@ -63,7 +63,7 @@ func (q *queries) PeopleByAgeAndLocale(ctx context.Context, arg PeopleByAgeAndLo
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PeopleByAgeAndLocale: %w", err)
+		return nil, fmt.Errorf("PeopleByAgeAndLocale: %w", sessionHint(err))
 	}
 	return out, nil
 }

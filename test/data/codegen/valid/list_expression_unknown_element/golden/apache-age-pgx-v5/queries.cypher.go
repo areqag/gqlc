@@ -25,7 +25,7 @@ func (q *queries) AccountUnknownElements(ctx context.Context) ([]AccountUnknownE
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountUnknownElements: %w", err)
+		return nil, fmt.Errorf("AccountUnknownElements: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountUnknownElementsRow, 0)
@@ -64,7 +64,7 @@ func (q *queries) AccountUnknownElements(ctx context.Context) ([]AccountUnknownE
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountUnknownElements: %w", err)
+		return nil, fmt.Errorf("AccountUnknownElements: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -81,7 +81,7 @@ func (q *queries) AccountBareUnknown(ctx context.Context) ([]*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountBareUnknown: %w", err)
+		return nil, fmt.Errorf("AccountBareUnknown: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]*any, 0)
@@ -101,7 +101,7 @@ func (q *queries) AccountBareUnknown(ctx context.Context) ([]*any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountBareUnknown: %w", err)
+		return nil, fmt.Errorf("AccountBareUnknown: %w", sessionHint(err))
 	}
 	return out, nil
 }

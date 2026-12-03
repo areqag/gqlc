@@ -23,7 +23,7 @@ func (q *queries) PeopleAtHeight(ctx context.Context, arg float32) ([]string, er
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("PeopleAtHeight: %w", err)
+		return nil, fmt.Errorf("PeopleAtHeight: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -42,7 +42,7 @@ func (q *queries) PeopleAtHeight(ctx context.Context, arg float32) ([]string, er
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PeopleAtHeight: %w", err)
+		return nil, fmt.Errorf("PeopleAtHeight: %w", sessionHint(err))
 	}
 	return out, nil
 }

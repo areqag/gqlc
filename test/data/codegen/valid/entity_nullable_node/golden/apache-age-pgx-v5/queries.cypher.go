@@ -19,12 +19,12 @@ func (q *queries) MaybePerson(ctx context.Context) (*Person, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("MaybePerson: %w", err)
+		return nil, fmt.Errorf("MaybePerson: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("MaybePerson: %w", err)
+			return nil, fmt.Errorf("MaybePerson: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) MaybePerson(ctx context.Context) (*Person, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("MaybePerson: %w", err)
+		return nil, fmt.Errorf("MaybePerson: %w", sessionHint(err))
 	}
 	var value0 *Person
 	if raw0 != nil {

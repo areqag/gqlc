@@ -41,7 +41,7 @@ func (q *queries) AddReading(ctx context.Context, arg AddReadingParams) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("AddReading: %w", err)
+		return fmt.Errorf("AddReading: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -66,7 +66,7 @@ func (q *queries) ReadingsFrom(ctx context.Context, arg Date) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("ReadingsFrom: %w", err)
+		return nil, fmt.Errorf("ReadingsFrom: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -85,7 +85,7 @@ func (q *queries) ReadingsFrom(ctx context.Context, arg Date) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ReadingsFrom: %w", err)
+		return nil, fmt.Errorf("ReadingsFrom: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -110,7 +110,7 @@ func (q *queries) ReadingsSeenFrom(ctx context.Context, arg *Date) ([]int64, err
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("ReadingsSeenFrom: %w", err)
+		return nil, fmt.Errorf("ReadingsSeenFrom: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -129,7 +129,7 @@ func (q *queries) ReadingsSeenFrom(ctx context.Context, arg *Date) ([]int64, err
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ReadingsSeenFrom: %w", err)
+		return nil, fmt.Errorf("ReadingsSeenFrom: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -150,12 +150,12 @@ func (q *queries) ReadingDate(ctx context.Context, arg int64) (Date, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Date{}, fmt.Errorf("ReadingDate: %w", err)
+		return Date{}, fmt.Errorf("ReadingDate: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Date{}, fmt.Errorf("ReadingDate: %w", err)
+			return Date{}, fmt.Errorf("ReadingDate: %w", sessionHint(err))
 		}
 		return Date{}, ErrNoRows
 	}
@@ -167,7 +167,7 @@ func (q *queries) ReadingDate(ctx context.Context, arg int64) (Date, error) {
 		return Date{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Date{}, fmt.Errorf("ReadingDate: %w", err)
+		return Date{}, fmt.Errorf("ReadingDate: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Date{}, fmt.Errorf("ReadingDate: column %q is non-nullable but arrived null", "onDate")
@@ -195,12 +195,12 @@ func (q *queries) ReadingLocalTime(ctx context.Context, arg int64) (LocalTime, e
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", err)
+		return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", err)
+			return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", sessionHint(err))
 		}
 		return LocalTime{}, ErrNoRows
 	}
@@ -212,7 +212,7 @@ func (q *queries) ReadingLocalTime(ctx context.Context, arg int64) (LocalTime, e
 		return LocalTime{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", err)
+		return LocalTime{}, fmt.Errorf("ReadingLocalTime: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return LocalTime{}, fmt.Errorf("ReadingLocalTime: column %q is non-nullable but arrived null", "atLocal")
@@ -240,12 +240,12 @@ func (q *queries) ReadingElapsed(ctx context.Context, arg int64) (Duration, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Duration{}, fmt.Errorf("ReadingElapsed: %w", err)
+		return Duration{}, fmt.Errorf("ReadingElapsed: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Duration{}, fmt.Errorf("ReadingElapsed: %w", err)
+			return Duration{}, fmt.Errorf("ReadingElapsed: %w", sessionHint(err))
 		}
 		return Duration{}, ErrNoRows
 	}
@@ -257,7 +257,7 @@ func (q *queries) ReadingElapsed(ctx context.Context, arg int64) (Duration, erro
 		return Duration{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Duration{}, fmt.Errorf("ReadingElapsed: %w", err)
+		return Duration{}, fmt.Errorf("ReadingElapsed: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Duration{}, fmt.Errorf("ReadingElapsed: column %q is non-nullable but arrived null", "elapsed")
@@ -285,12 +285,12 @@ func (q *queries) OneReading(ctx context.Context, arg int64) (Reading, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Reading{}, fmt.Errorf("OneReading: %w", err)
+		return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Reading{}, fmt.Errorf("OneReading: %w", err)
+			return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 		}
 		return Reading{}, ErrNoRows
 	}
@@ -302,7 +302,7 @@ func (q *queries) OneReading(ctx context.Context, arg int64) (Reading, error) {
 		return Reading{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Reading{}, fmt.Errorf("OneReading: %w", err)
+		return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Reading{}, fmt.Errorf("OneReading: column %q is non-nullable but arrived null", "r")

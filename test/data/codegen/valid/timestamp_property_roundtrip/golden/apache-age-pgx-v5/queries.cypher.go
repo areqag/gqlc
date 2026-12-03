@@ -28,7 +28,7 @@ func (q *queries) AddEvent(ctx context.Context, arg AddEventParams) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("AddEvent: %w", err)
+		return fmt.Errorf("AddEvent: %w", sessionHint(err))
 	}
 	return nil
 }
@@ -49,7 +49,7 @@ func (q *queries) EventsAfter(ctx context.Context, arg time.Time) ([]int64, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("EventsAfter: %w", err)
+		return nil, fmt.Errorf("EventsAfter: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -68,7 +68,7 @@ func (q *queries) EventsAfter(ctx context.Context, arg time.Time) ([]int64, erro
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventsAfter: %w", err)
+		return nil, fmt.Errorf("EventsAfter: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -89,7 +89,7 @@ func (q *queries) EventsSeenAfter(ctx context.Context, arg *time.Time) ([]int64,
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("EventsSeenAfter: %w", err)
+		return nil, fmt.Errorf("EventsSeenAfter: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -108,7 +108,7 @@ func (q *queries) EventsSeenAfter(ctx context.Context, arg *time.Time) ([]int64,
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventsSeenAfter: %w", err)
+		return nil, fmt.Errorf("EventsSeenAfter: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -129,7 +129,7 @@ func (q *queries) EventsAt(ctx context.Context, arg time.Time) ([]int64, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("EventsAt: %w", err)
+		return nil, fmt.Errorf("EventsAt: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -148,7 +148,7 @@ func (q *queries) EventsAt(ctx context.Context, arg time.Time) ([]int64, error) 
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventsAt: %w", err)
+		return nil, fmt.Errorf("EventsAt: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -169,12 +169,12 @@ func (q *queries) EventAt(ctx context.Context, arg int64) (time.Time, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("EventAt: %w", err)
+		return time.Time{}, fmt.Errorf("EventAt: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return time.Time{}, fmt.Errorf("EventAt: %w", err)
+			return time.Time{}, fmt.Errorf("EventAt: %w", sessionHint(err))
 		}
 		return time.Time{}, ErrNoRows
 	}
@@ -186,7 +186,7 @@ func (q *queries) EventAt(ctx context.Context, arg int64) (time.Time, error) {
 		return time.Time{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return time.Time{}, fmt.Errorf("EventAt: %w", err)
+		return time.Time{}, fmt.Errorf("EventAt: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return time.Time{}, fmt.Errorf("EventAt: column %q is non-nullable but arrived null", "occurredAt")
@@ -214,12 +214,12 @@ func (q *queries) EventSeenAt(ctx context.Context, arg int64) (*time.Time, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("EventSeenAt: %w", err)
+		return nil, fmt.Errorf("EventSeenAt: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("EventSeenAt: %w", err)
+			return nil, fmt.Errorf("EventSeenAt: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -231,7 +231,7 @@ func (q *queries) EventSeenAt(ctx context.Context, arg int64) (*time.Time, error
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventSeenAt: %w", err)
+		return nil, fmt.Errorf("EventSeenAt: %w", sessionHint(err))
 	}
 	var value0 *time.Time
 	if raw0 != nil {
@@ -260,12 +260,12 @@ func (q *queries) OneEvent(ctx context.Context, arg int64) (Event, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Event{}, fmt.Errorf("OneEvent: %w", err)
+		return Event{}, fmt.Errorf("OneEvent: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Event{}, fmt.Errorf("OneEvent: %w", err)
+			return Event{}, fmt.Errorf("OneEvent: %w", sessionHint(err))
 		}
 		return Event{}, ErrNoRows
 	}
@@ -277,7 +277,7 @@ func (q *queries) OneEvent(ctx context.Context, arg int64) (Event, error) {
 		return Event{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Event{}, fmt.Errorf("OneEvent: %w", err)
+		return Event{}, fmt.Errorf("OneEvent: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Event{}, fmt.Errorf("OneEvent: column %q is non-nullable but arrived null", "e")

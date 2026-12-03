@@ -27,7 +27,7 @@ func (q *queries) RemoveRelation(ctx context.Context, arg RemoveRelationParams) 
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("RemoveRelation: %w", err)
+		return fmt.Errorf("RemoveRelation: %w", sessionHint(err))
 	}
 	return nil
 }

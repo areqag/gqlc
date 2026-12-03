@@ -73,6 +73,10 @@ func (d *recordingDB) Exec(ctx context.Context, sql string, args ...any) (int, e
 	return 0, nil
 }
 
+// sessionHint reads a *pgconn.PgError, which this module cannot name.
+// The emitted one is run by the codegen module's own tests.
+func sessionHint(err error) error { return err }
+
 `
 
 // corpusTests names the tests the assembled corpus module has to run and

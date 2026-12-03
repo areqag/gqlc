@@ -19,7 +19,7 @@ func (q *queries) Blobs(ctx context.Context) ([]Blob, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Blobs: %w", err)
+		return nil, fmt.Errorf("Blobs: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Blob, 0)
@@ -38,7 +38,7 @@ func (q *queries) Blobs(ctx context.Context) ([]Blob, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Blobs: %w", err)
+		return nil, fmt.Errorf("Blobs: %w", sessionHint(err))
 	}
 	return out, nil
 }

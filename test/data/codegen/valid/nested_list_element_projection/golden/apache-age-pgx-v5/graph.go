@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // SessionInit prepares a freshly opened connection for AGE. Assign it to
@@ -66,6 +68,41 @@ func SessionInit(ctx context.Context, conn *pgx.Conn) error {
 	return nil
 }
 
+// sessionHint returns err with a pointer to SessionInit added when err is
+// one AGE raises on a connection SessionInit never ran on, whose own text
+// names neither the hook nor the search_path. errors.As still reaches the
+// *pgconn.PgError underneath.
+//
+// PostgreSQL spells a type schema-qualified only when the type is off the
+// search_path, so "ag_catalog.agtype" or "ag_catalog.graphid" in a message
+// places ag_catalog off it; on a connection that ran SessionInit the same
+// undefined-operator error says plain "agtype". graphid_ops is looked up
+// through the path too. The cypher() error is what a session's first
+// query meets when the server does not preload AGE and no canary loaded
+// it.
+//
+// The boolean cast is the one arm that can be wrong. It is the first
+// error a WHERE comparison meets on such a connection, and a WHERE over a
+// non-boolean value raises the same text on a connection that did run
+// SessionInit, which is why the hint is a question. Each message was
+// measured 2026-12-03 against AGE 1.7.0 on PostgreSQL 18.1 with exactly
+// one SQLSTATE, so the code is not read.
+func sessionHint(err error) error {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return err
+	}
+	msg := pgErr.Message
+	if strings.Contains(msg, "ag_catalog.agtype") ||
+		strings.Contains(msg, "ag_catalog.graphid") ||
+		strings.Contains(msg, "\"graphid_ops\"") ||
+		strings.HasPrefix(msg, "cannot cast agtype ") && strings.HasSuffix(msg, " to type boolean") ||
+		strings.HasPrefix(msg, "unhandled cypher(cstring) function call") {
+		return fmt.Errorf("%w (gqlc: has this connection run nestedlistelementprojection.SessionInit? AGE fails this way on one that has not; set it as pgxpool.Config.AfterConnect)", err)
+	}
+	return err
+}
+
 // EnsureGraph creates the bound graph unless it already exists, so a
 // repeated call is a no-op. The catalogue check and the create are not
 // atomic: two sessions racing on the same new name can both pass the
@@ -116,7 +153,7 @@ func (q *Queries) EnsureGraph(ctx context.Context) error {
 	}
 	const stmt = "SELECT ag_catalog.create_graph($1::name) WHERE NOT EXISTS (SELECT 1 FROM ag_catalog.ag_graph WHERE name = $1::name)"
 	if _, err := q.db.Exec(ctx, stmt, graph); err != nil {
-		return fmt.Errorf("gqlc: ensure graph %q (the name bound at New): %w", graph, err)
+		return fmt.Errorf("gqlc: ensure graph %q (the name bound at New): %w", graph, sessionHint(err))
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ func (q *queries) AccountIDs(ctx context.Context) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountIDs: %w", err)
+		return nil, fmt.Errorf("AccountIDs: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -38,7 +38,7 @@ func (q *queries) AccountIDs(ctx context.Context) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountIDs: %w", err)
+		return nil, fmt.Errorf("AccountIDs: %w", sessionHint(err))
 	}
 	return out, nil
 }

@@ -18,7 +18,7 @@ func (q *queries) TruncatePeople(ctx context.Context) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, "{}"); err != nil {
-		return fmt.Errorf("TruncatePeople: %w", err)
+		return fmt.Errorf("TruncatePeople: %w", sessionHint(err))
 	}
 	return nil
 }

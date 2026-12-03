@@ -106,6 +106,11 @@ cfg.AfterConnect = graphdb.SessionInit
 pool, err := pgxpool.NewWithConfig(ctx, cfg)
 ```
 
+On a connection without it, writes can succeed and reads then fail with
+AGE errors such as `cannot cast agtype integer to type boolean`. The
+generated methods add `has this connection run graphdb.SessionInit?` to
+the errors AGE raises there.
+
 The role the pool logs in as needs:
 
 ```sql

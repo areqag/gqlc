@@ -22,7 +22,7 @@ func (q *queries) MarkTall(ctx context.Context, arg float32) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("MarkTall: %w", err)
+		return fmt.Errorf("MarkTall: %w", sessionHint(err))
 	}
 	return nil
 }

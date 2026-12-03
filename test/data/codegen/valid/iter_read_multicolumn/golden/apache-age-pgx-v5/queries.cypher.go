@@ -43,7 +43,7 @@ func (q *queries) StreamPeopleByAge(ctx context.Context, arg StreamPeopleByAgePa
 		}
 		rows, err := q.db.Query(ctx, stmt, args)
 		if err != nil {
-			yield(StreamPeopleByAgeRow{}, fmt.Errorf("StreamPeopleByAge: %w", err))
+			yield(StreamPeopleByAgeRow{}, fmt.Errorf("StreamPeopleByAge: %w", sessionHint(err)))
 			return
 		}
 		defer rows.Close()
@@ -80,7 +80,7 @@ func (q *queries) StreamPeopleByAge(ctx context.Context, arg StreamPeopleByAgePa
 			}
 		}
 		if err := rows.Err(); err != nil {
-			yield(StreamPeopleByAgeRow{}, fmt.Errorf("StreamPeopleByAge: %w", err))
+			yield(StreamPeopleByAgeRow{}, fmt.Errorf("StreamPeopleByAge: %w", sessionHint(err)))
 			return
 		}
 	}

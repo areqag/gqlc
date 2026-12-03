@@ -19,7 +19,7 @@ func (q *queries) Markers(ctx context.Context) ([]Marker, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Markers: %w", err)
+		return nil, fmt.Errorf("Markers: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Marker, 0)
@@ -38,7 +38,7 @@ func (q *queries) Markers(ctx context.Context) ([]Marker, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Markers: %w", err)
+		return nil, fmt.Errorf("Markers: %w", sessionHint(err))
 	}
 	return out, nil
 }
