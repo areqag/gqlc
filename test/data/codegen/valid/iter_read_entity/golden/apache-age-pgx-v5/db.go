@@ -42,6 +42,12 @@ func New(db DBTX, graph string) *Queries {
 	return &Queries{queries: queries{db: db, graph: graph}}
 }
 
+// WithTx returns a Queries bound to tx, a transaction the caller opened
+// and owns, and to the same graph as q. It is how these queries join a
+// transaction shared with other pgx code: begin one pgx.Tx on a pool
+// whose connections went through SessionInit, and pass it both here and
+// to the other package — sqlc's generated WithTx takes the same tx. The
+// caller commits or rolls back tx; nothing on the returned handle does.
 func (q *Queries) WithTx(tx pgx.Tx) *Queries {
 	return &Queries{queries: queries{db: tx, graph: q.graph}}
 }
@@ -97,11 +103,15 @@ func (q *queries) cypherStmt(tag, text, record string) (string, error) {
 // returns nil instead, so a deferred tx.Rollback(ctx) is always safe.
 var ErrTxDone = errors.New("gqlc: transaction has already been committed or rolled back")
 
-// Tx is an open write transaction on the graph its Queries was bound to.
-// Begin is the only constructor; the zero value is not usable. Finish it
-// with exactly one Commit or Rollback — a Tx left unfinished holds a
-// pooled connection until the pool's own policies reclaim it, which this
-// package cannot do for you.
+// Tx is an open write transaction on the graph its Queries was bound to,
+// owned by this package. Begin is the only constructor; the zero value is
+// not usable. Finish it with exactly one Commit or Rollback — a Tx left
+// unfinished holds a pooled connection until the pool's own policies
+// reclaim it, which this package cannot do for you.
+//
+// A Tx does not expose the pgx transaction under it. A transaction that
+// other pgx code has to join is opened by the caller and bound with
+// WithTx instead.
 //
 // The query methods are promoted from the embedded core and run inside
 // this transaction, against the same graph, reading its own uncommitted
@@ -112,14 +122,14 @@ type Tx struct {
 	done bool
 }
 
-// Begin opens a write transaction. It is refused on a handle already
-// bound to a transaction, whether by WithTx — with the querier embedded
-// on Tx there is no other transaction-bound handle to hold — or by a
-// pgx.Tx handed straight to New: the refusal is on the bound
-// handle's dynamic type, not on how the handle was made. Nesting is
-// refused rather than served by a savepoint, because neo4j cannot nest
-// and a surface that nests on one backend is the portability failure the
-// Tx object exists to remove.
+// Begin opens a write transaction this package owns; to run these
+// queries in a transaction the caller owns, use WithTx. Begin is refused
+// on a handle already bound to a transaction, whether by WithTx or by a
+// pgx.Tx handed straight to New: the refusal is on the bound handle's
+// dynamic type, not on how the handle was made. Nesting is refused
+// rather than served by a savepoint, because neo4j cannot nest and a
+// surface that nests on one backend is the portability failure the Tx
+// object exists to remove.
 func (q *Queries) Begin(ctx context.Context) (*Tx, error) {
 	// pgx.Tx has a Begin of its own, for savepoints, so it satisfies both
 	// the capability assertion below and the call under it: this check is

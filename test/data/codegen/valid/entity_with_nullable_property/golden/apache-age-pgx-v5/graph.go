@@ -15,6 +15,20 @@ import (
 // instead of entering the pool, so a misconfigured session surfaces at
 // pool acquisition and not at the first WHERE clause.
 //
+// ag_catalog goes LAST on the connection's search_path. The schemas
+// already there keep their order, so unqualified DDL run over the same
+// pool — a migration's CREATE TABLE — still lands in the first of them,
+// and an application object named like one of AGE's (ag_label,
+// label_kind) wins the lookup. The price is the reverse tie: an operator
+// or function over agtype or graphid created in a schema ahead of
+// ag_catalog, such as public.@>(agtype, agtype), takes precedence over
+// AGE's own in every generated query. Creating one needs CREATE on that
+// schema. Measured 2026-12-02 against AGE 1.7.0 on PostgreSQL 18.1.
+//
+// The path is session state, so a later SET search_path, RESET ALL or
+// DISCARD ALL on this connection takes ag_catalog off it again, and the
+// generated queries fail from then on, cached statements included.
+//
 // Sharp edge: this runs once, at connection open, and what it sets is
 // session state on whichever backend runs these statements. That state
 // holds for as long as the connection keeps that backend. A direct
@@ -26,9 +40,9 @@ import (
 // for as long as it holds it.
 func SessionInit(ctx context.Context, conn *pgx.Conn) error {
 	// concat_ws drops the NULL, so a role whose search_path is empty
-	// yields "ag_catalog" rather than a trailing empty element —
+	// yields "ag_catalog" rather than a leading empty element —
 	// PostgreSQL rejects the latter as invalid list syntax.
-	if _, err := conn.Exec(ctx, "SELECT set_config('search_path', concat_ws(', ', 'ag_catalog', nullif(current_setting('search_path'), '')), false)"); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT set_config('search_path', concat_ws(', ', nullif(current_setting('search_path'), ''), 'ag_catalog'), false)"); err != nil {
 		return fmt.Errorf("gqlc: put ag_catalog on the search_path: %w", err)
 	}
 	// AGE expands a query into bare operators, so schema-qualifying every

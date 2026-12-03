@@ -55,7 +55,7 @@ const (
 
 	// wantSearchPath is the other statement SessionInit runs, copied on
 	// the same terms.
-	wantSearchPath = `"SELECT set_config('search_path', concat_ws(', ', 'ag_catalog', nullif(current_setting('search_path'), '')), false)"`
+	wantSearchPath = `"SELECT set_config('search_path', concat_ws(', ', nullif(current_setting('search_path'), ''), 'ag_catalog'), false)"`
 )
 
 // wantAborts is SessionInit's three failure exits, each with the branch
@@ -2873,7 +2873,7 @@ func (s *EmissionSuite) TestSessionInitOrdersSearchPathThenCanary() {
 
 // TestSearchPathSurvivesAnEmptySetting pins the empty-search_path arm: a
 // role whose search_path is the empty string would otherwise produce a
-// trailing empty list element, which PostgreSQL rejects as invalid list
+// leading empty list element, which PostgreSQL rejects as invalid list
 // syntax — failing SessionInit on exactly the connection the statement
 // exists to repair.
 func (s *EmissionSuite) TestSearchPathSurvivesAnEmptySetting() {
