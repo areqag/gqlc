@@ -209,7 +209,7 @@ func (q *queries) AccountNested(ctx context.Context) ([]AccountNestedRow, error)
 const createAccountQueryText = `CREATE (a:Account {id: $id, either: $either, narrow: $narrow, n32: $n32, home: $home, moves: $moves, dates: $dates, nest: $nest})`
 
 type CreateAccountParams struct {
-	Id     int64
+	ID     int64
 	Either *any
 	Narrow *any
 	N32    *int32
@@ -289,7 +289,7 @@ func (q *queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 	if err != nil {
 		return fmt.Errorf("CreateAccount: parameter $nest: %w", err)
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "either": param1, "narrow": param2, "n32": arg.N32, "home": param4, "moves": param5, "dates": param6, "nest": param7})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "either": param1, "narrow": param2, "n32": arg.N32, "home": param4, "moves": param5, "dates": param6, "nest": param7})
 	if err != nil {
 		return err
 	}

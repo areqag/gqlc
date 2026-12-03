@@ -13,7 +13,7 @@ import (
 
 // Reading corresponds to the Reading node type.
 type Reading struct {
-	Id      int64
+	ID      int64
 	TakenAt time.Time
 }
 
@@ -30,9 +30,9 @@ func decodeReading(raw []byte) (Reading, error) {
 	var out Reading
 	value0, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Reading{}, fmt.Errorf("decode Reading.Id: %w", err)
+		return Reading{}, fmt.Errorf("decode Reading.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := agtypeProperty(props, "takenAt", agtypeInstant)
 	if err != nil {
 		return Reading{}, fmt.Errorf("decode Reading.TakenAt: %w", err)

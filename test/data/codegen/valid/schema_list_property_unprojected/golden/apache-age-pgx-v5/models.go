@@ -10,7 +10,7 @@ import (
 
 // Event corresponds to the Event node type.
 type Event struct {
-	Id   int64
+	ID   int64
 	Tags *[]*string
 }
 

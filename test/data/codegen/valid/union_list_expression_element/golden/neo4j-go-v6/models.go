@@ -5,5 +5,5 @@ package unionlistexpressionelement
 // Account corresponds to the Account node type.
 type Account struct {
 	Either *any
-	Id     int64
+	ID     int64
 }

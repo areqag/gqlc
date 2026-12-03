@@ -14,7 +14,7 @@ import (
 // Slot corresponds to the Slot node type.
 type Slot struct {
 	Days  []*Date
-	Id    int64
+	ID    int64
 	Maybe *[]*Date
 	Spans []Duration
 }
@@ -37,9 +37,9 @@ func decodeSlot(raw []byte) (Slot, error) {
 	out.Days = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Slot{}, fmt.Errorf("decode Slot.Id: %w", err)
+		return Slot{}, fmt.Errorf("decode Slot.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeNullableProperty(props, "maybe", agtypeListOfNullableDate)
 	if err != nil {
 		return Slot{}, fmt.Errorf("decode Slot.Maybe: %w", err)

@@ -12,7 +12,7 @@ import (
 const addSlotQueryText = `CREATE (s:Slot {id: $id, payload: $payload, marker: $marker, bag: $bag, loose: $loose})`
 
 type AddSlotParams struct {
-	Id      int64
+	ID      int64
 	Payload *any
 	Marker  any
 	Bag     *[]any
@@ -23,7 +23,7 @@ type AddSlotParams struct {
 //
 //	CREATE (s:Slot {id: $id, payload: $payload, marker: $marker, bag: $bag, loose: $loose})
 func (q *queries) AddSlot(ctx context.Context, arg AddSlotParams) error {
-	_, err := q.db.run(ctx, addSlotQueryText, map[string]any{"id": arg.Id, "payload": fromAnyValue(arg.Payload), "marker": fromAnyValue(arg.Marker), "bag": fromAnyValue(arg.Bag), "loose": fromAnyValue(arg.Loose)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, addSlotQueryText, map[string]any{"id": arg.ID, "payload": fromAnyValue(arg.Payload), "marker": fromAnyValue(arg.Marker), "bag": fromAnyValue(arg.Bag), "loose": fromAnyValue(arg.Loose)}, neo4j.AccessModeWrite)
 	return err
 }
 

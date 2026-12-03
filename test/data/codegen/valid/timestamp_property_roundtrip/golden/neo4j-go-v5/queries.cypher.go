@@ -14,7 +14,7 @@ import (
 const addEventQueryText = `CREATE (e:Event {id: $id, occurredAt: $occurredAt})`
 
 type AddEventParams struct {
-	Id         int64
+	ID         int64
 	OccurredAt time.Time
 }
 
@@ -22,7 +22,7 @@ type AddEventParams struct {
 //
 //	CREATE (e:Event {id: $id, occurredAt: $occurredAt})
 func (q *queries) AddEvent(ctx context.Context, arg AddEventParams) error {
-	_, err := q.db.run(ctx, addEventQueryText, map[string]any{"id": arg.Id, "occurredAt": fromTimestamp(arg.OccurredAt)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, addEventQueryText, map[string]any{"id": arg.ID, "occurredAt": fromTimestamp(arg.OccurredAt)}, neo4j.AccessModeWrite)
 	return err
 }
 

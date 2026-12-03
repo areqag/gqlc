@@ -228,7 +228,7 @@ func openAnyParamTimestampArmV5(ctx context.Context, t *testing.T, boltURI strin
 	raw := unionListTemporalArmV5{driver: driver}
 	return anyParamTimestampArm{
 		add: func(ctx context.Context, s anySlot) error {
-			return q.AddSlot(ctx, aptv5.AddSlotParams{Id: s.id, Payload: s.payload, Marker: s.marker, Bag: s.bag, Loose: s.loose})
+			return q.AddSlot(ctx, aptv5.AddSlotParams{ID: s.id, Payload: s.payload, Marker: s.marker, Bag: s.bag, Loose: s.loose})
 		},
 		byPayload: q.SlotIdsByPayload,
 		byMarker:  q.SlotIdsByMarker,
@@ -266,7 +266,7 @@ func openAnyParamTimestampArmV6(ctx context.Context, t *testing.T, boltURI strin
 	raw := unionListTemporalArmV6{driver: driver}
 	return anyParamTimestampArm{
 		add: func(ctx context.Context, s anySlot) error {
-			return q.AddSlot(ctx, aptv6.AddSlotParams{Id: s.id, Payload: s.payload, Marker: s.marker, Bag: s.bag, Loose: s.loose})
+			return q.AddSlot(ctx, aptv6.AddSlotParams{ID: s.id, Payload: s.payload, Marker: s.marker, Bag: s.bag, Loose: s.loose})
 		},
 		byPayload: q.SlotIdsByPayload,
 		byMarker:  q.SlotIdsByMarker,

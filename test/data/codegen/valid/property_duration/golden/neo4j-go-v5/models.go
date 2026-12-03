@@ -12,7 +12,7 @@ import (
 // Span corresponds to the Span node type.
 type Span struct {
 	Elapsed Duration
-	Id      int64
+	ID      int64
 }
 
 // decodeSpan decodes a driver dbtype.Node into a Span struct,
@@ -37,8 +37,8 @@ func decodeSpan(node dbtype.Node) (Span, error) {
 	out.Elapsed = toDuration(value0)
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Span{}, fmt.Errorf("decode Span.Id: %w", err)
+		return Span{}, fmt.Errorf("decode Span.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }

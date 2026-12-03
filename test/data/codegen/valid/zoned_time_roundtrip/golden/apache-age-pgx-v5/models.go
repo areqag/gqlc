@@ -12,7 +12,7 @@ import (
 
 // Slot corresponds to the Slot node type.
 type Slot struct {
-	Id       int64
+	ID       int64
 	StartsAt Time
 }
 
@@ -29,9 +29,9 @@ func decodeSlot(raw []byte) (Slot, error) {
 	var out Slot
 	value0, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Slot{}, fmt.Errorf("decode Slot.Id: %w", err)
+		return Slot{}, fmt.Errorf("decode Slot.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := agtypeProperty(props, "startsAt", agtypeTime)
 	if err != nil {
 		return Slot{}, fmt.Errorf("decode Slot.StartsAt: %w", err)

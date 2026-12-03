@@ -14,7 +14,7 @@ import (
 // Roster corresponds to the Roster node type.
 type Roster struct {
 	Dates   [][]Date
-	Id      int64
+	ID      int64
 	Windows *[][]Duration
 }
 
@@ -36,9 +36,9 @@ func decodeRoster(raw []byte) (Roster, error) {
 	out.Dates = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Roster{}, fmt.Errorf("decode Roster.Id: %w", err)
+		return Roster{}, fmt.Errorf("decode Roster.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeNullableProperty(props, "windows", agtypeListOfListOfDuration)
 	if err != nil {
 		return Roster{}, fmt.Errorf("decode Roster.Windows: %w", err)

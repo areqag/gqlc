@@ -169,6 +169,13 @@ func decoderProbeTag(pt graph.PropertyType) string {
 	for _, part := range strings.FieldsFunc(string(pt), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}) {
+		// UUID is a Go initialism, which §4.2 keeps upper-cased, so a
+		// title-cased Uuid tag would name an element whose struct is
+		// ReqUUID and the derivation would stop being identity here.
+		if part == "UUID" {
+			b.WriteString(part)
+			continue
+		}
 		b.WriteString(strings.ToUpper(part[:1]))
 		b.WriteString(strings.ToLower(part[1:]))
 	}

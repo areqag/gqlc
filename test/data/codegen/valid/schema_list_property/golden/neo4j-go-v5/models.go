@@ -11,7 +11,7 @@ import (
 
 // Event corresponds to the Event node type.
 type Event struct {
-	Id   int64
+	ID   int64
 	Tags *[]*string
 }
 
@@ -32,9 +32,9 @@ func decodeEvent(node dbtype.Node) (Event, error) {
 	var out Event
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Event{}, fmt.Errorf("decode Event.Id: %w", err)
+		return Event{}, fmt.Errorf("decode Event.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["tags"]; ok {
 		s, ok := v.([]any)
 		if !ok {

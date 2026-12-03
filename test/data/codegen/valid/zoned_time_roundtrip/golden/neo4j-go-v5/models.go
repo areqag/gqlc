@@ -11,7 +11,7 @@ import (
 
 // Slot corresponds to the Slot node type.
 type Slot struct {
-	Id       int64
+	ID       int64
 	StartsAt Time
 }
 
@@ -32,9 +32,9 @@ func decodeSlot(node dbtype.Node) (Slot, error) {
 	var out Slot
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Slot{}, fmt.Errorf("decode Slot.Id: %w", err)
+		return Slot{}, fmt.Errorf("decode Slot.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := neo4j.GetProperty[dbtype.Time](node, "startsAt")
 	if err != nil {
 		return Slot{}, fmt.Errorf("decode Slot.StartsAt: %w", err)

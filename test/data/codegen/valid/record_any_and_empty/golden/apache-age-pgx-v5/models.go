@@ -14,7 +14,7 @@ import (
 type Blob struct {
 	Blank  struct{}
 	Either *any
-	Id     int64
+	ID     int64
 	Loose  map[string]any
 	Maybe  *map[string]any
 }
@@ -42,9 +42,9 @@ func decodeBlob(raw []byte) (Blob, error) {
 	out.Either = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Blob{}, fmt.Errorf("decode Blob.Id: %w", err)
+		return Blob{}, fmt.Errorf("decode Blob.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeProperty(props, "loose", agtypeMap)
 	if err != nil {
 		return Blob{}, fmt.Errorf("decode Blob.Loose: %w", err)

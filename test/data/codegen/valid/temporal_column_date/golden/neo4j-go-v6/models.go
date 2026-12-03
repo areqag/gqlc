@@ -4,5 +4,5 @@ package temporalcolumndate
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }

@@ -8,7 +8,7 @@ import (
 
 // Grid corresponds to the Grid node type.
 type Grid struct {
-	Id     int64
+	ID     int64
 	Labels []*string
 	Ranks  *[]int16
 	Tags   *[]*string

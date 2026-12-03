@@ -30,7 +30,7 @@ func (q *queries) RemovePerson(ctx context.Context, arg int64) error {
 const createPersonQueryText = `CREATE (p:Person {id: $id, name: $name})`
 
 type CreatePersonParams struct {
-	Id   int64
+	ID   int64
 	Name string
 }
 
@@ -42,7 +42,7 @@ func (q *queries) CreatePerson(ctx context.Context, arg CreatePersonParams) erro
 	if err != nil {
 		return err
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "name": arg.Name})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "name": arg.Name})
 	if err != nil {
 		return err
 	}

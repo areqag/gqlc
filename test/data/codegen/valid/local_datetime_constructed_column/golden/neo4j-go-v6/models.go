@@ -4,5 +4,5 @@ package localdatetimeconstructedcolumn
 
 // Reading corresponds to the Reading node type.
 type Reading struct {
-	Id int64
+	ID int64
 }

@@ -10,8 +10,8 @@ import (
 const removeRelationQueryText = `MATCH (a:Person)-[r:KNOWS]->(b:Person) WHERE a.id = $srcId AND b.id = $tgtId DELETE r`
 
 type RemoveRelationParams struct {
-	SrcId int64
-	TgtId int64
+	SrcID int64
+	TgtID int64
 }
 
 // RemoveRelation executes the RemoveRelation query.
@@ -22,7 +22,7 @@ func (q *queries) RemoveRelation(ctx context.Context, arg RemoveRelationParams) 
 	if err != nil {
 		return err
 	}
-	args, err := agtypeArgs(map[string]any{"srcId": arg.SrcId, "tgtId": arg.TgtId})
+	args, err := agtypeArgs(map[string]any{"srcId": arg.SrcID, "tgtId": arg.TgtID})
 	if err != nil {
 		return err
 	}

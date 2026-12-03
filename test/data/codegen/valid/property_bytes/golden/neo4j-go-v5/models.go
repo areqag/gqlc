@@ -12,7 +12,7 @@ import (
 // Blob corresponds to the Blob node type.
 type Blob struct {
 	Chunks    []*[]byte
-	Id        int64
+	ID        int64
 	Payload   []byte
 	Signature *[]byte
 }
@@ -51,9 +51,9 @@ func decodeBlob(node dbtype.Node) (Blob, error) {
 	out.Chunks = value0s
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Blob{}, fmt.Errorf("decode Blob.Id: %w", err)
+		return Blob{}, fmt.Errorf("decode Blob.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := neo4j.GetProperty[[]byte](node, "payload")
 	if err != nil {
 		return Blob{}, fmt.Errorf("decode Blob.Payload: %w", err)

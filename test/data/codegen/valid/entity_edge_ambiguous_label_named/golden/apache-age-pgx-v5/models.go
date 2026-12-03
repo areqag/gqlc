@@ -12,7 +12,7 @@ import (
 
 // Company corresponds to the Company node type.
 type Company struct {
-	Id int64
+	ID int64
 }
 
 // decodeCompany decodes an agtype vertex into a Company struct, enforcing
@@ -28,15 +28,15 @@ func decodeCompany(raw []byte) (Company, error) {
 	var out Company
 	value0, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Company{}, fmt.Errorf("decode Company.Id: %w", err)
+		return Company{}, fmt.Errorf("decode Company.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	return out, nil
 }
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // decodePerson decodes an agtype vertex into a Person struct, enforcing
@@ -52,9 +52,9 @@ func decodePerson(raw []byte) (Person, error) {
 	var out Person
 	value0, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	return out, nil
 }
 

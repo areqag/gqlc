@@ -14,7 +14,7 @@ import (
 type Reading struct {
 	Codes []int32
 	Flags *[]*bool
-	Id    int64
+	ID    int64
 	Marks *[]string
 	Ranks *[]*int32
 	Tags  *[]*string
@@ -43,9 +43,9 @@ func decodeReading(raw []byte) (Reading, error) {
 	out.Flags = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Reading{}, fmt.Errorf("decode Reading.Id: %w", err)
+		return Reading{}, fmt.Errorf("decode Reading.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeNullableProperty(props, "marks", agtypeListOfString)
 	if err != nil {
 		return Reading{}, fmt.Errorf("decode Reading.Marks: %w", err)

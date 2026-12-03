@@ -10,7 +10,7 @@ import (
 const createPersonNameQueryText = `CREATE (p:Person {id: $id, name: $name}) RETURN p.name AS name`
 
 type CreatePersonNameParams struct {
-	Id   int64
+	ID   int64
 	Name string
 }
 
@@ -22,7 +22,7 @@ func (q *queries) CreatePersonName(ctx context.Context, arg CreatePersonNamePara
 	if err != nil {
 		return "", err
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "name": arg.Name})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "name": arg.Name})
 	if err != nil {
 		return "", err
 	}

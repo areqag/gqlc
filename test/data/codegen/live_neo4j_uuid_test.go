@@ -340,7 +340,7 @@ func openUUIDArmV5(ctx context.Context, t *testing.T, boltURI string) uuidArm {
 
 func (a uuidArmV5) open(ctx context.Context, acct uuidAccount) error {
 	return a.q.OpenAccount(ctx, uuidv5.OpenAccountParams{
-		Id: acct.id, Ref: acct.ref, Prior: acct.prior, Trail: acct.trail, Chain: acct.chain, Either: acct.either,
+		ID: acct.id, Ref: acct.ref, Prior: acct.prior, Trail: acct.trail, Chain: acct.chain, Either: acct.either,
 		Span: uuidv5.Duration{Seconds: uuidSpanSeconds},
 	})
 }
@@ -350,7 +350,7 @@ func (a uuidArmV5) whole(ctx context.Context, id int64) (uuidAccount, error) {
 	if err != nil {
 		return uuidAccount{}, err
 	}
-	return uuidAccount{id: got.Id, ref: got.Ref, prior: got.Prior, trail: got.Trail, chain: got.Chain, either: got.Either}, nil
+	return uuidAccount{id: got.ID, ref: got.Ref, prior: got.Prior, trail: got.Trail, chain: got.Chain, either: got.Either}, nil
 }
 
 func (a uuidArmV5) columns(ctx context.Context) ([]uuidAccount, error) {
@@ -410,7 +410,7 @@ func openUUIDArmV6(ctx context.Context, t *testing.T, boltURI string) uuidArm {
 
 func (a uuidArmV6) open(ctx context.Context, acct uuidAccount) error {
 	return a.q.OpenAccount(ctx, uuidv6.OpenAccountParams{
-		Id: acct.id, Ref: acct.ref, Prior: acct.prior, Trail: acct.trail, Chain: acct.chain, Either: acct.either,
+		ID: acct.id, Ref: acct.ref, Prior: acct.prior, Trail: acct.trail, Chain: acct.chain, Either: acct.either,
 		Span: uuidv6.Duration{Seconds: uuidSpanSeconds},
 	})
 }
@@ -420,7 +420,7 @@ func (a uuidArmV6) whole(ctx context.Context, id int64) (uuidAccount, error) {
 	if err != nil {
 		return uuidAccount{}, err
 	}
-	return uuidAccount{id: got.Id, ref: got.Ref, prior: got.Prior, trail: got.Trail, chain: got.Chain, either: got.Either}, nil
+	return uuidAccount{id: got.ID, ref: got.Ref, prior: got.Prior, trail: got.Trail, chain: got.Chain, either: got.Either}, nil
 }
 
 func (a uuidArmV6) columns(ctx context.Context) ([]uuidAccount, error) {

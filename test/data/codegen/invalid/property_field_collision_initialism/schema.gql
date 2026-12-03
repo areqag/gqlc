@@ -1,0 +1,9 @@
+// Two spellings that were distinct struct fields until the §4.2 mangle
+// upper-cased initialisms (bd gqlc-jzv4s): userId and userID both mangle
+// to UserID.
+CREATE PROPERTY GRAPH TYPE PropertyFieldCollisionInitialism AS {
+    (:Person {
+        userId :: STRING NOT NULL,
+        userID :: STRING NOT NULL
+    })
+}

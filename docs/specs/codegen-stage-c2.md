@@ -353,7 +353,7 @@ sentinel — the fail-message is fixture-worthy prose).
 Entity column projections use the C1 method-shape ergonomics
 unchanged (§3.1 of C1). A `RETURN p, elementId(p) AS id :one` query
 with two columns still emits an `XRow` struct with two fields
-(`P Person`, `Id any` — the `any` because the resolver types the
+(`P Person`, `ID any` — the `any` because the resolver types the
 alias as `unknown` today; §3.1 mentions the gqlc-v5t future). A
 `RETURN p :one` query with one column still emits a bare-value
 return: `func (q *Queries) OnePerson(ctx context.Context) (Person, error)`.
@@ -412,9 +412,9 @@ first. Rules 1, 4 and 5 do dispose identically on both axes.
 mangle.** If `Rule 1` did not fire (empty `Name`) and
 `len(labels.Split()) == 1`: emit the entity struct as
 `paramFieldName(label)` — reuses C1's split-on-`_` + capitalise
-first-rune-per-segment + preserve internal case discipline (§4.2).
-`Person` → `Person`; `Person_type` → `PersonType`; `PERSON` →
-`PERSON`. If the mangle result is not a valid exported Go
+first-rune-per-word + preserve internal case + upper-case initialisms
+discipline (§4.2). `Person` → `Person`; `Person_type` → `PersonType`;
+`PERSON` → `PERSON`; `ApiKey` → `APIKey`. If the mangle result is not a valid exported Go
 identifier (starts with digit, contains punctuation other than
 underscore): `ErrInvalidEntityName` naming the labels and the
 derived text. Practical case: a label of `_person` mangles to
@@ -428,7 +428,7 @@ edge-label mangle.** If `Rule 1` did not fire and
 as `edgeLabelFieldName(label)` — Rule 2's mangle, but with every
 ALL-CAPS segment lowered first, so the split-on-`_` +
 capitalise-first-rune-per-segment walk sees a word boundary where
-Rule 2 sees an acronym. `ACTED_IN` → `ActedIn`; `KNOWS` → `Knows`.
+Rule 2 sees an acronym. `ACTED_IN` → `ActedIn`; `KNOWS` → `Knows`; `HAS_ID` → `HasID`.
 Rule 2's preserve-ALL-CAPS disposition would give `ACTEDIN` and
 `KNOWS` here, both valid exported identifiers that nothing
 downstream would refuse, which is why the difference is stated
@@ -584,7 +584,7 @@ import (
 
 // Person corresponds to the Person node type.
 type Person struct {
-    Id   int64
+    ID   int64
     Name string
 }
 
@@ -594,9 +594,9 @@ func decodePerson(node dbtype.Node) (Person, error) {
     var out Person
     id, err := neo4j.GetProperty[int64](node, "id")
     if err != nil {
-        return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+        return Person{}, fmt.Errorf("decode Person.ID: %w", err)
     }
-    out.Id = id
+    out.ID = id
     name, err := neo4j.GetProperty[string](node, "name")
     if err != nil {
         return Person{}, fmt.Errorf("decode Person.Name: %w", err)
@@ -644,9 +644,9 @@ func decodeActedIn(edge dbtype.Relationship) (ActedIn, error) {
   ```go
   id, err := neo4j.GetProperty[int64](node, "id")
   if err != nil {
-      return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+      return Person{}, fmt.Errorf("decode Person.ID: %w", err)
   }
-  out.Id = id
+  out.ID = id
   ```
 - **Nullable property decode uses direct `Props` map lookup + type
   assertion.** `dbtype.Node.Props` and `dbtype.Relationship.Props`
@@ -996,7 +996,7 @@ func (q *Queries) OnePerson(ctx context.Context) (Person, error) {
 ```
 
 And `models.go` for this fixture carries a `Person` struct with two
-fields (`Id`, `Name`) plus the `decodePerson` helper (§5.2's shape).
+fields (`ID`, `Name`) plus the `decodePerson` helper (§5.2's shape).
 
 ### 6.4 C2 invalid fixtures — one per new sentinel
 

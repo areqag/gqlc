@@ -79,7 +79,7 @@ func (q *queries) CountersMatching(ctx context.Context, arg CountersMatchingPara
 const recordCounterQueryText = `CREATE (c:Counter {id: $id, hits: $hits, misses: $misses, runs: $runs, spans: $spans})`
 
 type RecordCounterParams struct {
-	Id     int64
+	ID     int64
 	Hits   uint64
 	Misses *uint64
 	Runs   []uint64
@@ -112,7 +112,7 @@ func (q *queries) RecordCounter(ctx context.Context, arg RecordCounterParams) er
 	if err != nil {
 		return fmt.Errorf("RecordCounter: parameter $spans: %w", err)
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "hits": param1, "misses": param2, "runs": param3, "spans": param4})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "hits": param1, "misses": param2, "runs": param3, "spans": param4})
 	if err != nil {
 		return err
 	}

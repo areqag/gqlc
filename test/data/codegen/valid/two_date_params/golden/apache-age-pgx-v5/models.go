@@ -11,7 +11,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	Created Date
-	Id      int64
+	ID      int64
 	Name    string
 }
 

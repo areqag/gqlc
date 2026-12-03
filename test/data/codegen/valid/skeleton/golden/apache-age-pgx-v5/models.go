@@ -4,6 +4,6 @@ package skeleton
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id   int
+	ID   int
 	Name string
 }

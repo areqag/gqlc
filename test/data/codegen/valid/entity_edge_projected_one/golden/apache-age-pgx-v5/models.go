@@ -12,12 +12,12 @@ import (
 
 // Movie corresponds to the Movie node type.
 type Movie struct {
-	Id int64
+	ID int64
 }
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // ActedIn corresponds to the ACTED_IN edge type (Person -> Movie).

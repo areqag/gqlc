@@ -171,7 +171,7 @@ func (q *queries) LedgersByTags(ctx context.Context, arg *[]any) ([]int64, error
 const createLedgerQueryText = `CREATE (l:Ledger {id: $id, dates: $dates, tags: $tags, bag: $bag})`
 
 type CreateLedgerParams struct {
-	Id    int64
+	ID    int64
 	Dates *[]any
 	Tags  *[]any
 	Bag   *[]any
@@ -207,7 +207,7 @@ func (q *queries) CreateLedger(ctx context.Context, arg CreateLedgerParams) erro
 	if err != nil {
 		return fmt.Errorf("CreateLedger: parameter $tags: %w", err)
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "dates": param1, "tags": param2, "bag": arg.Bag})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "dates": param1, "tags": param2, "bag": arg.Bag})
 	if err != nil {
 		return err
 	}

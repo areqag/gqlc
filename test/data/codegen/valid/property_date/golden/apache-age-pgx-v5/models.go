@@ -14,7 +14,7 @@ import (
 // Person corresponds to the Person node type.
 type Person struct {
 	Dob Date
-	Id  int64
+	ID  int64
 }
 
 // decodePerson decodes an agtype vertex into a Person struct, enforcing
@@ -35,9 +35,9 @@ func decodePerson(raw []byte) (Person, error) {
 	out.Dob = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }
 

@@ -11,7 +11,7 @@ import (
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // Likes corresponds to the LIKES edge type (Person -> Person).

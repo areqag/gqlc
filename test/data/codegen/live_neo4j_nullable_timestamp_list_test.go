@@ -273,7 +273,7 @@ func openNullableTimestampListArmV5(ctx context.Context, t *testing.T, boltURI s
 	raw := unionListTemporalArmV5{driver: driver}
 	return nullableTimestampListArm{
 		open: func(ctx context.Context, e timestampEntry) error {
-			return q.OpenEntry(ctx, ntlv5.OpenEntryParams{Id: e.id, Stamps: e.stamps, Maybe: e.maybe, Fixed: e.fixed})
+			return q.OpenEntry(ctx, ntlv5.OpenEntryParams{ID: e.id, Stamps: e.stamps, Maybe: e.maybe, Fixed: e.fixed})
 		},
 		read: func(ctx context.Context, id int64) (timestampEntry, error) {
 			r, err := q.EntryStamps(ctx, id)
@@ -300,7 +300,7 @@ func openNullableTimestampListArmV6(ctx context.Context, t *testing.T, boltURI s
 	raw := unionListTemporalArmV6{driver: driver}
 	return nullableTimestampListArm{
 		open: func(ctx context.Context, e timestampEntry) error {
-			return q.OpenEntry(ctx, ntlv6.OpenEntryParams{Id: e.id, Stamps: e.stamps, Maybe: e.maybe, Fixed: e.fixed})
+			return q.OpenEntry(ctx, ntlv6.OpenEntryParams{ID: e.id, Stamps: e.stamps, Maybe: e.maybe, Fixed: e.fixed})
 		},
 		read: func(ctx context.Context, id int64) (timestampEntry, error) {
 			r, err := q.EntryStamps(ctx, id)

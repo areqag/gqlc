@@ -17,7 +17,7 @@ type Dwelling struct {
 		Note    *string
 		ZipCode int32
 	}
-	Id    int64
+	ID    int64
 	Moves *[]*struct {
 		Note    *string
 		ZipCode int32
@@ -50,9 +50,9 @@ func decodeDwelling(raw []byte) (Dwelling, error) {
 	out.Home = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Dwelling{}, fmt.Errorf("decode Dwelling.Id: %w", err)
+		return Dwelling{}, fmt.Errorf("decode Dwelling.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeNullableProperty(props, "moves", agtypeListOfNullableRecord4329c440)
 	if err != nil {
 		return Dwelling{}, fmt.Errorf("decode Dwelling.Moves: %w", err)

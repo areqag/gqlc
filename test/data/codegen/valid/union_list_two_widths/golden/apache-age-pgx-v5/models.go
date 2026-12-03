@@ -15,7 +15,7 @@ import (
 type Ledger struct {
 	Bag   *[]any
 	Dates *[]any
-	Id    int64
+	ID    int64
 	Tags  *[]any
 }
 
@@ -42,9 +42,9 @@ func decodeLedger(raw []byte) (Ledger, error) {
 	out.Dates = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Ledger{}, fmt.Errorf("decode Ledger.Id: %w", err)
+		return Ledger{}, fmt.Errorf("decode Ledger.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeNullableProperty(props, "tags", agtypeListOfNullableUnion2f53465c)
 	if err != nil {
 		return Ledger{}, fmt.Errorf("decode Ledger.Tags: %w", err)

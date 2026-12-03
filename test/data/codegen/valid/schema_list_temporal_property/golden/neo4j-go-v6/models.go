@@ -13,7 +13,7 @@ import (
 // Sample corresponds to the Sample node type.
 type Sample struct {
 	Days   *[]Date
-	Id     int64
+	ID     int64
 	Stamps *[]time.Time
 }
 
@@ -49,9 +49,9 @@ func decodeSample(node dbtype.Node) (Sample, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Sample{}, fmt.Errorf("decode Sample.Id: %w", err)
+		return Sample{}, fmt.Errorf("decode Sample.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["stamps"]; ok {
 		s, ok := v.([]any)
 		if !ok {

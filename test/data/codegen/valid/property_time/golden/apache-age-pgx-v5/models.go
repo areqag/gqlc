@@ -13,7 +13,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	Happened Time
-	Id       int64
+	ID       int64
 }
 
 // decodeEvent decodes an agtype vertex into a Event struct, enforcing
@@ -37,9 +37,9 @@ func decodeEvent(raw []byte) (Event, error) {
 	}
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Event{}, fmt.Errorf("decode Event.Id: %w", err)
+		return Event{}, fmt.Errorf("decode Event.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }
 

@@ -13,7 +13,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	Badge   any
-	Id      int64
+	ID      int64
 	Marker  any
 	Payload *any
 	Tag     *any
@@ -37,9 +37,9 @@ func decodeEvent(raw []byte) (Event, error) {
 	out.Badge = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Event{}, fmt.Errorf("decode Event.Id: %w", err)
+		return Event{}, fmt.Errorf("decode Event.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeProperty(props, "marker", agtypeValue)
 	if err != nil {
 		return Event{}, fmt.Errorf("decode Event.Marker: %w", err)

@@ -14,7 +14,7 @@ import (
 // Ledger corresponds to the Ledger node type.
 type Ledger struct {
 	Entries *[]any
-	Id      int64
+	ID      int64
 }
 
 // decodeLedger decodes an agtype vertex into a Ledger struct, enforcing
@@ -35,9 +35,9 @@ func decodeLedger(raw []byte) (Ledger, error) {
 	out.Entries = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Ledger{}, fmt.Errorf("decode Ledger.Id: %w", err)
+		return Ledger{}, fmt.Errorf("decode Ledger.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }
 

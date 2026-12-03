@@ -13,7 +13,7 @@ import (
 // Payload corresponds to the Payload node type.
 type Payload struct {
 	Grid []*[]*map[string]any
-	Id   int64
+	ID   int64
 	Rows []*map[string]any
 }
 
@@ -35,9 +35,9 @@ func decodePayload(raw []byte) (Payload, error) {
 	out.Grid = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Payload{}, fmt.Errorf("decode Payload.Id: %w", err)
+		return Payload{}, fmt.Errorf("decode Payload.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeProperty(props, "rows", agtypeListOfNullableAnyRecord)
 	if err != nil {
 		return Payload{}, fmt.Errorf("decode Payload.Rows: %w", err)

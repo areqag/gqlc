@@ -175,7 +175,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 								require.Equal(t, name, got)
 								userIDs = append(userIDs, id)
 							case gqlcStep:
-								require.NoError(t, q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: id, Name: name}),
+								require.NoError(t, q.CreatePerson(ctx, graphdb.CreatePersonParams{ID: id, Name: name}),
 									"gqlc write on the shared tx")
 								got, err := q.GetPersonName(ctx, id)
 								require.NoError(t, err, "the gqlc write is visible inside its transaction")

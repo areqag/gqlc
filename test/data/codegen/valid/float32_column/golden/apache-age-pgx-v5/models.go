@@ -12,7 +12,7 @@ import (
 // Person corresponds to the Person node type.
 type Person struct {
 	Height float32
-	Id     int64
+	ID     int64
 }
 
 // agtypeFloat64 decodes an agtype float scalar. The float parser reads

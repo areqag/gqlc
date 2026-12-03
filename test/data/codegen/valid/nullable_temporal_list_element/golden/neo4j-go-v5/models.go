@@ -12,7 +12,7 @@ import (
 // Slot corresponds to the Slot node type.
 type Slot struct {
 	Days  []*Date
-	Id    int64
+	ID    int64
 	Maybe *[]*Date
 	Spans []Duration
 }
@@ -52,9 +52,9 @@ func decodeSlot(node dbtype.Node) (Slot, error) {
 	out.Days = value0s
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Slot{}, fmt.Errorf("decode Slot.Id: %w", err)
+		return Slot{}, fmt.Errorf("decode Slot.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	if v, ok := node.Props["maybe"]; ok {
 		s, ok := v.([]any)
 		if !ok {

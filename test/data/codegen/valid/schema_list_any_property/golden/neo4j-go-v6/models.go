@@ -12,7 +12,7 @@ import (
 // Bin corresponds to the Bin node type.
 type Bin struct {
 	Bag   *[]any
-	Id    int64
+	ID    int64
 	Loose []any
 }
 
@@ -40,9 +40,9 @@ func decodeBin(node dbtype.Node) (Bin, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Bin{}, fmt.Errorf("decode Bin.Id: %w", err)
+		return Bin{}, fmt.Errorf("decode Bin.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := neo4j.GetProperty[[]any](node, "loose")
 	if err != nil {
 		return Bin{}, fmt.Errorf("decode Bin.Loose: %w", err)

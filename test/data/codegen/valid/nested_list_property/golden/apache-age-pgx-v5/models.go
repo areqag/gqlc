@@ -14,7 +14,7 @@ import (
 // Grid corresponds to the Grid node type.
 type Grid struct {
 	Grid   *[][]*int16
-	Id     int64
+	ID     int64
 	Matrix *[]*[]*float32
 	Piles  *[]*[]any
 }
@@ -37,9 +37,9 @@ func decodeGrid(raw []byte) (Grid, error) {
 	out.Grid = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Grid{}, fmt.Errorf("decode Grid.Id: %w", err)
+		return Grid{}, fmt.Errorf("decode Grid.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeNullableProperty(props, "matrix", agtypeListOfNullableListOfNullableFloat32)
 	if err != nil {
 		return Grid{}, fmt.Errorf("decode Grid.Matrix: %w", err)

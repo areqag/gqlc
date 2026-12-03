@@ -10,7 +10,7 @@ import (
 
 // Account corresponds to the Account node type.
 type Account struct {
-	Id int64
+	ID int64
 	Ul *struct {
 		U *any
 	}

@@ -5,5 +5,5 @@ package unioncolumnsoledecode
 // Thing corresponds to the Thing node type.
 type Thing struct {
 	Either *any
-	Id     int64
+	ID     int64
 }

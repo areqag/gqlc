@@ -297,7 +297,7 @@ func (s neo4jV5Scenario) refuseBeginOnBoundHandle(ctx context.Context, t *testin
 type timestampRoundtripV5 struct{ q *tsv5.Queries }
 
 func (a timestampRoundtripV5) addEvent(ctx context.Context, id int64, occurredAt time.Time) error {
-	return a.q.AddEvent(ctx, tsv5.AddEventParams{Id: id, OccurredAt: occurredAt})
+	return a.q.AddEvent(ctx, tsv5.AddEventParams{ID: id, OccurredAt: occurredAt})
 }
 
 func (a timestampRoundtripV5) eventsAfter(ctx context.Context, since time.Time) ([]int64, error) {
@@ -321,7 +321,7 @@ func (a timestampRoundtripV5) oneEvent(ctx context.Context, id int64) (eventEnti
 	if err != nil {
 		return eventEntity{}, err
 	}
-	return eventEntity{ID: e.Id, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
+	return eventEntity{ID: e.ID, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
 }
 
 func (s neo4jV5Scenario) temporalRoundtrip() temporalRoundtripQuerier { return s.arm.temporals }
@@ -347,7 +347,7 @@ type temporalRoundtripV5 struct{ q *temporalv5.Queries }
 
 func (a temporalRoundtripV5) addReading(ctx context.Context, id int64, onDate dateValue, atLocal localTimeValue, elapsed durationValue) error {
 	return a.q.AddReading(ctx, temporalv5.AddReadingParams{
-		Id:      id,
+		ID:      id,
 		OnDate:  temporalv5.Date{Year: onDate.Year, Month: onDate.Month, Day: onDate.Day},
 		AtLocal: temporalv5.LocalTime{Hour: atLocal.Hour, Minute: atLocal.Minute, Second: atLocal.Second, Nanosecond: atLocal.Nanosecond},
 		Elapsed: temporalv5.Duration{Months: elapsed.Months, Days: elapsed.Days, Seconds: elapsed.Seconds, Nanos: elapsed.Nanos},
@@ -395,7 +395,7 @@ func (a temporalRoundtripV5) oneReading(ctx context.Context, id int64) (readingE
 		return readingEntity{}, err
 	}
 	out := readingEntity{
-		ID:      r.Id,
+		ID:      r.ID,
 		OnDate:  dateValue{Year: r.OnDate.Year, Month: r.OnDate.Month, Day: r.OnDate.Day},
 		AtLocal: localTimeValue{Hour: r.AtLocal.Hour, Minute: r.AtLocal.Minute, Second: r.AtLocal.Second, Nanosecond: r.AtLocal.Nanosecond},
 		Elapsed: durationValue{Months: r.Elapsed.Months, Days: r.Elapsed.Days, Seconds: r.Elapsed.Seconds, Nanos: r.Elapsed.Nanos},
@@ -436,7 +436,7 @@ func (a mapColumnV5) oneMap(ctx context.Context) (map[string]any, error) { retur
 type zonedTimeRoundtripV5 struct{ q *zonedv5.Queries }
 
 func (a zonedTimeRoundtripV5) addSlot(ctx context.Context, id int64, startsAt timeValue) error {
-	return a.q.AddSlot(ctx, zonedv5.AddSlotParams{Id: id, StartsAt: zonedTimeV5(startsAt)})
+	return a.q.AddSlot(ctx, zonedv5.AddSlotParams{ID: id, StartsAt: zonedTimeV5(startsAt)})
 }
 
 func (a zonedTimeRoundtripV5) slotsFrom(ctx context.Context, from timeValue) ([]int64, error) {
@@ -456,7 +456,7 @@ func (a zonedTimeRoundtripV5) oneSlot(ctx context.Context, id int64) (slotEntity
 	if err != nil {
 		return slotEntity{}, err
 	}
-	return slotEntity{ID: s.Id, StartsAt: batteryTimeV5(s.StartsAt)}, nil
+	return slotEntity{ID: s.ID, StartsAt: batteryTimeV5(s.StartsAt)}, nil
 }
 
 func (a zonedTimeRoundtripV5) errNoRows() error { return zonedv5.ErrNoRows }
@@ -568,7 +568,7 @@ func (a entityNodeV5) onePerson(ctx context.Context) (personEntity, error) {
 	if err != nil {
 		return personEntity{}, err
 	}
-	return personEntity{ID: p.Id, MiddleName: p.MiddleName, Name: p.Name}, nil
+	return personEntity{ID: p.ID, MiddleName: p.MiddleName, Name: p.Name}, nil
 }
 
 func (a entityNodeV5) errNoRows() error { return entitynodev5.ErrNoRows }
@@ -912,7 +912,7 @@ func (s neo4jV6Scenario) refuseBeginOnBoundHandle(ctx context.Context, t *testin
 type timestampRoundtripV6 struct{ q *tsv6.Queries }
 
 func (a timestampRoundtripV6) addEvent(ctx context.Context, id int64, occurredAt time.Time) error {
-	return a.q.AddEvent(ctx, tsv6.AddEventParams{Id: id, OccurredAt: occurredAt})
+	return a.q.AddEvent(ctx, tsv6.AddEventParams{ID: id, OccurredAt: occurredAt})
 }
 
 func (a timestampRoundtripV6) eventsAfter(ctx context.Context, since time.Time) ([]int64, error) {
@@ -936,7 +936,7 @@ func (a timestampRoundtripV6) oneEvent(ctx context.Context, id int64) (eventEnti
 	if err != nil {
 		return eventEntity{}, err
 	}
-	return eventEntity{ID: e.Id, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
+	return eventEntity{ID: e.ID, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
 }
 
 func (s neo4jV6Scenario) temporalRoundtrip() temporalRoundtripQuerier { return s.arm.temporals }
@@ -958,7 +958,7 @@ type temporalRoundtripV6 struct{ q *temporalv6.Queries }
 
 func (a temporalRoundtripV6) addReading(ctx context.Context, id int64, onDate dateValue, atLocal localTimeValue, elapsed durationValue) error {
 	return a.q.AddReading(ctx, temporalv6.AddReadingParams{
-		Id:      id,
+		ID:      id,
 		OnDate:  temporalv6.Date{Year: onDate.Year, Month: onDate.Month, Day: onDate.Day},
 		AtLocal: temporalv6.LocalTime{Hour: atLocal.Hour, Minute: atLocal.Minute, Second: atLocal.Second, Nanosecond: atLocal.Nanosecond},
 		Elapsed: temporalv6.Duration{Months: elapsed.Months, Days: elapsed.Days, Seconds: elapsed.Seconds, Nanos: elapsed.Nanos},
@@ -1006,7 +1006,7 @@ func (a temporalRoundtripV6) oneReading(ctx context.Context, id int64) (readingE
 		return readingEntity{}, err
 	}
 	out := readingEntity{
-		ID:      r.Id,
+		ID:      r.ID,
 		OnDate:  dateValue{Year: r.OnDate.Year, Month: r.OnDate.Month, Day: r.OnDate.Day},
 		AtLocal: localTimeValue{Hour: r.AtLocal.Hour, Minute: r.AtLocal.Minute, Second: r.AtLocal.Second, Nanosecond: r.AtLocal.Nanosecond},
 		Elapsed: durationValue{Months: r.Elapsed.Months, Days: r.Elapsed.Days, Seconds: r.Elapsed.Seconds, Nanos: r.Elapsed.Nanos},
@@ -1044,7 +1044,7 @@ func (a mapColumnV6) oneMap(ctx context.Context) (map[string]any, error) { retur
 type zonedTimeRoundtripV6 struct{ q *zonedv6.Queries }
 
 func (a zonedTimeRoundtripV6) addSlot(ctx context.Context, id int64, startsAt timeValue) error {
-	return a.q.AddSlot(ctx, zonedv6.AddSlotParams{Id: id, StartsAt: zonedTimeV6(startsAt)})
+	return a.q.AddSlot(ctx, zonedv6.AddSlotParams{ID: id, StartsAt: zonedTimeV6(startsAt)})
 }
 
 func (a zonedTimeRoundtripV6) slotsFrom(ctx context.Context, from timeValue) ([]int64, error) {
@@ -1064,7 +1064,7 @@ func (a zonedTimeRoundtripV6) oneSlot(ctx context.Context, id int64) (slotEntity
 	if err != nil {
 		return slotEntity{}, err
 	}
-	return slotEntity{ID: s.Id, StartsAt: batteryTimeV6(s.StartsAt)}, nil
+	return slotEntity{ID: s.ID, StartsAt: batteryTimeV6(s.StartsAt)}, nil
 }
 
 func (a zonedTimeRoundtripV6) errNoRows() error { return zonedv6.ErrNoRows }
@@ -1168,7 +1168,7 @@ func (a entityNodeV6) onePerson(ctx context.Context) (personEntity, error) {
 	if err != nil {
 		return personEntity{}, err
 	}
-	return personEntity{ID: p.Id, MiddleName: p.MiddleName, Name: p.Name}, nil
+	return personEntity{ID: p.ID, MiddleName: p.MiddleName, Name: p.Name}, nil
 }
 
 func (a entityNodeV6) errNoRows() error { return entitynodev6.ErrNoRows }

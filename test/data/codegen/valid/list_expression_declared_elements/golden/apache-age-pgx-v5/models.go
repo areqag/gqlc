@@ -19,7 +19,7 @@ type Account struct {
 		Note    *string
 		ZipCode int32
 	}
-	Id    int64
+	ID    int64
 	Moves *[]*struct {
 		ZipCode int32
 	}

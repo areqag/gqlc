@@ -14,7 +14,7 @@ import (
 // Thing corresponds to the Thing node type.
 type Thing struct {
 	Either *any
-	Id     int64
+	ID     int64
 }
 
 // agtypeString decodes an agtype string scalar. AGE renders one as a

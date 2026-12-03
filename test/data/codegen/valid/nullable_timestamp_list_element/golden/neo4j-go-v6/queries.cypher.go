@@ -13,7 +13,7 @@ import (
 const openEntryQueryText = `CREATE (l:Entry {id: $id, stamps: $stamps, maybe: $maybe, fixed: $fixed})`
 
 type OpenEntryParams struct {
-	Id     int64
+	ID     int64
 	Stamps []*time.Time
 	Maybe  *[]*time.Time
 	Fixed  []time.Time
@@ -23,7 +23,7 @@ type OpenEntryParams struct {
 //
 //	CREATE (l:Entry {id: $id, stamps: $stamps, maybe: $maybe, fixed: $fixed})
 func (q *queries) OpenEntry(ctx context.Context, arg OpenEntryParams) error {
-	_, err := q.db.run(ctx, openEntryQueryText, map[string]any{"id": arg.Id, "stamps": fromNullableTimestampList(arg.Stamps), "maybe": fromNullableTimestampListPtr(arg.Maybe), "fixed": fromTimestampList(arg.Fixed)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, openEntryQueryText, map[string]any{"id": arg.ID, "stamps": fromNullableTimestampList(arg.Stamps), "maybe": fromNullableTimestampListPtr(arg.Maybe), "fixed": fromTimestampList(arg.Fixed)}, neo4j.AccessModeWrite)
 	return err
 }
 

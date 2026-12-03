@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // packageIdent is the Go package-identifier grammar (spec §5.1). Digits
@@ -36,16 +37,15 @@ func exportedGoIdent(s string) bool {
 }
 
 // paramFieldName derives the Params-struct field name for a parameter
-// whose annotation was $<raw> (spec §4.2). Splits on '_', capitalises
-// the first rune of each non-empty segment, preserves internal case of
-// non-ALL-CAPS segments; ALL-CAPS segments stay ALL-CAPS.
+// whose annotation was $<raw> (spec §4.2). Splits on '_' and drops empty
+// segments; an ALL-CAPS segment is kept as written, and any other is split
+// into camelCase words, each word's first rune upper-cased and its other
+// runes kept, except that a word spelling a common initialism, or one
+// followed by a plural s, is upper-cased whole: user_id and userId both
+// give UserID, ids gives IDs, identity stays Identity.
 func paramFieldName(raw string) string {
-	if raw == "" {
-		return ""
-	}
 	var b strings.Builder
-	segments := strings.Split(raw, "_")
-	for _, seg := range segments {
+	for _, seg := range strings.Split(raw, "_") {
 		if seg == "" {
 			continue
 		}
@@ -53,11 +53,91 @@ func paramFieldName(raw string) string {
 			b.WriteString(seg)
 			continue
 		}
-		runes := []rune(seg)
-		runes[0] = unicode.ToUpper(runes[0])
-		b.WriteString(string(runes))
+		for _, word := range camelWords(seg) {
+			b.WriteString(initialismCase(word))
+		}
 	}
 	return b.String()
+}
+
+// commonInitialisms is staticcheck ST1003's default initialism list
+// (honnef.co/go/tools v0.6.1, config.DefaultConfig.Initialisms), the
+// successor of golint's commonInitialisms. Kept to that list rather than
+// extended, so an emitted name ST1003 passes is one this mangle produced.
+var commonInitialisms = map[string]bool{
+	"ACL": true, "API": true, "ASCII": true, "CPU": true, "CSS": true, "DNS": true,
+	"EOF": true, "GUID": true, "HTML": true, "HTTP": true, "HTTPS": true, "ID": true,
+	"IP": true, "JSON": true, "QPS": true, "RAM": true, "RPC": true, "SLA": true,
+	"SMTP": true, "SQL": true, "SSH": true, "TCP": true, "TLS": true, "TTL": true,
+	"UDP": true, "UI": true, "GID": true, "UID": true, "UUID": true, "URI": true,
+	"URL": true, "UTF8": true, "VM": true, "XML": true, "XMPP": true, "XSRF": true,
+	"XSS": true, "SIP": true, "RTP": true, "AMQP": true, "DB": true, "TS": true,
+}
+
+// camelWords splits a segment into words: before an upper-case rune that
+// follows a lower-case rune or a digit (userId → user, Id), and before the
+// last rune of an upper-case run that a lower-case rune follows
+// (URLPath → URL, Path). The second split is withheld where the run is an
+// initialism and the lower-case tail is a lone s, which is its plural
+// (URLs, userIDs), not the start of the next word.
+func camelWords(seg string) []string {
+	runes := []rune(seg)
+	var words []string
+	start := 0
+	for i := 1; i < len(runes); i++ {
+		prev, cur := runes[i-1], runes[i]
+		if !unicode.IsUpper(cur) {
+			continue
+		}
+		split := unicode.IsLower(prev) || unicode.IsDigit(prev)
+		if !split && unicode.IsUpper(prev) && i+1 < len(runes) && unicode.IsLower(runes[i+1]) {
+			split = !pluralInitialism(runes[start:i+1], runes[i+1:])
+		}
+		if split {
+			words = append(words, string(runes[start:i]))
+			start = i
+		}
+	}
+	return append(words, string(runes[start:]))
+}
+
+// pluralInitialism reports whether run is an initialism and rest opens
+// with a plural s that ends the word.
+func pluralInitialism(run, rest []rune) bool {
+	if rest[0] != 's' || (len(rest) > 1 && unicode.IsLower(rest[1])) {
+		return false
+	}
+	return commonInitialisms[string(run)]
+}
+
+// initialismCase spells one word of a field name: an initialism, or an
+// initialism with a plural s, upper-cased (id → ID, ids → IDs); any other
+// word with its first rune upper-cased and the rest kept. A word is an
+// initialism only whole, so identity and idle are not. ASCII only, because
+// strings.ToUpper folds some non-ASCII letters onto ASCII ones (ı → I).
+func initialismCase(word string) string {
+	if isASCII(word) {
+		if upper := strings.ToUpper(word); commonInitialisms[upper] {
+			return upper
+		}
+		if stem, ok := strings.CutSuffix(word, "s"); ok {
+			if upper := strings.ToUpper(stem); commonInitialisms[upper] {
+				return upper + "s"
+			}
+		}
+	}
+	runes := []rune(word)
+	runes[0] = unicode.ToUpper(runes[0])
+	return string(runes)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // goFieldName reports whether s can be written as a struct field name,
