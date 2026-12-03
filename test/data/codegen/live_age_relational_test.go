@@ -106,9 +106,10 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 			{
 				name: "pgx Begin, both WithTx",
 				open: func(t *testing.T) (sharedQuerier, func(bool) error) {
+					t.Helper()
 					tx, err := pool.Begin(ctx)
 					require.NoError(t, err, "begin")
-					t.Cleanup(func() { _ = tx.Rollback(ctx) })
+					rollbackAtCleanup(ctx, t, tx)
 					return appdb.NewShared(tx, users, people), func(commit bool) error {
 						if commit {
 							return tx.Commit(ctx)
@@ -120,9 +121,10 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 			{
 				name: "gqlc Begin, sqlc WithTx on the Tx",
 				open: func(t *testing.T) (sharedQuerier, func(bool) error) {
+					t.Helper()
 					o, err := appdb.BeginOwned(ctx, users, people)
 					require.NoError(t, err, "begin")
-					t.Cleanup(func() { _ = o.Rollback(ctx) })
+					rollbackAtCleanup(ctx, t, o.Tx)
 					return o, func(commit bool) error {
 						if commit {
 							return o.Commit(ctx)
@@ -211,7 +213,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 		t.Run("Begin is refused on a handle bound to a gqlc Tx", func(t *testing.T) {
 			gtx, err := people.Begin(ctx)
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = gtx.Rollback(ctx) })
+			rollbackAtCleanup(ctx, t, gtx)
 			for _, bound := range []*graphdb.Queries{graphdb.New(gtx, graph), people.WithTx(gtx)} {
 				_, err := bound.Begin(ctx)
 				require.ErrorContains(t, err, "gqlc: Begin on a transaction-bound Queries")
