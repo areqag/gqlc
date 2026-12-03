@@ -14,7 +14,9 @@ the shape it shipped.
 > the type's own and shadow the embedded pair. The cross-backend rule is
 > narrowed, not dropped: the portable subset (the `Begin` refusal,
 > `Commit`, `Rollback`, `ErrTxDone`, the promoted query methods) is
-> identical on both backends, and the AGE `*Tx` carries, beyond it,
+> identical on both backends — for `ErrTxDone`, its message, since bd
+> gqlc-w5del made the AGE value also match `pgx.ErrTxClosed`
+> ([codegen-tx-object.md](codegen-tx-object.md) §4.3) — and the AGE `*Tx` carries, beyond it,
 > exactly `pgx.Tx`'s method set — `Begin` (pgx's savepoint, returning a
 > `pgx.Tx`, not a `Tx`) among it. `txDriverEmbeds` in
 > `internal/codegen/txsurface_test.go` declares the one extra embed and

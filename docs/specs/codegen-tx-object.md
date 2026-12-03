@@ -208,6 +208,14 @@ noticing).
 
 ### 4.3 AGE (`render_db.go`, appended to db.go)
 
+> **Narrowed 2026-12-03 (bd gqlc-w5del):** the AGE `ErrTxDone` is no
+> longer byte-identical to §4.1's declaration. Its message is unchanged;
+> its value is `pgxSentinel{errors.New(<that message>), pgx.ErrTxClosed}`,
+> an unexported type that unwraps to the pgx sentinel, so `errors.Is`
+> matches it against `pgx.ErrTxClosed` as well as against itself. The
+> AGE `ErrNoRows` takes the same shape over `pgx.ErrNoRows`. §7's gate
+> reads the message out of either shape.
+
 ```go
 // ErrTxDone — same text and comment as §4.1, byte-identical.
 var ErrTxDone = errors.New("gqlc: transaction has already been committed or rolled back")
@@ -341,7 +349,9 @@ surfaces differ:
    count): the `Tx` type declaration's presence; the rendered signature
    (via `go/printer`, receiver dropped) of every exported method on
    `*Tx` and of `(*Queries).Begin`; the string literal inside
-   `ErrTxDone`'s `errors.New`; and the `Begin`-refusal string literal.
+   `ErrTxDone`'s `errors.New` (on AGE since 2026-12-03, the first
+   element of its `pgxSentinel` literal — §4.3); and the
+   `Begin`-refusal string literal.
 3. Assert **per backend, by name**, that exactly
    `{Tx, Begin, Commit, Rollback, Queries, ErrTxDone}` are present —
    a positive declaration on each side, so that the gate cannot pass
