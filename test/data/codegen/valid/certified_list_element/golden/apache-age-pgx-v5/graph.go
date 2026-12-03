@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -74,12 +75,19 @@ func SessionInit(ctx context.Context, conn *pgx.Conn) error {
 // *pgconn.PgError underneath.
 //
 // PostgreSQL spells a type schema-qualified only when the type is off the
-// search_path, so "ag_catalog.agtype" or "ag_catalog.graphid" in a message
-// places ag_catalog off it; on a connection that ran SessionInit the same
-// undefined-operator error says plain "agtype". graphid_ops is looked up
-// through the path too. The cypher() error is what a session's first
-// query meets when the server does not preload AGE and no canary loaded
-// it.
+// search_path, so "ag_catalog.agtype" or "ag_catalog.graphid" as a whole
+// word in a message places ag_catalog off it; on a connection that ran
+// SessionInit the same undefined-operator error says plain "agtype", and
+// ag_catalog.agtype_in is a function name, not the type. graphid_ops is
+// looked up through the path too. The cypher() error is what a session's
+// first query meets when the server does not preload AGE and no canary
+// loaded it.
+//
+// The match is on message text, which PostgreSQL translates per
+// lc_messages. Type and operator-class names stay untranslated inside a
+// translated message, but the quotes around graphid_ops do not, so it is
+// matched bare. The boolean-cast and cypher() texts are AGE's own, and AGE
+// ships no translations.
 //
 // The boolean cast is the one arm that can be wrong. It is the first
 // error a WHERE comparison meets on such a connection, and a WHERE over a
@@ -93,9 +101,12 @@ func sessionHint(err error) error {
 		return err
 	}
 	msg := pgErr.Message
-	if strings.Contains(msg, "ag_catalog.agtype") ||
-		strings.Contains(msg, "ag_catalog.graphid") ||
-		strings.Contains(msg, "\"graphid_ops\"") ||
+	words := strings.FieldsFunc(msg, func(r rune) bool {
+		return !(r == '_' || r == '.' || 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9')
+	})
+	if slices.Contains(words, "ag_catalog.agtype") ||
+		slices.Contains(words, "ag_catalog.graphid") ||
+		strings.Contains(msg, "graphid_ops") ||
 		strings.HasPrefix(msg, "cannot cast agtype ") && strings.HasSuffix(msg, " to type boolean") ||
 		strings.HasPrefix(msg, "unhandled cypher(cstring) function call") {
 		return fmt.Errorf("%w (gqlc: has this connection run certifiedlistelement.SessionInit? AGE fails this way on one that has not; set it as pgxpool.Config.AfterConnect)", err)

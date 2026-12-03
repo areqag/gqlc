@@ -3,6 +3,7 @@ package fixtures_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -52,11 +53,19 @@ func TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors(t *testing.T) {
 		{"first CREATE of a label", "42704", `operator class "graphid_ops" does not exist for access method "btree"`, true},
 		{"first cypher() without a preloaded AGE", "XX000", "unhandled cypher(cstring) function call", true},
 
+		// PostgreSQL translates its own messages per lc_messages; AGE ships
+		// no translations. Captured from the pinned image with
+		// lc_messages=de_DE.utf8 and fr_FR.utf8.
+		{"first CREATE of a label, German server", "42704", "Operatorklasse »graphid_ops« existiert nicht für Zugriffsmethode »btree«", true},
+		{"first CREATE of a label, French server", "42704", "la classe d'opérateur « graphid_ops » n'existe pas pour la méthode d'accès « btree »", true},
+		{"arithmetic, German server", "42883", "Operator existiert nicht: ag_catalog.agtype + ag_catalog.agtype", true},
+
 		// The same failure family with ag_catalog on the path: PostgreSQL
 		// spells the type bare, so the qualified spelling the hinted rows
 		// match on is absent.
 		{"undefined operator, ag_catalog on the path", "42883", "operator does not exist: agtype ~~~ agtype", false},
 		{"undefined function in ag_catalog, on the path", "42883", "function ag_catalog.nosuch(agtype) does not exist", false},
+		{"an AGE function name the type name prefixes, on the path", "42883", "function ag_catalog.agtype_in(integer) does not exist", false},
 		{"undefined Cypher function", "42883", "function nosuchfn does not exist", false},
 		{"bad agtype operand", "22023", "invalid right operand for agtype concatenation", false},
 		{"absent graph", "3F000", `graph "gqlc_absent" does not exist`, false},
@@ -83,6 +92,16 @@ func TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("the server's error wrapped by another layer", func(t *testing.T) {
+		pgErr := &pgconn.PgError{Severity: "ERROR", Code: "22023", Message: "cannot cast agtype integer to type boolean"}
+		q := graphdb.New(failingDB{err: fmt.Errorf("middleware: %w", pgErr)}, "gqlc_hint")
+		err := q.CreatePerson(context.Background(), graphdb.CreatePersonParams{})
+		require.Contains(t, err.Error(), sessionInitHint)
+		var got *pgconn.PgError
+		require.ErrorAs(t, err, &got)
+		require.Same(t, pgErr, got)
+	})
 
 	t.Run("an error that is not the server's", func(t *testing.T) {
 		q := graphdb.New(failingDB{err: errors.New("cannot cast agtype integer to type boolean")}, "gqlc_hint")
