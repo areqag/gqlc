@@ -27,6 +27,8 @@ func TestFieldNameSpellsInitialismsUpperCase(t *testing.T) {
 		{"userIds", "UserIDs"},
 		{"userIDs", "UserIDs"},
 		{"userIDsByName", "UserIDsByName"},
+		{"APIIds", "APIIDs"},
+		{"URLs", "URLs"},
 		{"apiKey", "APIKey"},
 		{"API_key", "APIKey"},
 		{"urlPath", "URLPath"},

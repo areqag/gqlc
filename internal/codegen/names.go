@@ -62,8 +62,8 @@ func paramFieldName(raw string) string {
 
 // commonInitialisms is staticcheck ST1003's default initialism list
 // (honnef.co/go/tools v0.6.1, config.DefaultConfig.Initialisms), the
-// successor of golint's commonInitialisms. Kept to that list rather than
-// extended, so an emitted name ST1003 passes is one this mangle produced.
+// successor of golint's commonInitialisms. Kept to that list, so what
+// the mangle upper-cases is what ST1003 would ask of a hand-written name.
 var commonInitialisms = map[string]bool{
 	"ACL": true, "API": true, "ASCII": true, "CPU": true, "CSS": true, "DNS": true,
 	"EOF": true, "GUID": true, "HTML": true, "HTTP": true, "HTTPS": true, "ID": true,
@@ -77,9 +77,7 @@ var commonInitialisms = map[string]bool{
 // camelWords splits a segment into words: before an upper-case rune that
 // follows a lower-case rune or a digit (userId → user, Id), and before the
 // last rune of an upper-case run that a lower-case rune follows
-// (URLPath → URL, Path). The second split is withheld where the run is an
-// initialism and the lower-case tail is a lone s, which is its plural
-// (URLs, userIDs), not the start of the next word.
+// (APIIds → API, Ids).
 func camelWords(seg string) []string {
 	runes := []rune(seg)
 	var words []string
@@ -89,25 +87,14 @@ func camelWords(seg string) []string {
 		if !unicode.IsUpper(cur) {
 			continue
 		}
-		split := unicode.IsLower(prev) || unicode.IsDigit(prev)
-		if !split && unicode.IsUpper(prev) && i+1 < len(runes) && unicode.IsLower(runes[i+1]) {
-			split = !pluralInitialism(runes[start:i+1], runes[i+1:])
-		}
-		if split {
+		afterLower := unicode.IsLower(prev) || unicode.IsDigit(prev)
+		endsRun := unicode.IsUpper(prev) && i+1 < len(runes) && unicode.IsLower(runes[i+1])
+		if afterLower || endsRun {
 			words = append(words, string(runes[start:i]))
 			start = i
 		}
 	}
 	return append(words, string(runes[start:]))
-}
-
-// pluralInitialism reports whether run is an initialism and rest opens
-// with a plural s that ends the word.
-func pluralInitialism(run, rest []rune) bool {
-	if rest[0] != 's' || (len(rest) > 1 && unicode.IsLower(rest[1])) {
-		return false
-	}
-	return commonInitialisms[string(run)]
 }
 
 // initialismCase spells one word of a field name: an initialism, or an
