@@ -51,6 +51,14 @@ type parseResult struct {
 //
 // Each call runs under fuzzkit.Guard's 2 s limit, so a slow or hung input is a
 // finding as well.
+//
+// The committed seed gqlc-jjot2.17 is a run of U+0416, valid UTF-8, not the
+// fuzzer's invalid bytes: each invalid byte costs the lexer a recognition
+// error, a cost lexfold does not remove, and at 256 KiB that alone took the
+// GQL twin of this seed past Guard's limit on CI runners (bd gqlc-opakn). A
+// valid non-Latin-1 run costs about what ASCII does with lexfold, and seconds
+// without it. lexfold's TestStreamFoldsEveryClass pins the fold for every
+// class; this seed is what shows the parser reads through lexfold.Stream.
 func FuzzCypherParse(f *testing.F) {
 	fuzzkit.SeedFiles(f,
 		"../../../test/data/resolver/valid/*.cypher",
