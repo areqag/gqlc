@@ -38,6 +38,18 @@ func TestFieldNameSpellsInitialismsUpperCase(t *testing.T) {
 		{"ipAddress", "IPAddress"},
 		{"utf8Name", "UTF8Name"},
 		{"uris", "URIs"},
+		// ST1003 splits before a digit, so a trailing digit run does not
+		// hide the initialism in front of it.
+		{"id2", "ID2"},
+		{"userId2", "UserID2"},
+		{"nodeId9", "NodeID9"},
+		{"ip4Addr", "IP4Addr"},
+		{"http2", "HTTP2"},
+		{"uuid4", "UUID4"},
+		{"utf8", "UTF8"},
+		{"md5Sum", "Md5Sum"},
+		{"ipv4", "Ipv4"},
+		{"x509Cert", "X509Cert"},
 		// Not on ST1003's list, so not an initialism here.
 		{"oauthToken", "OauthToken"},
 		// A word is an initialism only whole.

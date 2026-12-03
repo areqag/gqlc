@@ -1,0 +1,11 @@
+CREATE PROPERTY GRAPH TYPE InitialismSpelling AS {
+    (:ApiKey {
+        id       :: INT64 NOT NULL,
+        userId   :: STRING NOT NULL,
+        ip4Addr  :: STRING,
+        http2    :: BOOL,
+        url_path :: STRING,
+        identity :: STRING
+    }),
+    (:ApiKey) -[:HAS_API_KEY { grantId :: INT64 NOT NULL }]-> (:ApiKey)
+}

@@ -416,13 +416,15 @@ D2 Resolved's parameter-name mangle:
    as written. Otherwise split it into words: before an upper-case
    rune that follows a lower-case rune or a digit (`userId` → `user`,
    `Id`), and before the last rune of an upper-case run that a
-   lower-case rune follows (`URLPath` → `URL`, `Path`) — unless that
-   run is an initialism and the lower-case tail is a lone `s`, its
-   plural (`URLs`, `userIDs`).
+   lower-case rune follows (`URLPath` → `URL`, `Path`).
 4. For each word: if it is a common initialism, or one followed by a
-   plural `s`, upper-case it (`id` → `ID`, `ids` → `IDs`); otherwise
-   uppercase its first rune and preserve the case of the rest. A word
-   is an initialism only whole: `identity` and `idle` are not.
+   plural `s`, upper-case it (`id` → `ID`, `ids` → `IDs`). Otherwise,
+   if the word less a trailing digit run is one, upper-case that part
+   and keep the digits (`ip4Addr` → `IP4Addr`, `http2` → `HTTP2`,
+   `userId2` → `UserID2`), because ST1003 splits a word before a digit.
+   Otherwise uppercase its first rune and preserve the case of the
+   rest. A word is an initialism only whole: `identity` and `idle` are
+   not, and neither is `md5` or `ipv4`.
 5. Concatenate. The result is the field name.
 
 The initialism set is staticcheck ST1003's default list

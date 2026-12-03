@@ -1,0 +1,6 @@
+CREATE PROPERTY GRAPH TYPE InitialismSpellingRecord AS {
+    (:Dwelling {
+        id   :: INT64 NOT NULL,
+        home :: RECORD { cityId :: INT64 NOT NULL, zip_id :: STRING, uuid4 :: STRING } NOT NULL
+    })
+}
