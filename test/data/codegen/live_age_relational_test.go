@@ -1,9 +1,9 @@
 //go:build codegen_live
 
 // Generated AGE queries beside sqlc-generated SQL on one pool and in one
-// transaction, as a project using both deploys them (bd gqlc-22cf5). The sqlc
-// side is real sqlc output, committed under sqlc/ with the inputs that
-// regenerate it.
+// transaction, as a project using both deploys them (bd gqlc-22cf5). Both
+// sides are the packages examples/age-with-sqlc commits and runs, so the
+// example is what this exercises.
 //
 // The name is spelled into the test-codegen-live-age recipe in the justfile
 // and declared ArmAGE in internal/liverecipes.
@@ -20,34 +20,25 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/test/data/codegen/sqlc/sqldb"
-	tsage "github.com/areqag/gqlc/test/data/codegen/valid/timestamp_property_roundtrip/golden/apache-age-pgx-v5"
+	"github.com/areqag/gqlc/examples/age-with-sqlc/appdb"
+	"github.com/areqag/gqlc/examples/age-with-sqlc/graphdb"
+	"github.com/areqag/gqlc/examples/age-with-sqlc/sqldb"
 )
 
-// Both generated packages name their handle Queries, so a struct cannot embed
-// the two under that name. Aliases give the embedded fields distinct names and
-// both method sets still promote; WithTx, declared by both at the same depth,
-// is the one selector left ambiguous.
-type (
-	sqlcQueries = sqldb.Queries
-	gqlcQueries = tsage.Queries
-)
+// exampleDir is the example module this file drives.
+const exampleDir = "../../../examples/age-with-sqlc"
 
-// sharedTxQueries is the one value a consumer holds over a shared transaction:
-// sqlc's queries and gqlc's, side by side.
-type sharedTxQueries struct {
-	*sqlcQueries
-	*gqlcQueries
-}
-
-// sharedQuerier is the interface spelling of the same union. It holds while
-// the two packages' query names do not collide.
+// sharedQuerier is the interface spelling of the union appdb's structs
+// embed. It holds while the two packages' query names do not collide.
 type sharedQuerier interface {
 	sqldb.Querier
-	tsage.Querier
+	graphdb.Querier
 }
 
-var _ sharedQuerier = sharedTxQueries{}
+var (
+	_ sharedQuerier = appdb.Shared{}
+	_ sharedQuerier = appdb.Owned{}
+)
 
 // TestAGEServesARelationalAppOnTheSamePool runs as ageAppRole with one grant
 // beyond ageAppGrants: CREATE on public, which PostgreSQL 15 and later give
@@ -93,17 +84,17 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 	})
 
 	t.Run("one transaction carries sqlc and gqlc writes together", func(t *testing.T) {
-		schema, err := os.ReadFile(filepath.Join("sqlc", "schema.sql"))
+		schema, err := os.ReadFile(filepath.Join(exampleDir, "schema.sql"))
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, string(schema))
 		require.NoError(t, err, "sqlc's schema, migrated unqualified over the same pool")
 
 		const graph = "gqlc_shared_tx"
 		users := sqldb.New(pool)
-		events := tsage.New(pool, graph)
-		require.NoError(t, events.EnsureGraph(ctx), "ensure graph %s", graph)
+		people := graphdb.New(pool, graph)
+		require.NoError(t, people.EnsureGraph(ctx), "ensure graph %s", graph)
 		t.Cleanup(func() {
-			require.NoError(t, events.DropGraph(ctx), "drop graph %s", graph)
+			require.NoError(t, people.DropGraph(ctx), "drop graph %s", graph)
 		})
 
 		// A direction opens the transaction one way and returns the union
@@ -118,8 +109,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 					tx, err := pool.Begin(ctx)
 					require.NoError(t, err, "begin")
 					t.Cleanup(func() { _ = tx.Rollback(ctx) })
-					q := sharedTxQueries{sqlcQueries: users.WithTx(tx), gqlcQueries: events.WithTx(tx)}
-					return q, func(commit bool) error {
+					return appdb.NewShared(tx, users, people), func(commit bool) error {
 						if commit {
 							return tx.Commit(ctx)
 						}
@@ -127,10 +117,24 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 					}
 				},
 			},
+			{
+				name: "gqlc Begin, sqlc WithTx on the Tx",
+				open: func(t *testing.T) (sharedQuerier, func(bool) error) {
+					o, err := appdb.BeginOwned(ctx, users, people)
+					require.NoError(t, err, "begin")
+					t.Cleanup(func() { _ = o.Rollback(ctx) })
+					return o, func(commit bool) error {
+						if commit {
+							return o.Commit(ctx)
+						}
+						return o.Rollback(ctx)
+					}
+				},
+			},
 		}
 
 		// The order rows vary which side writes first; the first row to run
-		// rolls back the Event label's first CREATE, which is label DDL, so
+		// rolls back the Person label's first CREATE, which is label DDL, so
 		// the next has to create it again.
 		const sqlcStep, gqlcStep = "sqlc", "gqlc"
 		orders := []struct {
@@ -156,7 +160,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 
 						// Ids are unique per row and per step, so a row reads
 						// back only what it wrote.
-						var userIDs, eventIDs []int64
+						var userIDs, personIDs []int64
 						for j, step := range order.steps {
 							id := int64(10*row + j)
 							switch step {
@@ -168,12 +172,12 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 								require.Equal(t, name, got)
 								userIDs = append(userIDs, id)
 							case gqlcStep:
-								require.NoError(t, q.AddEvent(ctx, tsage.AddEventParams{Id: id, OccurredAt: sharedTxInstant(id)}),
+								require.NoError(t, q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: id, Name: name}),
 									"gqlc write on the shared tx")
-								got, err := q.EventAt(ctx, id)
+								got, err := q.GetPersonName(ctx, id)
 								require.NoError(t, err, "the gqlc write is visible inside its transaction")
-								require.True(t, sharedTxInstant(id).Equal(got), "event %d read back as %v", id, got)
-								eventIDs = append(eventIDs, id)
+								require.Equal(t, name, got)
+								personIDs = append(personIDs, id)
 							}
 						}
 
@@ -188,23 +192,30 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 								require.ErrorIs(t, err, pgx.ErrNoRows, "sqlc row %d is discarded with the rollback", id)
 							}
 						}
-						for _, id := range eventIDs {
-							got, err := events.EventAt(ctx, id)
+						for _, id := range personIDs {
+							got, err := people.GetPersonName(ctx, id)
 							if commit {
 								require.NoError(t, err, "gqlc write %d survives the commit", id)
-								require.True(t, sharedTxInstant(id).Equal(got))
+								require.Equal(t, name, got)
 							} else {
-								require.ErrorIs(t, err, tsage.ErrNoRows, "gqlc write %d is discarded with the rollback", id)
+								require.ErrorIs(t, err, graphdb.ErrNoRows, "gqlc write %d is discarded with the rollback", id)
 							}
 						}
 					})
 				}
 			}
 		}
-	})
-}
 
-// sharedTxInstant is the instant the event with this id is written at.
-func sharedTxInstant(id int64) time.Time {
-	return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC).Add(time.Duration(id) * time.Second)
+		// A *graphdb.Tx is a pgx.Tx, so a handle bound to one is
+		// transaction-bound and Begin on it must still be refused.
+		t.Run("Begin is refused on a handle bound to a gqlc Tx", func(t *testing.T) {
+			gtx, err := people.Begin(ctx)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = gtx.Rollback(ctx) })
+			for _, bound := range []*graphdb.Queries{graphdb.New(gtx, graph), people.WithTx(gtx)} {
+				_, err := bound.Begin(ctx)
+				require.ErrorContains(t, err, "gqlc: Begin on a transaction-bound Queries")
+			}
+		})
+	})
 }

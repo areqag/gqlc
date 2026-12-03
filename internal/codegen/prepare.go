@@ -106,6 +106,27 @@ var reservedIdentifiers = map[string]identifierScope{
 	"UUID":               scopePackage,
 }
 
+// txDriverMethods are the methods pgx.Tx declares beyond Begin, Commit
+// and Rollback, which reservedIdentifiers already holds. The
+// apache-age-pgx-v5 Tx embeds a pgx.Tx, so each is promoted into *Tx at
+// the depth the query methods are promoted at: a query taking one of
+// these names makes both selectors ambiguous, drops both from *Tx's
+// method set, and the emitted package no longer compiles. Refused on
+// every target, as reservedIdentifiers is (D2 Resolved). None of them is
+// a declaration the emitter writes, so they stay out of that set and its
+// golden sweeps; TestTxMethodSet in test/data/codegen holds this list to
+// pgx.Tx's method set.
+var txDriverMethods = map[string]struct{}{
+	"Conn":         {},
+	"CopyFrom":     {},
+	"Exec":         {},
+	"LargeObjects": {},
+	"Prepare":      {},
+	"Query":        {},
+	"QueryRow":     {},
+	"SendBatch":    {},
+}
+
 // Prepared is the batch derivation the shared phases commit: the emitted
 // package identifier, the schema's entities in Phase Z order, and the
 // batch's queries in Input order. A backend's render layer walks this
@@ -765,6 +786,9 @@ func phaseAAdmit(queries []NamedQuery, entities []Entity, entityIndex map[entity
 func admitQueryAxes(q NamedQuery, i int) error {
 	if _, reserved := reservedIdentifiers[q.Name]; reserved {
 		return fmt.Errorf("%w: query %q at position %d collides with reserved identifier", ErrIdentifierCollision, q.Name, i)
+	}
+	if _, promoted := txDriverMethods[q.Name]; promoted {
+		return fmt.Errorf("%w: query %q at position %d collides with a method the apache-age-pgx-v5 Tx promotes from its embedded pgx.Tx", ErrIdentifierCollision, q.Name, i)
 	}
 	if q.Cardinality != queryfile.CardinalityOne && q.Cardinality != queryfile.CardinalityMany && q.Cardinality != queryfile.CardinalityExec && q.Cardinality != queryfile.CardinalityIter {
 		return fmt.Errorf("%w: query %q at position %d has unrecognised cardinality %d", ErrInvalidCardinality, q.Name, i, q.Cardinality)

@@ -120,45 +120,27 @@ Create the graph once, at startup and outside any transaction, with
 
 ### Using with sqlc
 
-sqlc and gqlc must generate into separate packages: gqlc refuses an
-output directory holding sqlc's files, and sqlc run after gqlc
-overwrites gqlc's `db.go` and `models.go`. Share one pool (with
-`SessionInit`) and one `pgx.Tx`, passed to both packages' `WithTx`.
-Call order within the transaction does not matter; you commit or roll
-back, and both sides go together.
-
-Both packages name their handle `Queries`, so to hold the two as one
-value, embed them under aliases:
+Generate sqlc and gqlc into separate packages: gqlc refuses an output
+directory holding sqlc's files, and sqlc run after gqlc overwrites
+gqlc's `db.go` and `models.go`. Share one pool (with `SessionInit`) and
+one transaction, opened either way; call order inside it does not
+matter.
 
 ```go
-type (
-	sqlQ   = sqldb.Queries
-	graphQ = graphdb.Queries
-)
-
-type TxQueries struct {
-	*sqlQ
-	*graphQ
-}
-
+// sqlc's way: you own the pgx.Tx.
 tx, err := pool.Begin(ctx)
-if err != nil {
-	return err
-}
-defer tx.Rollback(ctx)
+users, people := sqldb.New(pool).WithTx(tx), graphdb.New(pool, "social").WithTx(tx)
+// ... tx.Commit(ctx)
 
-q := TxQueries{sqldb.New(pool).WithTx(tx), graphdb.New(pool, "social").WithTx(tx)}
-if err := q.CreateUser(ctx, sqldb.CreateUserParams{ID: 1, Name: "Ada"}); err != nil {
-	return err
-}
-if err := q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "Ada"}); err != nil {
-	return err
-}
-return tx.Commit(ctx)
+// gqlc's way: the *graphdb.Tx is itself a pgx.Tx.
+gtx, err := graphdb.New(pool, "social").Begin(ctx)
+users := sqldb.New(pool).WithTx(gtx)
+// ... gtx.Commit(ctx)
 ```
 
-`interface{ sqldb.Querier; graphdb.Querier }` names the same union, as
-long as no query name appears in both.
+[examples/age-with-sqlc](examples/age-with-sqlc) is the runnable
+version, including one struct embedding both query sets so a single
+value carries the whole transaction.
 
 ## Contributing
 

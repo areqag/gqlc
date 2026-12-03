@@ -2,7 +2,7 @@ version: "2"
 sql:
   - engine: postgresql
     schema: schema.sql
-    queries: query.sql
+    queries: queries.sql
     gen:
       go:
         package: sqldb

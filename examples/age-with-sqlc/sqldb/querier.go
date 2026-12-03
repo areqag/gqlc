@@ -9,7 +9,6 @@ import (
 )
 
 type Querier interface {
-	CountUsers(ctx context.Context) (int64, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) error
 	GetUserName(ctx context.Context, id int64) (string, error)
 }
