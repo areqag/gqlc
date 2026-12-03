@@ -1,9 +1,9 @@
 //go:build codegen_live
 
-// Generated AGE queries beside ordinary relational SQL on one pool, as a
-// project that also uses sqlc deploys them (bd gqlc-22cf5). The relational
-// statements are written out by hand in sqlc's shape: unqualified names, run
-// through the pool or through the pgx.Tx that sqlc's WithTx would be handed.
+// Generated AGE queries beside sqlc-generated SQL on one pool and in one
+// transaction, as a project using both deploys them (bd gqlc-22cf5). The sqlc
+// side is real sqlc output, committed under sqlc/ with the inputs that
+// regenerate it.
 //
 // The name is spelled into the test-codegen-live-age recipe in the justfile
 // and declared ArmAGE in internal/liverecipes.
@@ -13,15 +13,41 @@ package fixtures_test
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	mixedage "github.com/areqag/gqlc/test/data/codegen/valid/mixed_read_write_batch/golden/apache-age-pgx-v5"
-	writeonlyage "github.com/areqag/gqlc/test/data/codegen/valid/write_only_batch/golden/apache-age-pgx-v5"
+	"github.com/areqag/gqlc/test/data/codegen/sqlc/sqldb"
+	tsage "github.com/areqag/gqlc/test/data/codegen/valid/timestamp_property_roundtrip/golden/apache-age-pgx-v5"
 )
+
+// Both generated packages name their handle Queries, so a struct cannot embed
+// the two under that name. Aliases give the embedded fields distinct names and
+// both method sets still promote; WithTx, declared by both at the same depth,
+// is the one selector left ambiguous.
+type (
+	sqlcQueries = sqldb.Queries
+	gqlcQueries = tsage.Queries
+)
+
+// sharedTxQueries is the one value a consumer holds over a shared transaction:
+// sqlc's queries and gqlc's, side by side.
+type sharedTxQueries struct {
+	*sqlcQueries
+	*gqlcQueries
+}
+
+// sharedQuerier is the interface spelling of the same union. It holds while
+// the two packages' query names do not collide.
+type sharedQuerier interface {
+	sqldb.Querier
+	tsage.Querier
+}
+
+var _ sharedQuerier = sharedTxQueries{}
 
 // TestAGEServesARelationalAppOnTheSamePool runs as ageAppRole with one grant
 // beyond ageAppGrants: CREATE on public, which PostgreSQL 15 and later give
@@ -66,82 +92,119 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 		require.NoError(t, plain.QueryRow(ctx, "SELECT count(*) FROM gqlc_migrated").Scan(&n))
 	})
 
-	t.Run("one pgx.Tx carries relational and graph writes together", func(t *testing.T) {
-		_, err := pool.Exec(ctx, "CREATE TABLE gqlc_accounts (id bigint PRIMARY KEY, name text NOT NULL)")
-		require.NoError(t, err, "the relational schema, migrated unqualified over the same pool")
+	t.Run("one transaction carries sqlc and gqlc writes together", func(t *testing.T) {
+		schema, err := os.ReadFile(filepath.Join("sqlc", "schema.sql"))
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, string(schema))
+		require.NoError(t, err, "sqlc's schema, migrated unqualified over the same pool")
 
 		const graph = "gqlc_shared_tx"
-		writes := writeonlyage.New(pool, graph)
-		reads := mixedage.New(pool, graph)
-		require.NoError(t, writes.EnsureGraph(ctx), "ensure graph %s", graph)
+		users := sqldb.New(pool)
+		events := tsage.New(pool, graph)
+		require.NoError(t, events.EnsureGraph(ctx), "ensure graph %s", graph)
 		t.Cleanup(func() {
-			require.NoError(t, writes.DropGraph(ctx), "drop graph %s", graph)
+			require.NoError(t, events.DropGraph(ctx), "drop graph %s", graph)
 		})
 
-		// Each row writes in its own order and then finishes the tx, so the
-		// call order of relational and graph statements inside one tx is
-		// what varies. The first row rolls back Person's first CREATE, which
-		// is label DDL, so the next row has to create the label again.
-		const sql, cypher = "sql", "cypher"
-		for i, tc := range []struct {
-			name    string
-			steps   []string
-			finish  func(pgx.Tx, context.Context) error
-			visible bool
+		// A direction opens the transaction one way and returns the union
+		// over it and the call that ends it with the given outcome.
+		directions := []struct {
+			name string
+			open func(t *testing.T) (q sharedQuerier, finish func(commit bool) error)
 		}{
-			{name: "graph then relational, rollback", steps: []string{cypher, sql}, finish: pgx.Tx.Rollback},
-			{name: "graph then relational, commit", steps: []string{cypher, sql}, finish: pgx.Tx.Commit, visible: true},
-			{name: "relational then graph, rollback", steps: []string{sql, cypher}, finish: pgx.Tx.Rollback},
-			{name: "relational then graph, commit", steps: []string{sql, cypher}, finish: pgx.Tx.Commit, visible: true},
-			{name: "graph, relational, graph, rollback", steps: []string{cypher, sql, cypher}, finish: pgx.Tx.Rollback},
-			{name: "graph, relational, graph, commit", steps: []string{cypher, sql, cypher}, finish: pgx.Tx.Commit, visible: true},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				tx, err := pool.Begin(ctx)
-				require.NoError(t, err, "begin")
-				t.Cleanup(func() { _ = tx.Rollback(ctx) })
-
-				// Ids are unique per row and per step, so a row reads back
-				// only what it wrote.
-				var relIDs, graphIDs []int64
-				for j, step := range tc.steps {
-					id := int64(10*(i+1) + j)
-					switch step {
-					case sql:
-						_, err := tx.Exec(ctx, "INSERT INTO gqlc_accounts (id, name) VALUES ($1, $2)", id, tc.name)
-						require.NoError(t, err, "relational insert on the shared tx")
-						relIDs = append(relIDs, id)
-					case cypher:
-						require.NoError(t, writes.WithTx(tx).CreatePerson(ctx, writeonlyage.CreatePersonParams{Id: id, Name: tc.name}),
-							"graph write on the shared tx")
-						got, err := reads.WithTx(tx).GetPersonName(ctx, id)
-						require.NoError(t, err, "the graph write is visible inside the transaction it joined")
-						require.Equal(t, tc.name, got)
-						graphIDs = append(graphIDs, id)
+			{
+				name: "pgx Begin, both WithTx",
+				open: func(t *testing.T) (sharedQuerier, func(bool) error) {
+					tx, err := pool.Begin(ctx)
+					require.NoError(t, err, "begin")
+					t.Cleanup(func() { _ = tx.Rollback(ctx) })
+					q := sharedTxQueries{sqlcQueries: users.WithTx(tx), gqlcQueries: events.WithTx(tx)}
+					return q, func(commit bool) error {
+						if commit {
+							return tx.Commit(ctx)
+						}
+						return tx.Rollback(ctx)
 					}
-				}
+				},
+			},
+		}
 
-				require.NoError(t, tc.finish(tx, ctx))
+		// The order rows vary which side writes first; the first row to run
+		// rolls back the Event label's first CREATE, which is label DDL, so
+		// the next has to create it again.
+		const sqlcStep, gqlcStep = "sqlc", "gqlc"
+		orders := []struct {
+			name  string
+			steps []string
+		}{
+			{name: "gqlc then sqlc", steps: []string{gqlcStep, sqlcStep}},
+			{name: "sqlc then gqlc", steps: []string{sqlcStep, gqlcStep}},
+			{name: "gqlc, sqlc, gqlc", steps: []string{gqlcStep, sqlcStep, gqlcStep}},
+		}
 
-				for _, id := range relIDs {
-					var rows int
-					require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM gqlc_accounts WHERE id = $1", id).Scan(&rows))
-					if tc.visible {
-						require.Equal(t, 1, rows, "relational row %d survives the commit", id)
-					} else {
-						require.Zero(t, rows, "relational row %d is discarded with the rollback", id)
+		row := 0
+		for _, dir := range directions {
+			for _, order := range orders {
+				for _, commit := range []bool{false, true} {
+					row++
+					name := dir.name + "/" + order.name + "/rollback"
+					if commit {
+						name = dir.name + "/" + order.name + "/commit"
 					}
+					t.Run(name, func(t *testing.T) {
+						q, finish := dir.open(t)
+
+						// Ids are unique per row and per step, so a row reads
+						// back only what it wrote.
+						var userIDs, eventIDs []int64
+						for j, step := range order.steps {
+							id := int64(10*row + j)
+							switch step {
+							case sqlcStep:
+								require.NoError(t, q.CreateUser(ctx, sqldb.CreateUserParams{ID: id, Name: name}),
+									"sqlc write on the shared tx")
+								got, err := q.GetUserName(ctx, id)
+								require.NoError(t, err, "the sqlc write is visible inside its transaction")
+								require.Equal(t, name, got)
+								userIDs = append(userIDs, id)
+							case gqlcStep:
+								require.NoError(t, q.AddEvent(ctx, tsage.AddEventParams{Id: id, OccurredAt: sharedTxInstant(id)}),
+									"gqlc write on the shared tx")
+								got, err := q.EventAt(ctx, id)
+								require.NoError(t, err, "the gqlc write is visible inside its transaction")
+								require.True(t, sharedTxInstant(id).Equal(got), "event %d read back as %v", id, got)
+								eventIDs = append(eventIDs, id)
+							}
+						}
+
+						require.NoError(t, finish(commit))
+
+						for _, id := range userIDs {
+							got, err := users.GetUserName(ctx, id)
+							if commit {
+								require.NoError(t, err, "sqlc row %d survives the commit", id)
+								require.Equal(t, name, got)
+							} else {
+								require.ErrorIs(t, err, pgx.ErrNoRows, "sqlc row %d is discarded with the rollback", id)
+							}
+						}
+						for _, id := range eventIDs {
+							got, err := events.EventAt(ctx, id)
+							if commit {
+								require.NoError(t, err, "gqlc write %d survives the commit", id)
+								require.True(t, sharedTxInstant(id).Equal(got))
+							} else {
+								require.ErrorIs(t, err, tsage.ErrNoRows, "gqlc write %d is discarded with the rollback", id)
+							}
+						}
+					})
 				}
-				for _, id := range graphIDs {
-					got, err := reads.GetPersonName(ctx, id)
-					if tc.visible {
-						require.NoError(t, err, "graph write %d survives the commit", id)
-						require.Equal(t, tc.name, got)
-					} else {
-						require.ErrorIs(t, err, mixedage.ErrNoRows, "graph write %d is discarded with the rollback", id)
-					}
-				}
-			})
+			}
 		}
 	})
+}
+
+// sharedTxInstant is the instant the event with this id is written at.
+func sharedTxInstant(id int64) time.Time {
+	return time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC).Add(time.Duration(id) * time.Second)
 }

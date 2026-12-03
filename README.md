@@ -127,9 +127,19 @@ overwrites gqlc's `db.go` and `models.go`. Share one pool (with
 Call order within the transaction does not matter; you commit or roll
 back, and both sides go together.
 
+Both packages name their handle `Queries`, so to hold the two as one
+value, embed them under aliases:
+
 ```go
-users := sqldb.New(pool)
-graph := graphdb.New(pool, "social")
+type (
+	sqlQ   = sqldb.Queries
+	graphQ = graphdb.Queries
+)
+
+type TxQueries struct {
+	*sqlQ
+	*graphQ
+}
 
 tx, err := pool.Begin(ctx)
 if err != nil {
@@ -137,14 +147,18 @@ if err != nil {
 }
 defer tx.Rollback(ctx)
 
-if err := users.WithTx(tx).CreateUser(ctx, sqldb.CreateUserParams{ID: 1, Name: "Ada"}); err != nil {
+q := TxQueries{sqldb.New(pool).WithTx(tx), graphdb.New(pool, "social").WithTx(tx)}
+if err := q.CreateUser(ctx, sqldb.CreateUserParams{ID: 1, Name: "Ada"}); err != nil {
 	return err
 }
-if err := graph.WithTx(tx).CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "Ada"}); err != nil {
+if err := q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "Ada"}); err != nil {
 	return err
 }
 return tx.Commit(ctx)
 ```
+
+`interface{ sqldb.Querier; graphdb.Querier }` names the same union, as
+long as no query name appears in both.
 
 ## Contributing
 
