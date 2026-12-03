@@ -115,6 +115,7 @@ func TestAGEExplainsAConnectionThatSkippedSessionInit(t *testing.T) {
 		t.Run("a WHERE over an absent label answers as a SessionInit'd connection does", func(t *testing.T) {
 			_, err := graphdb.New(skipped, unlabelled).GetPersonName(ctx, 1)
 			require.ErrorIs(t, err, graphdb.ErrNoRows)
+			require.ErrorIs(t, err, pgx.ErrNoRows)
 			_, err = graphdb.New(pool, unlabelled).GetPersonName(ctx, 1)
 			require.ErrorIs(t, err, graphdb.ErrNoRows)
 		})
