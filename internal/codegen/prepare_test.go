@@ -1073,6 +1073,27 @@ func TestReservedIdentifiersAreUniformAcrossBackends(t *testing.T) {
 	}
 }
 
+// TestQueryNamedLikeAPromotedTxDriverMethodIsRefused holds Phase A to
+// refusing a query that takes a name the AGE Tx promotes from its
+// embedded pgx.Tx. The emitted package would otherwise fail to compile
+// at its own pgx.Tx and Querier pins, with nothing naming the query.
+func TestQueryNamedLikeAPromotedTxDriverMethodIsRefused(t *testing.T) {
+	require.NotEmpty(t, codegen.TxDriverMethods)
+	for _, name := range slices.Sorted(maps.Keys(codegen.TxDriverMethods)) {
+		t.Run(name, func(t *testing.T) {
+			_, reserved := codegen.ReservedIdentifiers[name]
+			require.False(t, reserved, "%s is in both sets, so this row tests the other one", name)
+			in := codegen.Input{
+				Schema:  schema.Schema{Name: "Test"},
+				Queries: []codegen.NamedQuery{{Name: name, Cardinality: queryfile.CardinalityExec, SourceText: "MATCH (n) DELETE n"}},
+			}
+			_, err := codegen.Prepare(in, stubTypeMap{}, "")
+			require.ErrorIs(t, err, codegen.ErrIdentifierCollision)
+			require.ErrorContains(t, err, `query "`+name+`" at position 0 collides with a method the apache-age-pgx-v5 Tx promotes`)
+		})
+	}
+}
+
 // TestReservedScopeDecidesWhichEntityNamesCollide runs both halves of
 // the scope column over the entity axis, on the node and the edge
 // source alike. A schema whose element type names a package-scope

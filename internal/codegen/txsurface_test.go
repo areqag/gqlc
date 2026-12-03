@@ -70,6 +70,18 @@ var txSurfaceNames = []string{
 // would either collide with the real ones or hand the core back out.
 var txCoreLifecycleNames = []string{"Begin", "Commit", "Rollback", "Queries", "WithTx"}
 
+// txDriverEmbeds is the one embed beside the core each backend's Tx may
+// carry. AGE's Tx embeds the pgx.Tx it runs on, so a *Tx is itself a
+// pgx.Tx that other pgx code can join; the method set that adds is
+// pgx's, witnessed by TestTxMethodSet in test/data/codegen. Owner
+// decision 2026-12-02 (bd gqlc-22cf5): the portable surface above is
+// unchanged, and the driver's transaction is reachable on this backend
+// alone.
+var txDriverEmbeds = map[string]string{
+	"neo4j-go-v5":       "",
+	"apache-age-pgx-v5": "pgx.Tx",
+}
+
 // txPrivateBeginErrors are the errors.New literals inside Begin that one
 // backend emits and the other does not. AGE's `DBTX` seam admits a caller
 // fake that cannot begin a transaction, so AGE must answer that case;
@@ -161,8 +173,8 @@ func TestTxPromotionPreconditions(t *testing.T) {
 			// `Queries` would promote Begin and WithTx back onto Tx, which
 			// is the whole nesting door this shape closes; embedding
 			// `*queries` would buy nothing and change the zero value.
-			requireEmbedsCore(t, target, "Tx", dbGo)
-			requireEmbedsCore(t, target, "Queries", dbGo)
+			requireEmbedsCore(t, target, "Tx", dbGo, txDriverEmbeds[target])
+			requireEmbedsCore(t, target, "Queries", dbGo, "")
 
 			for _, d := range dbGo.Decls {
 				fn, ok := d.(*ast.FuncDecl)
@@ -279,9 +291,10 @@ func TestTxPromotionPreconditions(t *testing.T) {
 	}
 }
 
-// requireEmbedsCore asserts that typeName is a struct whose only embedded
-// field is the plain ident `queries`.
-func requireEmbedsCore(t *testing.T, target, typeName string, file *ast.File) {
+// requireEmbedsCore asserts that typeName is a struct whose embedded
+// fields are the plain ident `queries` and, when driver is not empty,
+// that driver type as written, and nothing else.
+func requireEmbedsCore(t *testing.T, target, typeName string, file *ast.File, driver string) {
 	t.Helper()
 
 	var st *ast.StructType
@@ -302,11 +315,25 @@ func requireEmbedsCore(t *testing.T, target, typeName string, file *ast.File) {
 	require.NotNil(t, st, "%s: no %s type declared", target, typeName)
 
 	var embedded []ast.Expr
+	var driverEmbeds []string
 	for _, f := range st.Fields.List {
-		if len(f.Names) == 0 {
-			embedded = append(embedded, f.Type)
+		if len(f.Names) != 0 {
+			continue
 		}
+		if sel, ok := f.Type.(*ast.SelectorExpr); ok {
+			if pkg, ok := sel.X.(*ast.Ident); ok {
+				driverEmbeds = append(driverEmbeds, pkg.Name+"."+sel.Sel.Name)
+				continue
+			}
+		}
+		embedded = append(embedded, f.Type)
 	}
+	var wantDriver []string
+	if driver != "" {
+		wantDriver = []string{driver}
+	}
+	require.Equal(t, wantDriver, driverEmbeds,
+		"%s: %s embeds a driver type other than the declared one", target, typeName)
 	require.Len(t, embedded, 1,
 		"%s: %s must embed exactly one type, the core", target, typeName)
 

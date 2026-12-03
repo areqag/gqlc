@@ -6,6 +6,23 @@ shape and §9.1's reservation grounds. That spec's measured history (§8's
 battery, its CI run ids) is not disturbed: it records what was true of
 the shape it shipped.
 
+> **Ruling, 2026-12-02 (owner decision, bd gqlc-22cf5): the AGE `Tx` is
+> also a `pgx.Tx`.** It embeds the `pgx.Tx` it runs on in place of the
+> unexported field §4.1 shows, and the emission pins `*Tx` to `pgx.Tx`, so
+> other pgx code — a sqlc querier above all — joins a transaction gqlc's
+> `Begin` opened by taking the `*Tx` itself. `Commit` and `Rollback` stay
+> the type's own and shadow the embedded pair. The cross-backend rule is
+> narrowed, not dropped: the portable subset (the `Begin` refusal,
+> `Commit`, `Rollback`, `ErrTxDone`, the promoted query methods) is
+> identical on both backends, and the AGE `*Tx` carries, beyond it,
+> exactly `pgx.Tx`'s method set — `Begin` (pgx's savepoint, returning a
+> `pgx.Tx`, not a `Tx`) among it. `txDriverEmbeds` in
+> `internal/codegen/txsurface_test.go` declares the one extra embed and
+> `TestTxMethodSet` in `test/data/codegen` declares each backend's whole
+> method set. A query named like one of the promoted pgx methods is
+> refused at Phase A on every target (`txDriverMethods`,
+> `internal/codegen/prepare.go`), as the reserved set is.
+
 ## 1. The problem in plain words
 
 The shipped Tx object makes a caller write `tx.Queries().GetPerson(ctx,

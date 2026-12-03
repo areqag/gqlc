@@ -1,0 +1,5 @@
+CREATE PROPERTY GRAPH TYPE TxDriverMethodIdent AS {
+    (:Person {
+        name :: STRING NOT NULL
+    })
+}

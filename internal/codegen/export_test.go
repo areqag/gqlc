@@ -27,6 +27,7 @@ var (
 	PhaseZAdmit          = phaseZAdmit
 	RecordFieldLegality  = recordFieldLegality
 	ReservedIdentifiers  = reservedIdentifiers
+	TxDriverMethods      = txDriverMethods
 	SweepIdentifiers     = sweepIdentifiers
 	TypeTextNamesCarrier = typeTextNamesCarrier
 	TemporalCarrierSet   = temporalCarrierSet

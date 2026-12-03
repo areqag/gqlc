@@ -153,7 +153,7 @@ var nonSpecRootDocs = map[string]string{
 var nonSpecDocTrees = map[string]string{
 	".beads":   "the beads tracker's own README, written by `bd init`; it describes the issue tracker and states nothing about this repository's emitted surface",
 	"internal": "three SOURCE.md provenance notes for the vendored GQL grammar and the two ISO BNF extracts; they record where those artefacts came from, not what codegen emits from them",
-	"test":     "one README stating what the resolver corpus's valid/ claim covers; it is explicit that codegen is outside that claim, and prints no emitted signature or binding",
+	"test":     "one README stating what the resolver corpus's valid/ claim covers, explicit that codegen is outside that claim, and the age-with-sqlc example's README, which says how to run and regenerate it; neither prints an emitted signature or binding, and the example's generated package is held to the emitter by TestExampleGraphPackageIsCurrent",
 }
 
 // repoRoot is where this package sits relative to the tree above. Swept

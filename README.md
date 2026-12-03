@@ -90,6 +90,58 @@ value`, that is this rule, and it changed — see
 [ADR 0041](docs/adr/0041-a-nullable-list-element-is-a-pointer.md) for
 why, and for the two ways to fix a caller.
 
+## Apache AGE (PostgreSQL)
+
+Set `driver: apache-age-pgx-v5` to generate for Apache AGE over
+pgx/v5. The package also gets a `graph.go`, and `New` takes the graph
+name: `graphdb.New(pool, "social")`.
+
+Every connection must go through the generated `SessionInit`, which
+appends `ag_catalog` to the session's `search_path` and checks that
+AGE's operators resolve:
+
+```go
+cfg, err := pgxpool.ParseConfig(dsn)
+cfg.AfterConnect = graphdb.SessionInit
+pool, err := pgxpool.NewWithConfig(ctx, cfg)
+```
+
+The role the pool logs in as needs:
+
+```sql
+GRANT USAGE ON SCHEMA ag_catalog TO app;
+GRANT SELECT ON ag_catalog.ag_graph TO app;
+GRANT CREATE ON DATABASE mydb TO app;  -- only if the app creates graphs
+```
+
+Create the graph once, at startup and outside any transaction, with
+`EnsureGraph` — or in a migration with
+`SELECT ag_catalog.create_graph('social');`.
+
+### Using with sqlc
+
+Generate sqlc and gqlc into separate packages: gqlc refuses an output
+directory holding sqlc's files, and sqlc run after gqlc overwrites
+gqlc's `db.go`, `models.go` and `querier.go`. Share one pool (with `SessionInit`) and
+one transaction, opened either way; call order inside it does not
+matter.
+
+```go
+// sqlc's way: you own the pgx.Tx.
+tx, err := pool.Begin(ctx)
+users, people := sqldb.New(pool).WithTx(tx), graphdb.New(pool, "social").WithTx(tx)
+// ... tx.Commit(ctx)
+
+// gqlc's way: the *graphdb.Tx is itself a pgx.Tx.
+gtx, err := graphdb.New(pool, "social").Begin(ctx)
+users := sqldb.New(pool).WithTx(gtx)
+// ... gtx.Commit(ctx)
+```
+
+[test/data/codegen/examples/age-with-sqlc](test/data/codegen/examples/age-with-sqlc) is the runnable
+version, including one struct embedding both query sets so a single
+value carries the whole transaction.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev environment setup and the

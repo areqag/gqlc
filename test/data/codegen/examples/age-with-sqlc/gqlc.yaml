@@ -1,0 +1,11 @@
+version: 1
+graph:
+  - schema: schema.gql
+    schema_language: gql
+    queries: queries
+    query_language: opencypher
+    gen:
+      go:
+        package: graphdb
+        out: graphdb
+        driver: apache-age-pgx-v5

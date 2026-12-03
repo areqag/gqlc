@@ -41,6 +41,13 @@ func New(db DBTX, graph string) *Queries {
 	return &Queries{queries: queries{db: db, graph: graph}}
 }
 
+// WithTx returns a Queries bound to tx, a transaction the caller opened
+// and owns, and to the same graph as q. It is one way these queries join
+// a transaction shared with other pgx code: begin one pgx.Tx on a pool
+// whose connections went through SessionInit, and pass it both here and
+// to the other package — sqlc's generated WithTx takes the same tx. The
+// caller commits or rolls back tx; nothing on the returned handle does.
+// The other way is Begin, whose *Tx is itself a pgx.Tx.
 func (q *Queries) WithTx(tx pgx.Tx) *Queries {
 	return &Queries{queries: queries{db: tx, graph: q.graph}}
 }
@@ -84,20 +91,33 @@ var ErrTxDone = errors.New("gqlc: transaction has already been committed or roll
 // The query methods are promoted from the embedded core and run inside
 // this transaction, against the same graph, reading its own uncommitted
 // writes.
+//
+// A *Tx is also a pgx.Tx: the transaction under it is embedded, so other
+// pgx code joins it by taking the *Tx itself — sqlc's WithTx(tx) or
+// New(tx). Commit and Rollback are this type's own, with the semantics
+// documented on them. Ending the transaction through the embedded value
+// directly bypasses them: a later Commit then returns pgx's closed-
+// transaction error rather than ErrTxDone. The reverse holds too: Commit
+// on a Tx finished through its own methods returns ErrTxDone, which is
+// not pgx.ErrTxClosed, so pgx code testing for that sentinel does not
+// see it. The promoted Begin is pgx's savepoint and returns a pgx.Tx,
+// not a *Tx.
 type Tx struct {
 	queries
-	tx   pgx.Tx
+	pgx.Tx
 	done bool
 }
 
-// Begin opens a write transaction. It is refused on a handle already
-// bound to a transaction, whether by WithTx — with the querier embedded
-// on Tx there is no other transaction-bound handle to hold — or by a
-// pgx.Tx handed straight to New: the refusal is on the bound
-// handle's dynamic type, not on how the handle was made. Nesting is
-// refused rather than served by a savepoint, because neo4j cannot nest
-// and a surface that nests on one backend is the portability failure the
-// Tx object exists to remove.
+var _ pgx.Tx = (*Tx)(nil)
+
+// Begin opens a write transaction this package owns; to run these
+// queries in a transaction the caller owns, use WithTx. Begin is refused
+// on a handle already bound to a transaction, whether by WithTx or by a
+// pgx.Tx handed straight to New, a *Tx included: the refusal is on the
+// bound handle's dynamic type, not on how the handle was made. Nesting
+// is refused rather than served by a savepoint, because neo4j cannot
+// nest and a surface that nests on one backend is the portability
+// failure the Tx object exists to remove.
 func (q *Queries) Begin(ctx context.Context) (*Tx, error) {
 	// pgx.Tx has a Begin of its own, for savepoints, so it satisfies both
 	// the capability assertion below and the call under it: this check is
@@ -118,7 +138,7 @@ func (q *Queries) Begin(ctx context.Context) (*Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Tx{queries: queries{db: tx, graph: q.graph}, tx: tx}, nil
+	return &Tx{queries: queries{db: tx, graph: q.graph}, Tx: tx}, nil
 }
 
 // Commit commits the transaction. It returns ErrTxDone, without reaching
@@ -129,7 +149,7 @@ func (tx *Tx) Commit(ctx context.Context) error {
 		return ErrTxDone
 	}
 	tx.done = true
-	return tx.tx.Commit(ctx)
+	return tx.Tx.Commit(ctx)
 }
 
 // Rollback rolls the transaction back. It returns nil, not ErrTxDone, on
@@ -140,5 +160,5 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 		return nil
 	}
 	tx.done = true
-	return tx.tx.Rollback(ctx)
+	return tx.Tx.Rollback(ctx)
 }

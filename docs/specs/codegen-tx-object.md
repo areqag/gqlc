@@ -117,7 +117,10 @@ closed on every path the generated code controls.
 > onto `Tx` directly.
 
 Identical exported surface in both generated packages; driver names
-appear only in unexported struct fields and bodies. Doc comments on the
+appear only in unexported struct fields and bodies. (Narrowed 2026-12-02
+by owner decision: the AGE `Tx` embeds its `pgx.Tx` and is one — see the
+ruling at the head of
+[codegen-tx-embedded-querier.md](codegen-tx-embedded-querier.md).) Doc comments on the
 exported declarations are part of the emission and must state the
 semantics table of §5 (write mode, ErrTxDone, nil-on-late-Rollback, the
 caller's duty to finish the transaction).
