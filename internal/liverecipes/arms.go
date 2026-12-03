@@ -105,6 +105,8 @@ var LiveArms = map[string]Arm{
 	"TestAGEDecodesAListExpressionElementByItsWidth": ArmAGE,
 	// A bare column the resolver types as unknown (bd gqlc-2omj).
 	"TestAGEServesAnUnknownColumnAsAny": ArmAGE,
+	// Relational SQL and generated queries on one pool and one pgx.Tx (bd gqlc-22cf5).
+	"TestAGEServesARelationalAppOnTheSamePool": ArmAGE,
 	// A null through a bare unknown or literal-null column (bd gqlc-14u0l, gqlc-gem1p).
 	"TestNeo4jPassesANullAnyColumnAsNil": ArmNeo4j,
 }
