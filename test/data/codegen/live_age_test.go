@@ -474,7 +474,7 @@ func (s ageScenario) storedDuration(v durationValue) durationValue {
 type timestampRoundtripAGE struct{ q *tsage.Queries }
 
 func (a timestampRoundtripAGE) addEvent(ctx context.Context, id int64, occurredAt time.Time) error {
-	return a.q.AddEvent(ctx, tsage.AddEventParams{Id: id, OccurredAt: occurredAt})
+	return a.q.AddEvent(ctx, tsage.AddEventParams{ID: id, OccurredAt: occurredAt})
 }
 
 func (a timestampRoundtripAGE) eventsAfter(ctx context.Context, since time.Time) ([]int64, error) {
@@ -498,7 +498,7 @@ func (a timestampRoundtripAGE) oneEvent(ctx context.Context, id int64) (eventEnt
 	if err != nil {
 		return eventEntity{}, err
 	}
-	return eventEntity{ID: e.Id, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
+	return eventEntity{ID: e.ID, OccurredAt: e.OccurredAt, SeenAt: e.SeenAt}, nil
 }
 
 // temporalRoundtripAGE binds the zoneless temporal fixture. As on the
@@ -510,7 +510,7 @@ type temporalRoundtripAGE struct{ q *temporalage.Queries }
 
 func (a temporalRoundtripAGE) addReading(ctx context.Context, id int64, onDate dateValue, atLocal localTimeValue, elapsed durationValue) error {
 	return a.q.AddReading(ctx, temporalage.AddReadingParams{
-		Id:      id,
+		ID:      id,
 		OnDate:  temporalage.Date{Year: onDate.Year, Month: onDate.Month, Day: onDate.Day},
 		AtLocal: temporalage.LocalTime{Hour: atLocal.Hour, Minute: atLocal.Minute, Second: atLocal.Second, Nanosecond: atLocal.Nanosecond},
 		Elapsed: temporalage.Duration{Months: elapsed.Months, Days: elapsed.Days, Seconds: elapsed.Seconds, Nanos: elapsed.Nanos},
@@ -558,7 +558,7 @@ func (a temporalRoundtripAGE) oneReading(ctx context.Context, id int64) (reading
 		return readingEntity{}, err
 	}
 	out := readingEntity{
-		ID:      r.Id,
+		ID:      r.ID,
 		OnDate:  dateValue{Year: r.OnDate.Year, Month: r.OnDate.Month, Day: r.OnDate.Day},
 		AtLocal: localTimeValue{Hour: r.AtLocal.Hour, Minute: r.AtLocal.Minute, Second: r.AtLocal.Second, Nanosecond: r.AtLocal.Nanosecond},
 		Elapsed: durationValue{Months: r.Elapsed.Months, Days: r.Elapsed.Days, Seconds: r.Elapsed.Seconds, Nanos: r.Elapsed.Nanos},
@@ -588,7 +588,7 @@ func (a entityNodeAGE) onePerson(ctx context.Context) (personEntity, error) {
 	if err != nil {
 		return personEntity{}, err
 	}
-	return personEntity{ID: p.Id, MiddleName: p.MiddleName, Name: p.Name}, nil
+	return personEntity{ID: p.ID, MiddleName: p.MiddleName, Name: p.Name}, nil
 }
 
 func (a entityNodeAGE) errNoRows() error { return entitynodeage.ErrNoRows }

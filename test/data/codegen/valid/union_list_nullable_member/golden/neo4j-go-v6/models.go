@@ -12,7 +12,7 @@ import (
 // Tally corresponds to the Tally node type.
 type Tally struct {
 	Counts *any
-	Id     int64
+	ID     int64
 	Refs   *any
 }
 
@@ -40,9 +40,9 @@ func decodeTally(node dbtype.Node) (Tally, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Tally{}, fmt.Errorf("decode Tally.Id: %w", err)
+		return Tally{}, fmt.Errorf("decode Tally.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["refs"]; ok && v != nil {
 		u1, err := decodeUnion47606938(v)
 		if err != nil {

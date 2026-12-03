@@ -23,6 +23,8 @@ const (
 
 var (
 	BuildListElemPlan    = buildListElemPlan
+	EdgeLabelFieldName   = edgeLabelFieldName
+	ParamFieldName       = paramFieldName
 	PhaseBDerive         = phaseBDerive
 	PhaseZAdmit          = phaseZAdmit
 	RecordFieldLegality  = recordFieldLegality

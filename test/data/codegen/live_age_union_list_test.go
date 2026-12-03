@@ -100,7 +100,7 @@ func TestAGERoundTripsANullElementInAUnionList(t *testing.T) {
 	encodeLedger := func(t *testing.T, lists *unionlistage.Queries) {
 		t.Helper()
 		require.NoError(t, lists.CreateLedger(ctx, unionlistage.CreateLedgerParams{
-			Id:    3,
+			ID:    3,
 			Dates: &[]any{jan2, nil, int64(7)},
 			Tags:  &[]any{"a", nil, int32(1)},
 		}), "bind union lists holding a null element")

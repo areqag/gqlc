@@ -15,7 +15,7 @@ import (
 type Reading struct {
 	AtLocal LocalTime
 	Elapsed Duration
-	Id      int64
+	ID      int64
 	OnDate  Date
 	SeenOn  *Date
 }
@@ -43,9 +43,9 @@ func decodeReading(raw []byte) (Reading, error) {
 	out.Elapsed = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Reading{}, fmt.Errorf("decode Reading.Id: %w", err)
+		return Reading{}, fmt.Errorf("decode Reading.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeProperty(props, "onDate", agtypeDate)
 	if err != nil {
 		return Reading{}, fmt.Errorf("decode Reading.OnDate: %w", err)

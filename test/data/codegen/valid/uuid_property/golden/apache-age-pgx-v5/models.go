@@ -15,7 +15,7 @@ import (
 type Account struct {
 	Chain  *[]UUID
 	Either *any
-	Id     int64
+	ID     int64
 	Prior  *UUID
 	Ref    UUID
 	Span   Duration
@@ -45,9 +45,9 @@ func decodeAccount(raw []byte) (Account, error) {
 	out.Either = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Account{}, fmt.Errorf("decode Account.Id: %w", err)
+		return Account{}, fmt.Errorf("decode Account.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeNullableProperty(props, "prior", agtypeUUID)
 	if err != nil {
 		return Account{}, fmt.Errorf("decode Account.Prior: %w", err)

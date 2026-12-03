@@ -13,7 +13,7 @@ import (
 type Reading struct {
 	Codes []int32
 	Flags *[]*bool
-	Id    int64
+	ID    int64
 	Marks *[]string
 	Ranks *[]*int32
 	Tags  *[]*string
@@ -72,9 +72,9 @@ func decodeReading(node dbtype.Node) (Reading, error) {
 	}
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Reading{}, fmt.Errorf("decode Reading.Id: %w", err)
+		return Reading{}, fmt.Errorf("decode Reading.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	if v, ok := node.Props["marks"]; ok {
 		s, ok := v.([]any)
 		if !ok {

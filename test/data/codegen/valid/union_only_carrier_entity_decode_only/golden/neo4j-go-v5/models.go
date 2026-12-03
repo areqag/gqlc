@@ -12,7 +12,7 @@ import (
 // Account corresponds to the Account node type.
 type Account struct {
 	Either *any
-	Id     int64
+	ID     int64
 	Ref    *any
 }
 
@@ -40,9 +40,9 @@ func decodeAccount(node dbtype.Node) (Account, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Account{}, fmt.Errorf("decode Account.Id: %w", err)
+		return Account{}, fmt.Errorf("decode Account.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["ref"]; ok && v != nil {
 		u1, err := decodeUnion26f53c9e(v)
 		if err != nil {

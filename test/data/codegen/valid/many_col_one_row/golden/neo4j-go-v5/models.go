@@ -5,6 +5,6 @@ package manycolonerow
 // Person corresponds to the Person node type.
 type Person struct {
 	Age  int64
-	Id   int64
+	ID   int64
 	Name string
 }

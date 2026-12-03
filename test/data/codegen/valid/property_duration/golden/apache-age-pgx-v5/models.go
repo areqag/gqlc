@@ -13,7 +13,7 @@ import (
 // Span corresponds to the Span node type.
 type Span struct {
 	Elapsed Duration
-	Id      int64
+	ID      int64
 }
 
 // decodeSpan decodes an agtype vertex into a Span struct, enforcing
@@ -34,9 +34,9 @@ func decodeSpan(raw []byte) (Span, error) {
 	out.Elapsed = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Span{}, fmt.Errorf("decode Span.Id: %w", err)
+		return Span{}, fmt.Errorf("decode Span.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }
 

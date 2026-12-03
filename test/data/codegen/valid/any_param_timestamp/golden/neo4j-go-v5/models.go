@@ -5,7 +5,7 @@ package anyparamtimestamp
 // Slot corresponds to the Slot node type.
 type Slot struct {
 	Bag     *[]any
-	Id      int64
+	ID      int64
 	Loose   []any
 	Marker  any
 	Payload *any

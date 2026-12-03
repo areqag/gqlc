@@ -13,7 +13,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	Born Date
-	Id   int64
+	ID   int64
 	Pick *any
 	Ref  UUID
 	Seen time.Time
@@ -21,7 +21,7 @@ type Event struct {
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // decodePerson decodes a driver dbtype.Node into a Person struct,
@@ -41,8 +41,8 @@ func decodePerson(node dbtype.Node) (Person, error) {
 	var out Person
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	return out, nil
 }

@@ -13,7 +13,7 @@ import (
 // Bin corresponds to the Bin node type.
 type Bin struct {
 	Bag   *[]any
-	Id    int64
+	ID    int64
 	Loose []any
 }
 
@@ -35,9 +35,9 @@ func decodeBin(raw []byte) (Bin, error) {
 	out.Bag = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Bin{}, fmt.Errorf("decode Bin.Id: %w", err)
+		return Bin{}, fmt.Errorf("decode Bin.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, err := agtypeProperty(props, "loose", agtypeListOfAny)
 	if err != nil {
 		return Bin{}, fmt.Errorf("decode Bin.Loose: %w", err)

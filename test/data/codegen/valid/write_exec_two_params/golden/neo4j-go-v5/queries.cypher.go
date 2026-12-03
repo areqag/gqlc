@@ -11,14 +11,14 @@ import (
 const removeRelationQueryText = `MATCH (a:Person)-[r:KNOWS]->(b:Person) WHERE a.id = $srcId AND b.id = $tgtId DELETE r`
 
 type RemoveRelationParams struct {
-	SrcId int64
-	TgtId int64
+	SrcID int64
+	TgtID int64
 }
 
 // RemoveRelation executes the RemoveRelation query.
 //
 //	MATCH (a:Person)-[r:KNOWS]->(b:Person) WHERE a.id = $srcId AND b.id = $tgtId DELETE r
 func (q *queries) RemoveRelation(ctx context.Context, arg RemoveRelationParams) error {
-	_, err := q.db.run(ctx, removeRelationQueryText, map[string]any{"srcId": arg.SrcId, "tgtId": arg.TgtId}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, removeRelationQueryText, map[string]any{"srcId": arg.SrcID, "tgtId": arg.TgtID}, neo4j.AccessModeWrite)
 	return err
 }

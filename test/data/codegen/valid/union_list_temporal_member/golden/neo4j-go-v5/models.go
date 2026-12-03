@@ -12,7 +12,7 @@ import (
 // Diary corresponds to the Diary node type.
 type Diary struct {
 	Days    *any
-	Id      int64
+	ID      int64
 	Locals  *any
 	Offsets *any
 	Spans   *any
@@ -43,9 +43,9 @@ func decodeDiary(node dbtype.Node) (Diary, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Diary{}, fmt.Errorf("decode Diary.Id: %w", err)
+		return Diary{}, fmt.Errorf("decode Diary.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["locals"]; ok && v != nil {
 		u1, err := decodeUnion0763cc73(v)
 		if err != nil {

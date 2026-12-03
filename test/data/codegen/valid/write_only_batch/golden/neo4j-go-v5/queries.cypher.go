@@ -21,7 +21,7 @@ func (q *queries) RemovePerson(ctx context.Context, arg int64) error {
 const createPersonQueryText = `CREATE (p:Person {id: $id, name: $name})`
 
 type CreatePersonParams struct {
-	Id   int64
+	ID   int64
 	Name string
 }
 
@@ -29,6 +29,6 @@ type CreatePersonParams struct {
 //
 //	CREATE (p:Person {id: $id, name: $name})
 func (q *queries) CreatePerson(ctx context.Context, arg CreatePersonParams) error {
-	_, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.Id, "name": arg.Name}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.ID, "name": arg.Name}, neo4j.AccessModeWrite)
 	return err
 }

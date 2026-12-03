@@ -14,7 +14,7 @@ import (
 type Row struct {
 	Also *any
 	Flag *any
-	Id   int64
+	ID   int64
 	Pick *any
 }
 
@@ -41,9 +41,9 @@ func decodeRow(raw []byte) (Row, error) {
 	out.Flag = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Row{}, fmt.Errorf("decode Row.Id: %w", err)
+		return Row{}, fmt.Errorf("decode Row.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeNullableProperty(props, "pick", decodeUnion2f53465c)
 	if err != nil {
 		return Row{}, fmt.Errorf("decode Row.Pick: %w", err)

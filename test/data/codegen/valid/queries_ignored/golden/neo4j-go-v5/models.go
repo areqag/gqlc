@@ -5,6 +5,6 @@ package queriesignored
 // Person corresponds to the Person node type.
 type Person struct {
 	Age  *int
-	Id   int
+	ID   int
 	Name string
 }

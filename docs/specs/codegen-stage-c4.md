@@ -442,7 +442,7 @@ name derivation, §5.5's decode block).
 ```go
 // name: CreatePerson :one
 // CREATE (p:Person {id: $id, name: $name}) RETURN p
-type CreatePersonParams struct { Id int64; Name string }
+type CreatePersonParams struct { ID int64; Name string }
 func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error)
 ```
 
@@ -852,7 +852,7 @@ entity:**
 //   // name: CreatePerson :one
 //   CREATE (p:Person {id: $id, name: $name}) RETURN p
 func (q *Queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error) {
-    records, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.Id, "name": arg.Name}, neo4j.AccessModeWrite)
+    records, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.ID, "name": arg.Name}, neo4j.AccessModeWrite)
     if err != nil {
         return Person{}, err
     }
@@ -1097,13 +1097,13 @@ MATCH (p:Person) WHERE p.id = $id DELETE p
 Resolved: `Columns = []`, `Parameters = [{Name: "id", Type:
 ResolvedProperty{INT64, Nullable: false}}]`, `Statement =
 StatementWrite`, `Cardinality = CardinalityExec`. Phase Z:
-`Person` node type with `Id int64` property emits fine. Phase A
+`Person` node type with `ID int64` property emits fine. Phase A
 (cardinality × shape gate): `(Exec, Write, 0)` — admitted, no
 sentinel. Phase B: method name `RemovePerson` derives verbatim,
 one-parameter form, no Row struct, no Row-field derivation.
 Emitted method: three-line `:exec` body with `AccessModeWrite`;
 `WriteQuerier` gains one line; `db.go` emits the full C4 write
-arm; `models.go` carries `Person` with `Id int64` and its decode
+arm; `models.go` carries `Person` with `ID int64` and its decode
 helper (unused by this fixture, but emitted unconditionally per
 C2's models-only invariant).
 

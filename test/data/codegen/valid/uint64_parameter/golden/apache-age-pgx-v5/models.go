@@ -12,7 +12,7 @@ import (
 // Counter corresponds to the Counter node type.
 type Counter struct {
 	Hits   uint64
-	Id     int64
+	ID     int64
 	Misses *uint64
 	Runs   []uint64
 	Spans  *[]uint64

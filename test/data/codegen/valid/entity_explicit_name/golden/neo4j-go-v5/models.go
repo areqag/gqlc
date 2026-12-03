@@ -11,7 +11,7 @@ import (
 
 // Actor corresponds to the Person node type.
 type Actor struct {
-	Id   int64
+	ID   int64
 	Name string
 }
 
@@ -32,9 +32,9 @@ func decodeActor(node dbtype.Node) (Actor, error) {
 	var out Actor
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Actor{}, fmt.Errorf("decode Actor.Id: %w", err)
+		return Actor{}, fmt.Errorf("decode Actor.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := neo4j.GetProperty[string](node, "name")
 	if err != nil {
 		return Actor{}, fmt.Errorf("decode Actor.Name: %w", err)

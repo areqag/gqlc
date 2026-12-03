@@ -9,7 +9,7 @@ import (
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // agtypeArgs renders a query's bound parameters as the single agtype

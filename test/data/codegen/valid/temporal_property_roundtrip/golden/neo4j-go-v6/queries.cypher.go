@@ -13,7 +13,7 @@ import (
 const addReadingQueryText = `CREATE (r:Reading {id: $id, onDate: $onDate, atLocal: $atLocal, elapsed: $elapsed})`
 
 type AddReadingParams struct {
-	Id      int64
+	ID      int64
 	OnDate  Date
 	AtLocal LocalTime
 	Elapsed Duration
@@ -23,7 +23,7 @@ type AddReadingParams struct {
 //
 //	CREATE (r:Reading {id: $id, onDate: $onDate, atLocal: $atLocal, elapsed: $elapsed})
 func (q *queries) AddReading(ctx context.Context, arg AddReadingParams) error {
-	_, err := q.db.run(ctx, addReadingQueryText, map[string]any{"id": arg.Id, "onDate": fromDate(arg.OnDate), "atLocal": fromLocalTime(arg.AtLocal), "elapsed": fromDuration(arg.Elapsed)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, addReadingQueryText, map[string]any{"id": arg.ID, "onDate": fromDate(arg.OnDate), "atLocal": fromLocalTime(arg.AtLocal), "elapsed": fromDuration(arg.Elapsed)}, neo4j.AccessModeWrite)
 	return err
 }
 

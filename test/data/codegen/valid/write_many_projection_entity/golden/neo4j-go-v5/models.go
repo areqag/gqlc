@@ -13,7 +13,7 @@ import (
 type Person struct {
 	Age     int64
 	Checked bool
-	Id      int64
+	ID      int64
 	Name    string
 }
 
@@ -44,9 +44,9 @@ func decodePerson(node dbtype.Node) (Person, error) {
 	out.Checked = value1
 	value2, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := neo4j.GetProperty[string](node, "name")
 	if err != nil {
 		return Person{}, fmt.Errorf("decode Person.Name: %w", err)

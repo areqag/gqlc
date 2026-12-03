@@ -12,7 +12,7 @@ import (
 
 // Reading corresponds to the Reading node type.
 type Reading struct {
-	Id      int64
+	ID      int64
 	TakenAt time.Time
 }
 
@@ -33,9 +33,9 @@ func decodeReading(node dbtype.Node) (Reading, error) {
 	var out Reading
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Reading{}, fmt.Errorf("decode Reading.Id: %w", err)
+		return Reading{}, fmt.Errorf("decode Reading.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := neo4j.GetProperty[time.Time](node, "takenAt")
 	if err != nil {
 		return Reading{}, fmt.Errorf("decode Reading.TakenAt: %w", err)

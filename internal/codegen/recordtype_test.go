@@ -454,7 +454,7 @@ func TestRecordFieldLegalityReportsTheOutermostOffender(t *testing.T) {
 	offender, reason, illegal := codegen.RecordFieldLegality(outer)
 	require.True(t, illegal)
 	require.Equal(t, outer, offender)
-	require.Equal(t, `fields "zId" and "z_id" both mangle to "ZId"`, reason)
+	require.Equal(t, `fields "zId" and "z_id" both mangle to "ZID"`, reason)
 }
 
 // TestRecordHelperSuffixIsAFunctionOfTheEncoding is the naming half of

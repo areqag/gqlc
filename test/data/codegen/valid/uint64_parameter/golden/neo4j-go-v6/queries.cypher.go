@@ -47,7 +47,7 @@ func (q *queries) CountersMatching(ctx context.Context, arg CountersMatchingPara
 const recordCounterQueryText = `CREATE (c:Counter {id: $id, hits: $hits, misses: $misses, runs: $runs, spans: $spans})`
 
 type RecordCounterParams struct {
-	Id     int64
+	ID     int64
 	Hits   uint64
 	Misses *uint64
 	Runs   []uint64
@@ -58,6 +58,6 @@ type RecordCounterParams struct {
 //
 //	CREATE (c:Counter {id: $id, hits: $hits, misses: $misses, runs: $runs, spans: $spans})
 func (q *queries) RecordCounter(ctx context.Context, arg RecordCounterParams) error {
-	_, err := q.db.run(ctx, recordCounterQueryText, map[string]any{"id": arg.Id, "hits": arg.Hits, "misses": arg.Misses, "runs": arg.Runs, "spans": arg.Spans}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, recordCounterQueryText, map[string]any{"id": arg.ID, "hits": arg.Hits, "misses": arg.Misses, "runs": arg.Runs, "spans": arg.Spans}, neo4j.AccessModeWrite)
 	return err
 }

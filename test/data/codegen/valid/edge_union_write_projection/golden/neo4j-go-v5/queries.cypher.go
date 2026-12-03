@@ -13,15 +13,15 @@ import (
 const mergeActionQueryText = `MERGE (p:Person {id: $personId})-[r:AUTHORED|LIKES]->(post:Post {id: $postId}) RETURN r`
 
 type MergeActionParams struct {
-	PersonId int64
-	PostId   int64
+	PersonID int64
+	PostID   int64
 }
 
 // MergeAction executes the MergeAction query.
 //
 //	MERGE (p:Person {id: $personId})-[r:AUTHORED|LIKES]->(post:Post {id: $postId}) RETURN r
 func (q *queries) MergeAction(ctx context.Context, arg MergeActionParams) (MergeActionR, error) {
-	records, err := q.db.run(ctx, mergeActionQueryText, map[string]any{"personId": arg.PersonId, "postId": arg.PostId}, neo4j.AccessModeWrite)
+	records, err := q.db.run(ctx, mergeActionQueryText, map[string]any{"personId": arg.PersonID, "postId": arg.PostID}, neo4j.AccessModeWrite)
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,7 @@ import (
 // Slot corresponds to the Slot node type.
 type Slot struct {
 	Days  []Date
-	Id    int64
+	ID    int64
 	Ranks []int32
 	Spans *[]Duration
 	Tags  []string

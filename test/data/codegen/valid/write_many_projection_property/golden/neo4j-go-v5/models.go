@@ -6,6 +6,6 @@ package writemanyprojectionproperty
 type Person struct {
 	Age     int64
 	Checked bool
-	Id      int64
+	ID      int64
 	Name    string
 }

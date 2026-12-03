@@ -13,7 +13,7 @@ import (
 type Row struct {
 	Also *any
 	Flag *any
-	Id   int64
+	ID   int64
 	Pick *any
 }
 
@@ -48,9 +48,9 @@ func decodeRow(node dbtype.Node) (Row, error) {
 	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Row{}, fmt.Errorf("decode Row.Id: %w", err)
+		return Row{}, fmt.Errorf("decode Row.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	if v, ok := node.Props["pick"]; ok && v != nil {
 		u1, err := decodeUnion2f53465c(v)
 		if err != nil {

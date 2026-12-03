@@ -10,7 +10,7 @@ import (
 const addSlotQueryText = `CREATE (s:Slot {id: $id, startsAt: $startsAt})`
 
 type AddSlotParams struct {
-	Id       int64
+	ID       int64
 	StartsAt Time
 }
 
@@ -26,7 +26,7 @@ func (q *queries) AddSlot(ctx context.Context, arg AddSlotParams) error {
 	if err != nil {
 		return fmt.Errorf("AddSlot: parameter $startsAt: %w", err)
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "startsAt": param1})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "startsAt": param1})
 	if err != nil {
 		return err
 	}

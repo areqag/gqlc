@@ -14,7 +14,7 @@ const onePersonWithIdQueryText = `MATCH (p:Person) RETURN p, elementId(p) AS id`
 
 type OnePersonWithIdRow struct {
 	P  Person
-	Id string
+	ID string
 }
 
 // OnePersonWithId executes the OnePersonWithId query.
@@ -51,6 +51,6 @@ func (q *queries) OnePersonWithId(ctx context.Context) (OnePersonWithIdRow, erro
 	if isNil {
 		return OnePersonWithIdRow{}, fmt.Errorf("OnePersonWithId: column %q is non-nullable but arrived null", "id")
 	}
-	row.Id = value1
+	row.ID = value1
 	return row, nil
 }

@@ -10,12 +10,12 @@ import (
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id int64
+	ID int64
 }
 
 // Post corresponds to the Post node type.
 type Post struct {
-	Id int64
+	ID int64
 }
 
 // Authored corresponds to the AUTHORED edge type (Person -> Post).

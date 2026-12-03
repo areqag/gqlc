@@ -9,7 +9,7 @@ import (
 // Entry corresponds to the Entry node type.
 type Entry struct {
 	Fixed  []time.Time
-	Id     int64
+	ID     int64
 	Maybe  *[]*time.Time
 	Stamps []*time.Time
 }

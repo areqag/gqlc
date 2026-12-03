@@ -13,7 +13,7 @@ import (
 const createPersonQueryText = `CREATE (p:Person {id: $id, name: $name}) RETURN p`
 
 type CreatePersonParams struct {
-	Id   int64
+	ID   int64
 	Name string
 }
 
@@ -21,7 +21,7 @@ type CreatePersonParams struct {
 //
 //	CREATE (p:Person {id: $id, name: $name}) RETURN p
 func (q *queries) CreatePerson(ctx context.Context, arg CreatePersonParams) (Person, error) {
-	records, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.Id, "name": arg.Name}, neo4j.AccessModeWrite)
+	records, err := q.db.run(ctx, createPersonQueryText, map[string]any{"id": arg.ID, "name": arg.Name}, neo4j.AccessModeWrite)
 	if err != nil {
 		return Person{}, err
 	}

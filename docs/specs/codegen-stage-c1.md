@@ -135,9 +135,9 @@ C1 introduces three internal helpers, unexported, in `generate.go`:
 
 ```go
 // paramFieldName derives the Params-struct field name for a parameter
-// whose annotation was $<raw>. Split on '_', capitalize the first rune
-// of each non-empty segment, preserve internal case of non-ALL-CAPS
-// segments (§4.2). Returns "" on empty input; caller treats "" as an
+// whose annotation was $<raw>. Split on '_', keep ALL-CAPS segments,
+// split the others into camelCase words, capitalize the first rune of
+// each word and upper-case a word that is an initialism (§4.2). Returns "" on empty input; caller treats "" as an
 // invalid derivation (unreachable — the parser rejects empty parameter
 // names).
 func paramFieldName(raw string) string
@@ -412,15 +412,33 @@ D2 Resolved's parameter-name mangle:
 2. Split on `_` into segments. Empty segments (from leading or
    trailing underscores, or consecutive underscores) are dropped —
    they contribute no name.
-3. For each segment: uppercase the first rune. If the segment is not
-   entirely ALL-CAPS, preserve the case of the remaining runes. If
-   the segment is entirely ALL-CAPS (`API`, `URL`, `ID`), keep it
-   ALL-CAPS.
-4. Concatenate. The result is the field name.
+3. If the segment is entirely ALL-CAPS (`API`, `URL`, `ID`), keep it
+   as written. Otherwise split it into words: before an upper-case
+   rune that follows a lower-case rune or a digit (`userId` → `user`,
+   `Id`), and before the last rune of an upper-case run that a
+   lower-case rune follows (`URLPath` → `URL`, `Path`).
+4. For each word: if it is a common initialism, or one followed by a
+   plural `s`, upper-case it (`id` → `ID`, `ids` → `IDs`). Otherwise,
+   if the word less a trailing digit run is one, upper-case that part
+   and keep the digits (`ip4Addr` → `IP4Addr`, `http2` → `HTTP2`,
+   `userId2` → `UserID2`), because ST1003 splits a word before a digit.
+   Otherwise uppercase its first rune and preserve the case of the
+   rest. A word is an initialism only whole: `identity` and `idle` are
+   not, and neither is `md5` or `ipv4`.
+5. Concatenate. The result is the field name.
+
+The initialism set is staticcheck ST1003's default list
+(honnef.co/go/tools v0.6.1, `config.DefaultConfig.Initialisms`), held
+as `commonInitialisms` in `internal/codegen/names.go`. Matching is
+ASCII-only. The rule is gqlc-jzv4s's (2026-12-03); before it, step 3
+kept every non-ALL-CAPS segment's case and `id` mangled to `Id`.
 
 Examples: `min_age` → `MinAge`; `minAge` → `MinAge`; `min_Age` →
-`MinAge`; `MIN_AGE` → `MINAGE`; `id` → `Id`; `API_key` → `APIKey`;
-`_min_age` → `MinAge` (leading underscore dropped). The empty-string
+`MinAge`; `MIN_AGE` → `MINAGE`; `id` → `ID`; `user_id`, `userId`,
+`UserId` → `UserID`; `ids` → `IDs`; `apiKey` → `APIKey`; `API_key` →
+`APIKey`; `identity` → `Identity`; `oauthToken` → `OauthToken` (OAuth
+is not on the list); `_min_age` → `MinAge` (leading underscore
+dropped). The empty-string
 case is unreachable — the Cypher parser rejects `$` with an empty name
 at build time.
 
@@ -455,7 +473,7 @@ The three shapes:
    case). Example: `p` → `P`; `name` → `Name`; `min_age` → `MinAge`.
 2. **Property access** — matches `^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$`.
    Take the final segment (after the `.`), mangle as §4.2. Example:
-   `p.name` → `Name`; `person.min_age` → `MinAge`; `p.id` → `Id`.
+   `p.name` → `Name`; `person.min_age` → `MinAge`; `p.id` → `ID`.
    Alias-and-bare-variable ambiguity: a `RETURN p.name AS name`
    yields `Column.Name == "name"` (bare identifier shape); a `RETURN
    p.name` yields `Column.Name == "p.name"` (property-access shape).
@@ -1519,7 +1537,7 @@ ResolvedProperty{INT64, false}}]`, `Statement = read`. C1 admission:
 one column, `Column.Type` is `ResolvedProperty` (§4 Phase A); one
 param, `Parameter.Type` is `ResolvedProperty` (§4 Phase A). Row-field
 derivation: `p.name` matches property-access shape → `Name`. Params-
-field derivation: `id` → `Id`. Single column → bare value (§3.1);
+field derivation: `id` → `ID`. Single column → bare value (§3.1);
 single parameter → bare typed `arg` (§5.3), with the author's `id`
 kept as the driver-binding key. Emitted method:
 

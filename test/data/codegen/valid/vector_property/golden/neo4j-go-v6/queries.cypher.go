@@ -43,7 +43,7 @@ func (q *queries) DocumentWhole(ctx context.Context, arg int64) (Document, error
 const documentVectorsQueryText = `MATCH (d:Document) RETURN d.id AS id, d.embedding AS embedding, d.sketch AS sketch`
 
 type DocumentVectorsRow struct {
-	Id        int64
+	ID        int64
 	Embedding []float32
 	Sketch    *[]int8
 }
@@ -66,7 +66,7 @@ func (q *queries) DocumentVectors(ctx context.Context) ([]DocumentVectorsRow, er
 		if isNil {
 			return nil, fmt.Errorf("DocumentVectors: column %q is non-nullable but arrived null", "id")
 		}
-		row.Id = value0
+		row.ID = value0
 		value1, ok := record.Get("embedding")
 		if !ok {
 			return nil, fmt.Errorf("DocumentVectors: decode column %q: key not found", "embedding")
@@ -178,7 +178,7 @@ func (q *queries) DocumentsBySketch(ctx context.Context, arg *[]int8) ([]int64, 
 const writeDocumentQueryText = `CREATE (d:Document {id: $id, embedding: $embedding, sketch: $sketch})`
 
 type WriteDocumentParams struct {
-	Id        int64
+	ID        int64
 	Embedding []float32
 	Sketch    *[]int8
 }
@@ -187,6 +187,6 @@ type WriteDocumentParams struct {
 //
 //	CREATE (d:Document {id: $id, embedding: $embedding, sketch: $sketch})
 func (q *queries) WriteDocument(ctx context.Context, arg WriteDocumentParams) error {
-	_, err := q.db.run(ctx, writeDocumentQueryText, map[string]any{"id": arg.Id, "embedding": fromVector(arg.Embedding), "sketch": fromVectorPtr(arg.Sketch)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, writeDocumentQueryText, map[string]any{"id": arg.ID, "embedding": fromVector(arg.Embedding), "sketch": fromVectorPtr(arg.Sketch)}, neo4j.AccessModeWrite)
 	return err
 }

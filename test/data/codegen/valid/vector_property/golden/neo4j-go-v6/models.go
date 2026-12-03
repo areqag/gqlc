@@ -12,7 +12,7 @@ import (
 // Document corresponds to the Document node type.
 type Document struct {
 	Embedding []float32
-	Id        int64
+	ID        int64
 	Sketch    *[]int8
 }
 
@@ -42,9 +42,9 @@ func decodeDocument(node dbtype.Node) (Document, error) {
 	out.Embedding = value0n
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Document{}, fmt.Errorf("decode Document.Id: %w", err)
+		return Document{}, fmt.Errorf("decode Document.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	if v, ok := node.Props["sketch"]; ok {
 		narrowed, err := toVector[int8](v)
 		if err != nil {

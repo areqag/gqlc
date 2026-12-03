@@ -12,7 +12,7 @@ import (
 
 // Person corresponds to the Person node type.
 type Person struct {
-	Id         int64
+	ID         int64
 	MiddleName *string
 	Name       string
 }
@@ -30,9 +30,9 @@ func decodePerson(raw []byte) (Person, error) {
 	var out Person
 	value0, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value0
+	out.ID = value0
 	value1, err := agtypeNullableProperty(props, "middleName", agtypeString)
 	if err != nil {
 		return Person{}, fmt.Errorf("decode Person.MiddleName: %w", err)

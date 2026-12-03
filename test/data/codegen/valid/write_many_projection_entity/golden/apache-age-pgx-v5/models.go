@@ -14,7 +14,7 @@ import (
 type Person struct {
 	Age     int64
 	Checked bool
-	Id      int64
+	ID      int64
 	Name    string
 }
 
@@ -41,9 +41,9 @@ func decodePerson(raw []byte) (Person, error) {
 	out.Checked = value1
 	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Person{}, fmt.Errorf("decode Person.Id: %w", err)
+		return Person{}, fmt.Errorf("decode Person.ID: %w", err)
 	}
-	out.Id = value2
+	out.ID = value2
 	value3, err := agtypeProperty(props, "name", agtypeString)
 	if err != nil {
 		return Person{}, fmt.Errorf("decode Person.Name: %w", err)

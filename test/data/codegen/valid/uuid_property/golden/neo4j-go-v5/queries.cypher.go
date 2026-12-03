@@ -288,7 +288,7 @@ func (q *queries) AccountByChain(ctx context.Context, arg *[]UUID) ([]int64, err
 const openAccountQueryText = `CREATE (a:Account {id: $id, ref: $ref, prior: $prior, trail: $trail, chain: $chain, either: $either, span: $span})`
 
 type OpenAccountParams struct {
-	Id     int64
+	ID     int64
 	Ref    UUID
 	Prior  *UUID
 	Trail  *[]*UUID
@@ -305,6 +305,6 @@ func (q *queries) OpenAccount(ctx context.Context, arg OpenAccountParams) error 
 	if err != nil {
 		return err
 	}
-	_, err = q.db.run(ctx, openAccountQueryText, map[string]any{"id": arg.Id, "ref": fromUUID(arg.Ref), "prior": fromUUIDPtr(arg.Prior), "trail": fromNullableUUIDListPtr(arg.Trail), "chain": fromUUIDListPtr(arg.Chain), "either": param5, "span": fromDuration(arg.Span)}, neo4j.AccessModeWrite)
+	_, err = q.db.run(ctx, openAccountQueryText, map[string]any{"id": arg.ID, "ref": fromUUID(arg.Ref), "prior": fromUUIDPtr(arg.Prior), "trail": fromNullableUUIDListPtr(arg.Trail), "chain": fromUUIDListPtr(arg.Chain), "either": param5, "span": fromDuration(arg.Span)}, neo4j.AccessModeWrite)
 	return err
 }

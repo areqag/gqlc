@@ -12,7 +12,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	Badge   any
-	Id      int64
+	ID      int64
 	Marker  any
 	Payload *any
 	Tag     *any
@@ -40,9 +40,9 @@ func decodeEvent(node dbtype.Node) (Event, error) {
 	out.Badge = value0
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Event{}, fmt.Errorf("decode Event.Id: %w", err)
+		return Event{}, fmt.Errorf("decode Event.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	value2, ok := node.Props["marker"]
 	if !ok {
 		return Event{}, fmt.Errorf("decode Event.Marker: could not find any property named %s", "marker")

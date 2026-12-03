@@ -81,7 +81,7 @@ func sqlcWay(ctx context.Context, pool *pgxpool.Pool, users *sqldb.Queries, grap
 	if err := q.CreateUser(ctx, sqldb.CreateUserParams{ID: 1, Name: "Ada"}); err != nil {
 		return err
 	}
-	if err := q.CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "Ada"}); err != nil {
+	if err := q.CreatePerson(ctx, graphdb.CreatePersonParams{ID: 1, Name: "Ada"}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -99,7 +99,7 @@ func gqlcWay(ctx context.Context, users *sqldb.Queries, graph *graphdb.Queries) 
 			err = errors.Join(err, o.Rollback(ctx))
 		}
 	}()
-	if err := o.CreatePerson(ctx, graphdb.CreatePersonParams{Id: 2, Name: "Grace"}); err != nil {
+	if err := o.CreatePerson(ctx, graphdb.CreatePersonParams{ID: 2, Name: "Grace"}); err != nil {
 		return err
 	}
 	if err := o.CreateUser(ctx, sqldb.CreateUserParams{ID: 2, Name: "Grace"}); err != nil {

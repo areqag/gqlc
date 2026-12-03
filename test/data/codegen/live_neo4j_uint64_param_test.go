@@ -263,7 +263,7 @@ func openUint64WriteArmV5(ctx context.Context, t *testing.T, boltURI string) uin
 
 func (a uint64WriteArmV5) record(ctx context.Context, c uint64Counter) error {
 	return a.q.RecordCounter(ctx, uint64v5.RecordCounterParams{
-		Id:     c.id,
+		ID:     c.id,
 		Hits:   c.hits,
 		Misses: c.misses,
 		Runs:   c.runs,
@@ -333,7 +333,7 @@ func openUint64WriteArmV6(ctx context.Context, t *testing.T, boltURI string) uin
 
 func (a uint64WriteArmV6) record(ctx context.Context, c uint64Counter) error {
 	return a.q.RecordCounter(ctx, uint64v6.RecordCounterParams{
-		Id:     c.id,
+		ID:     c.id,
 		Hits:   c.hits,
 		Misses: c.misses,
 		Runs:   c.runs,

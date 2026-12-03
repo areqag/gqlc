@@ -521,7 +521,7 @@ func TestScalarNarrows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decodeScalar = error %v", err)
 	}
-	if got.Id != 7 || got.Rank != int32(-3) || !got.Active {
+	if got.ID != 7 || got.Rank != int32(-3) || !got.Active {
 		t.Errorf("decodeScalar() = %#v", got)
 	}
 	if got.Name == nil || *got.Name != "n" {
@@ -1176,7 +1176,7 @@ func TestEntityColumnsDecodeWholeEntities(t *testing.T) {
 		t.Fatalf("EntityColumns returned %d rows, want 1", len(got))
 	}
 	row := got[0]
-	if row.S.Id != 7 || row.S.Rank != int32(-3) || !row.S.Active {
+	if row.S.ID != 7 || row.S.Rank != int32(-3) || !row.S.Active {
 		t.Errorf("EntityColumns()[0].S = %#v", row.S)
 	}
 	if row.S.Name == nil || *row.S.Name != "n" {
@@ -1447,7 +1447,7 @@ func TestNodeDecoderAcceptsLabelsTheSchemaDoesNotDeclare(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decodeScalar(a Scalar carrying extra labels) = error %v", err)
 	}
-	if got.Id != 7 || got.Rank != int32(-3) {
+	if got.ID != 7 || got.Rank != int32(-3) {
 		t.Errorf("decodeScalar(a Scalar carrying extra labels) = %#v", got)
 	}
 
@@ -1496,7 +1496,7 @@ func TestScalarColumnsNarrowTheirCarriers(t *testing.T) {
 		t.Fatalf("ScalarColumns returned %d rows, want 1", len(got))
 	}
 	row := got[0]
-	if row.Id != int64(7) || row.Rank != int32(-3) || !row.Active {
+	if row.ID != int64(7) || row.Rank != int32(-3) || !row.Active {
 		t.Errorf("ScalarColumns()[0] = %#v", row)
 	}
 	if row.Name == nil || *row.Name != "n" {
@@ -1623,7 +1623,7 @@ func TestOptionalEntityColumnsCarryTheirNull(t *testing.T) {
 	if null[0].L != nil {
 		t.Errorf("OptionalEntityColumns(l: null)[0].L = %#v, want nil", null[0].L)
 	}
-	if null[0].S.Id != int64(7) {
+	if null[0].S.ID != int64(7) {
 		t.Errorf("OptionalEntityColumns(e, l: null)[0].S = %#v, want the row's own node decoded", null[0].S)
 	}
 
@@ -1683,7 +1683,7 @@ func TestOptionalEdgeUnionColumnCarriesItsNull(t *testing.T) {
 	// The column beside it decoded in every row, which is what says the
 	// null arm assigned rather than returned.
 	for i, row := range got {
-		if row.S.Id != int64(7) {
+		if row.S.ID != int64(7) {
 			t.Errorf("OptionalEdgeUnionColumn()[%d].S = %#v, want the row's own node decoded", i, row.S)
 		}
 	}

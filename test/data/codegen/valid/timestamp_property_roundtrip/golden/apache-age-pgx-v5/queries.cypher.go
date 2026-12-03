@@ -11,7 +11,7 @@ import (
 const addEventQueryText = `CREATE (e:Event {id: $id, occurredAt: $occurredAt})`
 
 type AddEventParams struct {
-	Id         int64
+	ID         int64
 	OccurredAt time.Time
 }
 
@@ -23,7 +23,7 @@ func (q *queries) AddEvent(ctx context.Context, arg AddEventParams) error {
 	if err != nil {
 		return err
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "occurredAt": agtypeMicros(arg.OccurredAt)})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "occurredAt": agtypeMicros(arg.OccurredAt)})
 	if err != nil {
 		return err
 	}

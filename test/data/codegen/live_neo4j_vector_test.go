@@ -142,12 +142,12 @@ func TestNeo4jStoresAndRoundTripsAVector(t *testing.T) {
 	}
 
 	full := vectorv6.WriteDocumentParams{
-		Id:        1,
+		ID:        1,
 		Embedding: []float32{0.5, -1.25, 3, 1e-3},
 		Sketch:    &[]int8{1, -2, 3, 127},
 	}
 	bare := vectorv6.WriteDocumentParams{
-		Id:        2,
+		ID:        2,
 		Embedding: []float32{4, 3, 2, 1},
 	}
 	seed := func(t *testing.T) {
@@ -178,7 +178,7 @@ func TestNeo4jStoresAndRoundTripsAVector(t *testing.T) {
 		seed(t)
 		got, err := q.DocumentWhole(ctx, 1)
 		require.NoError(t, err)
-		require.Equal(t, vectorv6.Document{Id: 1, Embedding: full.Embedding, Sketch: full.Sketch}, got)
+		require.Equal(t, vectorv6.Document{ID: 1, Embedding: full.Embedding, Sketch: full.Sketch}, got)
 
 		got, err = q.DocumentWhole(ctx, 2)
 		require.NoError(t, err)
@@ -191,8 +191,8 @@ func TestNeo4jStoresAndRoundTripsAVector(t *testing.T) {
 		rows, err := q.DocumentVectors(ctx)
 		require.NoError(t, err)
 		require.ElementsMatch(t, []vectorv6.DocumentVectorsRow{
-			{Id: 1, Embedding: full.Embedding, Sketch: full.Sketch},
-			{Id: 2, Embedding: bare.Embedding},
+			{ID: 1, Embedding: full.Embedding, Sketch: full.Sketch},
+			{ID: 2, Embedding: bare.Embedding},
 		}, rows)
 
 		one, err := q.DocumentEmbedding(ctx, 1)

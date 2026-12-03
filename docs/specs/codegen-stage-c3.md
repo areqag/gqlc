@@ -1261,14 +1261,14 @@ RETURN duration({days: 7}) AS d
 
 Resolved: `Columns = [{Name: "d", Type: ResolvedTemporal{Duration}}]`,
 `Parameters = []`, `Statement = read`. Phase Z admission: `Person`
-node type with `Id` int64 property emits fine (no width sentinel).
+node type with `ID` int64 property emits fine (no width sentinel).
 Phase A admission: one column, `Column.Type` is
 `ResolvedTemporal{Duration}` — admissible under C3's widened
 column-shape set. Phase B derivation: `d` matches bare-identifier
 shape → `D` field name candidate; single column → bare-value
 return (§3.1 of C1): the method returns `(Duration, error)`,
 no Row struct. Emitted method matches §5.5's example above; and
-`models.go` for this fixture carries `Person` with `Id int64` plus
+`models.go` for this fixture carries `Person` with `ID int64` plus
 `decodePerson` (no `time` import — only the entity is affected;
 the Duration column lives in the cypher file's imports).
 

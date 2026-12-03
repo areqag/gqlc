@@ -13,7 +13,7 @@ import (
 const addSlotQueryText = `CREATE (s:Slot {id: $id, startsAt: $startsAt})`
 
 type AddSlotParams struct {
-	Id       int64
+	ID       int64
 	StartsAt Time
 }
 
@@ -21,7 +21,7 @@ type AddSlotParams struct {
 //
 //	CREATE (s:Slot {id: $id, startsAt: $startsAt})
 func (q *queries) AddSlot(ctx context.Context, arg AddSlotParams) error {
-	_, err := q.db.run(ctx, addSlotQueryText, map[string]any{"id": arg.Id, "startsAt": fromTime(arg.StartsAt)}, neo4j.AccessModeWrite)
+	_, err := q.db.run(ctx, addSlotQueryText, map[string]any{"id": arg.ID, "startsAt": fromTime(arg.StartsAt)}, neo4j.AccessModeWrite)
 	return err
 }
 

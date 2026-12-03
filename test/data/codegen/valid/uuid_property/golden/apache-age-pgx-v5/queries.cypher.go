@@ -356,7 +356,7 @@ func (q *queries) AccountByChain(ctx context.Context, arg *[]UUID) ([]int64, err
 const openAccountQueryText = `CREATE (a:Account {id: $id, ref: $ref, prior: $prior, trail: $trail, chain: $chain, either: $either, span: $span})`
 
 type OpenAccountParams struct {
-	Id     int64
+	ID     int64
 	Ref    UUID
 	Prior  *UUID
 	Trail  *[]*UUID
@@ -381,7 +381,7 @@ func (q *queries) OpenAccount(ctx context.Context, arg OpenAccountParams) error 
 	if err != nil {
 		return fmt.Errorf("OpenAccount: parameter $span: %w", err)
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.Id, "ref": arg.Ref, "prior": arg.Prior, "trail": arg.Trail, "chain": arg.Chain, "either": param5, "span": param6})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "ref": arg.Ref, "prior": arg.Prior, "trail": arg.Trail, "chain": arg.Chain, "either": param5, "span": param6})
 	if err != nil {
 		return err
 	}

@@ -8,6 +8,6 @@ import (
 
 // Sample corresponds to the Sample node type.
 type Sample struct {
-	Id     int64
+	ID     int64
 	SeenAt *time.Time
 }

@@ -12,7 +12,7 @@ import (
 // Event corresponds to the Event node type.
 type Event struct {
 	AtLocal LocalTime
-	Id      int64
+	ID      int64
 }
 
 // decodeEvent decodes a driver dbtype.Node into a Event struct,
@@ -37,8 +37,8 @@ func decodeEvent(node dbtype.Node) (Event, error) {
 	out.AtLocal = toLocalTime(value0)
 	value1, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
-		return Event{}, fmt.Errorf("decode Event.Id: %w", err)
+		return Event{}, fmt.Errorf("decode Event.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }

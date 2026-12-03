@@ -14,7 +14,7 @@ import (
 // Account corresponds to the Account node type.
 type Account struct {
 	Either *any
-	Id     int64
+	ID     int64
 }
 
 // decodeAccount decodes an agtype vertex into a Account struct, enforcing
@@ -35,9 +35,9 @@ func decodeAccount(raw []byte) (Account, error) {
 	out.Either = value0
 	value1, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
-		return Account{}, fmt.Errorf("decode Account.Id: %w", err)
+		return Account{}, fmt.Errorf("decode Account.ID: %w", err)
 	}
-	out.Id = value1
+	out.ID = value1
 	return out, nil
 }
 

@@ -282,7 +282,7 @@ func TestDecodeVertex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decodePerson(alice) = error %v", err)
 	}
-	want := Person{Active: true, Id: 1, Name: "Alice", Rank: 3, Score: 9.5, Tally: 7}
+	want := Person{Active: true, ID: 1, Name: "Alice", Rank: 3, Score: 9.5, Tally: 7}
 	if got != want {
 		t.Errorf("decodePerson(alice) = %+v, want %+v", got, want)
 	}

@@ -361,7 +361,7 @@ func openUnionListTemporalArmV5(ctx context.Context, t *testing.T, boltURI strin
 
 func (a unionListTemporalArmV5) open(ctx context.Context, id int64, u diaryUnions) error {
 	return a.q.OpenDiary(ctx, ultv5.OpenDiaryParams{
-		Id: id, Days: u.days, Offsets: u.offsets, Locals: u.locals, Stamps: u.stamps, Spans: u.spans,
+		ID: id, Days: u.days, Offsets: u.offsets, Locals: u.locals, Stamps: u.stamps, Spans: u.spans,
 	})
 }
 
@@ -440,7 +440,7 @@ func openUnionListTemporalArmV6(ctx context.Context, t *testing.T, boltURI strin
 
 func (a unionListTemporalArmV6) open(ctx context.Context, id int64, u diaryUnions) error {
 	return a.q.OpenDiary(ctx, ultv6.OpenDiaryParams{
-		Id: id, Days: u.days, Offsets: u.offsets, Locals: u.locals, Stamps: u.stamps, Spans: u.spans,
+		ID: id, Days: u.days, Offsets: u.offsets, Locals: u.locals, Stamps: u.stamps, Spans: u.spans,
 	})
 }
 

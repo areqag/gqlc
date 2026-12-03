@@ -87,7 +87,7 @@ func TestAGEStoresAndRoundTripsAUUID(t *testing.T) {
 		member := uuid.NewV7()
 		var either any = member
 		return uuidage.OpenAccountParams{
-			Id:     id,
+			ID:     id,
 			Ref:    uuid.NewV7(),
 			Prior:  ptr(uuid.NewV7()),
 			Trail:  ptr([]*uuid.UUID{ptr(uuid.NewV7()), nil, ptr(uuid.NewV7())}),
@@ -97,7 +97,7 @@ func TestAGEStoresAndRoundTripsAUUID(t *testing.T) {
 		}, member
 	}
 	asEntity := func(p uuidage.OpenAccountParams) uuidage.Account {
-		return uuidage.Account{Id: p.Id, Ref: p.Ref, Prior: p.Prior, Trail: p.Trail, Chain: p.Chain, Either: p.Either, Span: p.Span}
+		return uuidage.Account{ID: p.ID, Ref: p.Ref, Prior: p.Prior, Trail: p.Trail, Chain: p.Chain, Either: p.Either, Span: p.Span}
 	}
 
 	t.Run("a UUID is stored in a property slot, as its RFC 9562 text", func(t *testing.T) {
@@ -144,7 +144,7 @@ func TestAGEStoresAndRoundTripsAUUID(t *testing.T) {
 
 	t.Run("a null UUID round-trips as nil and not as the zero UUID", func(t *testing.T) {
 		wipe(t)
-		want := uuidage.OpenAccountParams{Id: 1, Ref: uuid.NewV7(), Span: span}
+		want := uuidage.OpenAccountParams{ID: 1, Ref: uuid.NewV7(), Span: span}
 		require.NoError(t, q.OpenAccount(ctx, want))
 
 		raw := agtypeOneValue(ctx, t, pool, ageUUIDGraph, "MATCH (a:Account {id: 1}) RETURN a.prior IS NULL")
@@ -159,7 +159,7 @@ func TestAGEStoresAndRoundTripsAUUID(t *testing.T) {
 	t.Run("a union's INT64 member still reads back as itself beside a UUID one", func(t *testing.T) {
 		wipe(t)
 		var seven any = int64(7)
-		want := uuidage.OpenAccountParams{Id: 1, Ref: uuid.NewV7(), Either: &seven, Span: span}
+		want := uuidage.OpenAccountParams{ID: 1, Ref: uuid.NewV7(), Either: &seven, Span: span}
 		require.NoError(t, q.OpenAccount(ctx, want))
 
 		whole, err := q.AccountWhole(ctx, 1)
@@ -243,7 +243,7 @@ func TestAGEStoresAndRoundTripsAUUID(t *testing.T) {
 		// so a store handing rows back in either of those cannot pass.
 		ids := []int64{40, 10, 50, 20, 30}
 		for _, i := range []int{3, 0, 4, 1, 2} {
-			require.NoError(t, q.OpenAccount(ctx, uuidage.OpenAccountParams{Id: ids[i], Ref: minted[i], Span: span}))
+			require.NoError(t, q.OpenAccount(ctx, uuidage.OpenAccountParams{ID: ids[i], Ref: minted[i], Span: span}))
 		}
 
 		raw := agtypeOneValue(ctx, t, pool, ageUUIDGraph,

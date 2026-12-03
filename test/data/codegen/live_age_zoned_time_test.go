@@ -121,7 +121,7 @@ func testAGEZonedTimeRoundTripsTheInstant(ctx context.Context, t *testing.T, q *
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{Id: tc.id, StartsAt: tc.written}),
+			require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{ID: tc.id, StartsAt: tc.written}),
 				"write slot %d", tc.id)
 
 			column, err := q.SlotStart(ctx, tc.id)
@@ -131,7 +131,7 @@ func testAGEZonedTimeRoundTripsTheInstant(ctx context.Context, t *testing.T, q *
 
 			entity, err := q.OneSlot(ctx, tc.id)
 			require.NoError(t, err, "read slot %d as a vertex", tc.id)
-			require.Equal(t, zonedage.Slot{Id: tc.id, StartsAt: tc.wantUTC}, entity,
+			require.Equal(t, zonedage.Slot{ID: tc.id, StartsAt: tc.wantUTC}, entity,
 				"a vertex gqlc wrote carries no sidecar either, so its TIME must read the same as the column")
 		})
 	}
@@ -273,8 +273,8 @@ func testAGEStoredTimesOrderByInstant(ctx context.Context, t *testing.T, q *zone
 	laterClock := zonedage.Time{Hour: 23, OffsetSeconds: 2 * 3600}
 	earlierClock := zonedage.Time{Hour: 22, Minute: 30}
 
-	require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{Id: 1, StartsAt: laterClock}))
-	require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{Id: 2, StartsAt: earlierClock}))
+	require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{ID: 1, StartsAt: laterClock}))
+	require.NoError(t, q.AddSlot(ctx, zonedage.AddSlotParams{ID: 2, StartsAt: earlierClock}))
 
 	all, err := q.SlotsFrom(ctx, zonedage.Time{})
 	require.NoError(t, err)

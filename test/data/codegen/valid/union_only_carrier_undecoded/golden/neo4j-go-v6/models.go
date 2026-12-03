@@ -5,6 +5,6 @@ package uniononlycarrierundecoded
 // Account corresponds to the Account node type.
 type Account struct {
 	Either *any
-	Id     int64
+	ID     int64
 	Ref    *any
 }

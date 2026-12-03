@@ -166,7 +166,7 @@ func (q *queries) DiariesByDays(ctx context.Context, arg *any) ([]int64, error) 
 const openDiaryQueryText = `CREATE (d:Diary {id: $id, days: $days, offsets: $offsets, locals: $locals, stamps: $stamps, spans: $spans})`
 
 type OpenDiaryParams struct {
-	Id      int64
+	ID      int64
 	Days    *any
 	Offsets *any
 	Locals  *any
@@ -198,6 +198,6 @@ func (q *queries) OpenDiary(ctx context.Context, arg OpenDiaryParams) error {
 	if err != nil {
 		return err
 	}
-	_, err = q.db.run(ctx, openDiaryQueryText, map[string]any{"id": arg.Id, "days": param1, "offsets": param2, "locals": param3, "stamps": param4, "spans": param5}, neo4j.AccessModeWrite)
+	_, err = q.db.run(ctx, openDiaryQueryText, map[string]any{"id": arg.ID, "days": param1, "offsets": param2, "locals": param3, "stamps": param4, "spans": param5}, neo4j.AccessModeWrite)
 	return err
 }
