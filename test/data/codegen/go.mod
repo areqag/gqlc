@@ -3,7 +3,6 @@ module github.com/areqag/gqlc/test/data/codegen
 go 1.27.4
 
 require (
-	github.com/areqag/gqlc/examples/age-with-sqlc v0.0.0
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.4
 	github.com/neo4j/neo4j-go-driver/v6 v6.2.0
@@ -67,5 +66,3 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
-
-replace github.com/areqag/gqlc/examples/age-with-sqlc => ../../../examples/age-with-sqlc

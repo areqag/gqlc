@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/areqag/gqlc/examples/age-with-sqlc/appdb"
-	"github.com/areqag/gqlc/examples/age-with-sqlc/graphdb"
-	"github.com/areqag/gqlc/examples/age-with-sqlc/sqldb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/appdb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/sqldb"
 )
 
 //go:embed schema.sql

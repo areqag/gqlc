@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/areqag/gqlc/examples/age-with-sqlc/graphdb"
-	"github.com/areqag/gqlc/examples/age-with-sqlc/sqldb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/sqldb"
 )
 
 // Both generated packages name their handle Queries, and a struct cannot

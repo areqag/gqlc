@@ -20,13 +20,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/examples/age-with-sqlc/appdb"
-	"github.com/areqag/gqlc/examples/age-with-sqlc/graphdb"
-	"github.com/areqag/gqlc/examples/age-with-sqlc/sqldb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/appdb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/sqldb"
 )
 
 // exampleDir is the example module this file drives.
-const exampleDir = "../../../examples/age-with-sqlc"
+const exampleDir = "examples/age-with-sqlc"
 
 // sharedQuerier is the interface spelling of the union appdb's structs
 // embed. It holds while the two packages' query names do not collide.

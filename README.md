@@ -138,7 +138,7 @@ users := sqldb.New(pool).WithTx(gtx)
 // ... gtx.Commit(ctx)
 ```
 
-[examples/age-with-sqlc](examples/age-with-sqlc) is the runnable
+[test/data/codegen/examples/age-with-sqlc](test/data/codegen/examples/age-with-sqlc) is the runnable
 version, including one struct embedding both query sets so a single
 value carries the whole transaction.
 

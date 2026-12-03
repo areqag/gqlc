@@ -38,8 +38,8 @@ README, plus `CREATE` on the schema the migration writes to.
 From the repository root:
 
 ```sh
-(cd examples/age-with-sqlc && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0 generate)
-go run ./cmd/gqlc generate -f examples/age-with-sqlc/gqlc.yaml
+(cd test/data/codegen/examples/age-with-sqlc && go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0 generate)
+go run ./cmd/gqlc generate -f test/data/codegen/examples/age-with-sqlc/gqlc.yaml
 ```
 
 The committed `graphdb/` must equal what the current emitter produces:

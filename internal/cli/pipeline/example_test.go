@@ -13,12 +13,12 @@ import (
 
 // exampleConfig is the gqlc config of the example whose generated package
 // the live AGE battery imports.
-const exampleConfig = "../../../examples/age-with-sqlc/gqlc.yaml"
+const exampleConfig = "../../../test/data/codegen/examples/age-with-sqlc/gqlc.yaml"
 
-// TestExampleGraphPackageIsCurrent holds the committed output of
-// examples/age-with-sqlc to what the current emitter generates from its
-// inputs, file set and bytes. The example's README names the command that
-// regenerates it.
+// TestExampleGraphPackageIsCurrent holds the committed gqlc output of
+// test/data/codegen/examples/age-with-sqlc to what the current emitter
+// generates from its inputs, file set and bytes. The example's README
+// names the command that regenerates it.
 func TestExampleGraphPackageIsCurrent(t *testing.T) {
 	res, err := pipeline.Run(exampleConfig, backendRegistry(t))
 	require.NoError(t, err)
@@ -43,6 +43,6 @@ func TestExampleGraphPackageIsCurrent(t *testing.T) {
 		got, err := os.ReadFile(filepath.Join(target.OutDir, f.Path))
 		require.NoError(t, err)
 		require.Equal(t, string(f.Contents), string(got),
-			"%s is stale; regenerate it with go run ./cmd/gqlc generate -f examples/age-with-sqlc/gqlc.yaml", f.Path)
+			"%s is stale; regenerate it with go run ./cmd/gqlc generate -f test/data/codegen/examples/age-with-sqlc/gqlc.yaml", f.Path)
 	}
 }
