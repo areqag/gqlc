@@ -19,12 +19,12 @@ func (q *queries) OneActedIn(ctx context.Context) (ActedIn, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return ActedIn{}, fmt.Errorf("OneActedIn: %w", err)
+		return ActedIn{}, fmt.Errorf("OneActedIn: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return ActedIn{}, fmt.Errorf("OneActedIn: %w", err)
+			return ActedIn{}, fmt.Errorf("OneActedIn: %w", sessionHint(err))
 		}
 		return ActedIn{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) OneActedIn(ctx context.Context) (ActedIn, error) {
 		return ActedIn{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return ActedIn{}, fmt.Errorf("OneActedIn: %w", err)
+		return ActedIn{}, fmt.Errorf("OneActedIn: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return ActedIn{}, fmt.Errorf("OneActedIn: column %q is non-nullable but arrived null", "r")

@@ -22,7 +22,7 @@ func (q *queries) RemoveByTag(ctx context.Context, arg *string) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("RemoveByTag: %w", err)
+		return fmt.Errorf("RemoveByTag: %w", sessionHint(err))
 	}
 	return nil
 }

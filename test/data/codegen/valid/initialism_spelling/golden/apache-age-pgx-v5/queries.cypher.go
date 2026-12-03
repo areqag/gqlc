@@ -31,7 +31,7 @@ func (q *queries) KeysByUser(ctx context.Context, arg string) ([]KeysByUserRow, 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("KeysByUser: %w", err)
+		return nil, fmt.Errorf("KeysByUser: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]KeysByUserRow, 0)
@@ -90,7 +90,7 @@ func (q *queries) KeysByUser(ctx context.Context, arg string) ([]KeysByUserRow, 
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("KeysByUser: %w", err)
+		return nil, fmt.Errorf("KeysByUser: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -112,7 +112,7 @@ func (q *queries) KeyGrants(ctx context.Context) ([]KeyGrantsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("KeyGrants: %w", err)
+		return nil, fmt.Errorf("KeyGrants: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]KeyGrantsRow, 0)
@@ -142,7 +142,7 @@ func (q *queries) KeyGrants(ctx context.Context) ([]KeyGrantsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("KeyGrants: %w", err)
+		return nil, fmt.Errorf("KeyGrants: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -170,7 +170,7 @@ func (q *queries) CreateKey(ctx context.Context, arg CreateKeyParams) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("CreateKey: %w", err)
+		return fmt.Errorf("CreateKey: %w", sessionHint(err))
 	}
 	return nil
 }

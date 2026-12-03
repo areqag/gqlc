@@ -113,4 +113,9 @@ var LiveArms = map[string]Arm{
 	"TestAGEServesARelationalAppOnTheSamePool": ArmAGE,
 	// A null through a bare unknown or literal-null column (bd gqlc-14u0l, gqlc-gem1p).
 	"TestNeo4jPassesANullAnyColumnAsNil": ArmNeo4j,
+	// The emitted sessionHint over captured server errors and a DBTX that
+	// fails every call, so no container (bd gqlc-llvmr).
+	"TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors": ArmNeo4j,
+	// The same hint from the server, on connections that skipped SessionInit (bd gqlc-llvmr).
+	"TestAGEExplainsAConnectionThatSkippedSessionInit": ArmAGE,
 }

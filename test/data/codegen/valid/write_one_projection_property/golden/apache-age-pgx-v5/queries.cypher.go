@@ -28,12 +28,12 @@ func (q *queries) CreatePersonName(ctx context.Context, arg CreatePersonNamePara
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("CreatePersonName: %w", err)
+		return "", fmt.Errorf("CreatePersonName: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("CreatePersonName: %w", err)
+			return "", fmt.Errorf("CreatePersonName: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -45,7 +45,7 @@ func (q *queries) CreatePersonName(ctx context.Context, arg CreatePersonNamePara
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("CreatePersonName: %w", err)
+		return "", fmt.Errorf("CreatePersonName: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("CreatePersonName: column %q is non-nullable but arrived null", "name")

@@ -29,7 +29,7 @@ func (q *queries) AccountLiterals(ctx context.Context) ([]AccountLiteralsRow, er
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountLiterals: %w", err)
+		return nil, fmt.Errorf("AccountLiterals: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountLiteralsRow, 0)
@@ -77,7 +77,7 @@ func (q *queries) AccountLiterals(ctx context.Context) ([]AccountLiteralsRow, er
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountLiterals: %w", err)
+		return nil, fmt.Errorf("AccountLiterals: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -102,7 +102,7 @@ func (q *queries) AccountCollected(ctx context.Context) ([]AccountCollectedRow, 
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountCollected: %w", err)
+		return nil, fmt.Errorf("AccountCollected: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountCollectedRow, 0)
@@ -132,7 +132,7 @@ func (q *queries) AccountCollected(ctx context.Context) ([]AccountCollectedRow, 
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountCollected: %w", err)
+		return nil, fmt.Errorf("AccountCollected: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -159,7 +159,7 @@ func (q *queries) AccountNested(ctx context.Context) ([]AccountNestedRow, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountNested: %w", err)
+		return nil, fmt.Errorf("AccountNested: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountNestedRow, 0)
@@ -201,7 +201,7 @@ func (q *queries) AccountNested(ctx context.Context) ([]AccountNestedRow, error)
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountNested: %w", err)
+		return nil, fmt.Errorf("AccountNested: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -294,7 +294,7 @@ func (q *queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("CreateAccount: %w", err)
+		return fmt.Errorf("CreateAccount: %w", sessionHint(err))
 	}
 	return nil
 }

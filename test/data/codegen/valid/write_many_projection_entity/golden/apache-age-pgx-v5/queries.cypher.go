@@ -23,7 +23,7 @@ func (q *queries) MarkAdults(ctx context.Context, arg int64) ([]Person, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("MarkAdults: %w", err)
+		return nil, fmt.Errorf("MarkAdults: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Person, 0)
@@ -42,7 +42,7 @@ func (q *queries) MarkAdults(ctx context.Context, arg int64) ([]Person, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("MarkAdults: %w", err)
+		return nil, fmt.Errorf("MarkAdults: %w", sessionHint(err))
 	}
 	return out, nil
 }

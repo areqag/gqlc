@@ -24,7 +24,7 @@ func (q *queries) AccountRecordFieldElements(ctx context.Context) ([]AccountReco
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountRecordFieldElements: %w", err)
+		return nil, fmt.Errorf("AccountRecordFieldElements: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountRecordFieldElementsRow, 0)
@@ -54,7 +54,7 @@ func (q *queries) AccountRecordFieldElements(ctx context.Context) ([]AccountReco
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountRecordFieldElements: %w", err)
+		return nil, fmt.Errorf("AccountRecordFieldElements: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -71,7 +71,7 @@ func (q *queries) AccountBareRecordField(ctx context.Context) ([]*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountBareRecordField: %w", err)
+		return nil, fmt.Errorf("AccountBareRecordField: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]*any, 0)
@@ -91,7 +91,7 @@ func (q *queries) AccountBareRecordField(ctx context.Context) ([]*any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountBareRecordField: %w", err)
+		return nil, fmt.Errorf("AccountBareRecordField: %w", sessionHint(err))
 	}
 	return out, nil
 }

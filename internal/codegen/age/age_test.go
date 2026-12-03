@@ -2674,8 +2674,13 @@ func (s *EmissionSuite) blankComments(label, body string) string {
 	return string(b)
 }
 
-// errorConstructors build a value whose string is read by a person.
-var errorConstructors = map[string]bool{"fmt.Errorf": true, "fmt.Sprintf": true, "errors.New": true}
+// errorConstructors build a value whose string is read by a person, and
+// replyMatchers compare a string against one the server sent back. A
+// literal passed to either never reaches a parser.
+var (
+	errorConstructors = map[string]bool{"fmt.Errorf": true, "fmt.Sprintf": true, "errors.New": true}
+	replyMatchers     = map[string]bool{"strings.Contains": true, "strings.HasPrefix": true, "strings.HasSuffix": true}
+)
 
 // statementComposer is the emitted function a query method hands its
 // text to. Its second argument is that text, and the guards below locate
@@ -2693,8 +2698,9 @@ const argsEncoder = "agtypeArgs"
 // reach a parser as the generator's own: literals stay where they are,
 // so a lookbehind still reads the bytes preceding a needle inside its
 // own literal and cannot run off into the declaration around it, and
-// everything else — syntax, comments, the literals building error text,
-// and the author's query text — becomes blanks.
+// everything else — syntax, comments, the literals building error text
+// or matched against the server's, and the author's query text —
+// becomes blanks.
 //
 // The exclusions are the ways a name can appear in an emitted file
 // without being a name the generator chose. A Go declaration called
@@ -2713,7 +2719,7 @@ func (s *EmissionSuite) keepServerText(label, body string) string {
 	var prose [][2]int
 	ast.Inspect(f, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if ok && errorConstructors[types.ExprString(call.Fun)] {
+		if ok && (errorConstructors[types.ExprString(call.Fun)] || replyMatchers[types.ExprString(call.Fun)]) {
 			prose = append(prose, [2]int{offset(call.Pos()), offset(call.End())})
 		}
 		return true
@@ -2919,7 +2925,7 @@ func (s *EmissionSuite) TestGraphNameIsAgesToJudge() {
 	s.Require().NotContains(db, "panic(")
 
 	s.Require().Contains(s.files["graph.go"],
-		`fmt.Errorf("gqlc: ensure graph %q (the name bound at New): %w", graph, err)`)
+		`fmt.Errorf("gqlc: ensure graph %q (the name bound at New): %w", graph, sessionHint(err))`)
 }
 
 // nameBearers are the emitted functions that put the bound graph name

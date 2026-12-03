@@ -19,12 +19,12 @@ func (q *queries) RowWhole(ctx context.Context) (Row, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Row{}, fmt.Errorf("RowWhole: %w", err)
+		return Row{}, fmt.Errorf("RowWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Row{}, fmt.Errorf("RowWhole: %w", err)
+			return Row{}, fmt.Errorf("RowWhole: %w", sessionHint(err))
 		}
 		return Row{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) RowWhole(ctx context.Context) (Row, error) {
 		return Row{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Row{}, fmt.Errorf("RowWhole: %w", err)
+		return Row{}, fmt.Errorf("RowWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Row{}, fmt.Errorf("RowWhole: column %q is non-nullable but arrived null", "r")
@@ -66,7 +66,7 @@ func (q *queries) RowColumns(ctx context.Context) ([]RowColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("RowColumns: %w", err)
+		return nil, fmt.Errorf("RowColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]RowColumnsRow, 0)
@@ -108,7 +108,7 @@ func (q *queries) RowColumns(ctx context.Context) ([]RowColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("RowColumns: %w", err)
+		return nil, fmt.Errorf("RowColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -133,7 +133,7 @@ func (q *queries) RowsByPick(ctx context.Context, arg *any) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("RowsByPick: %w", err)
+		return nil, fmt.Errorf("RowsByPick: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -152,7 +152,7 @@ func (q *queries) RowsByPick(ctx context.Context, arg *any) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("RowsByPick: %w", err)
+		return nil, fmt.Errorf("RowsByPick: %w", sessionHint(err))
 	}
 	return out, nil
 }

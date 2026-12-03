@@ -19,7 +19,7 @@ func (q *queries) TagsPair(ctx context.Context) ([][]*[]*string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("TagsPair: %w", err)
+		return nil, fmt.Errorf("TagsPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]*[]*string, 0)
@@ -38,7 +38,7 @@ func (q *queries) TagsPair(ctx context.Context) ([][]*[]*string, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("TagsPair: %w", err)
+		return nil, fmt.Errorf("TagsPair: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -55,7 +55,7 @@ func (q *queries) RanksPair(ctx context.Context) ([][]*[]int16, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("RanksPair: %w", err)
+		return nil, fmt.Errorf("RanksPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]*[]int16, 0)
@@ -74,7 +74,7 @@ func (q *queries) RanksPair(ctx context.Context) ([][]*[]int16, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("RanksPair: %w", err)
+		return nil, fmt.Errorf("RanksPair: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -91,7 +91,7 @@ func (q *queries) LabelsPair(ctx context.Context) ([][][]*string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("LabelsPair: %w", err)
+		return nil, fmt.Errorf("LabelsPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][][]*string, 0)
@@ -110,7 +110,7 @@ func (q *queries) LabelsPair(ctx context.Context) ([][][]*string, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("LabelsPair: %w", err)
+		return nil, fmt.Errorf("LabelsPair: %w", sessionHint(err))
 	}
 	return out, nil
 }

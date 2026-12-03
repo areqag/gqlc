@@ -24,12 +24,12 @@ func (q *queries) ReadingAt(ctx context.Context, arg int64) (time.Time, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("ReadingAt: %w", err)
+		return time.Time{}, fmt.Errorf("ReadingAt: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return time.Time{}, fmt.Errorf("ReadingAt: %w", err)
+			return time.Time{}, fmt.Errorf("ReadingAt: %w", sessionHint(err))
 		}
 		return time.Time{}, ErrNoRows
 	}
@@ -41,7 +41,7 @@ func (q *queries) ReadingAt(ctx context.Context, arg int64) (time.Time, error) {
 		return time.Time{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return time.Time{}, fmt.Errorf("ReadingAt: %w", err)
+		return time.Time{}, fmt.Errorf("ReadingAt: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return time.Time{}, fmt.Errorf("ReadingAt: column %q is non-nullable but arrived null", "takenAt")
@@ -69,12 +69,12 @@ func (q *queries) OneReading(ctx context.Context, arg int64) (Reading, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Reading{}, fmt.Errorf("OneReading: %w", err)
+		return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Reading{}, fmt.Errorf("OneReading: %w", err)
+			return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 		}
 		return Reading{}, ErrNoRows
 	}
@@ -86,7 +86,7 @@ func (q *queries) OneReading(ctx context.Context, arg int64) (Reading, error) {
 		return Reading{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Reading{}, fmt.Errorf("OneReading: %w", err)
+		return Reading{}, fmt.Errorf("OneReading: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Reading{}, fmt.Errorf("OneReading: column %q is non-nullable but arrived null", "r")
@@ -110,7 +110,7 @@ func (q *queries) AllReadings(ctx context.Context) ([]time.Time, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AllReadings: %w", err)
+		return nil, fmt.Errorf("AllReadings: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]time.Time, 0)
@@ -129,7 +129,7 @@ func (q *queries) AllReadings(ctx context.Context) ([]time.Time, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AllReadings: %w", err)
+		return nil, fmt.Errorf("AllReadings: %w", sessionHint(err))
 	}
 	return out, nil
 }

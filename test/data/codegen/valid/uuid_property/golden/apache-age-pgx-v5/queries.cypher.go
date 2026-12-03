@@ -23,12 +23,12 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Account{}, fmt.Errorf("AccountWhole: %w", err)
+			return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 		}
 		return Account{}, ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 		return Account{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Account{}, fmt.Errorf("AccountWhole: column %q is non-nullable but arrived null", "a")
@@ -73,7 +73,7 @@ func (q *queries) AccountColumns(ctx context.Context) ([]AccountColumnsRow, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AccountColumns: %w", err)
+		return nil, fmt.Errorf("AccountColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]AccountColumnsRow, 0)
@@ -143,7 +143,7 @@ func (q *queries) AccountColumns(ctx context.Context) ([]AccountColumnsRow, erro
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountColumns: %w", err)
+		return nil, fmt.Errorf("AccountColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -164,12 +164,12 @@ func (q *queries) AccountRef(ctx context.Context, arg int64) (UUID, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return UUID{}, fmt.Errorf("AccountRef: %w", err)
+		return UUID{}, fmt.Errorf("AccountRef: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return UUID{}, fmt.Errorf("AccountRef: %w", err)
+			return UUID{}, fmt.Errorf("AccountRef: %w", sessionHint(err))
 		}
 		return UUID{}, ErrNoRows
 	}
@@ -181,7 +181,7 @@ func (q *queries) AccountRef(ctx context.Context, arg int64) (UUID, error) {
 		return UUID{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return UUID{}, fmt.Errorf("AccountRef: %w", err)
+		return UUID{}, fmt.Errorf("AccountRef: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return UUID{}, fmt.Errorf("AccountRef: column %q is non-nullable but arrived null", "ref")
@@ -209,7 +209,7 @@ func (q *queries) AccountByRef(ctx context.Context, arg UUID) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("AccountByRef: %w", err)
+		return nil, fmt.Errorf("AccountByRef: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -228,7 +228,7 @@ func (q *queries) AccountByRef(ctx context.Context, arg UUID) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountByRef: %w", err)
+		return nil, fmt.Errorf("AccountByRef: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -249,7 +249,7 @@ func (q *queries) AccountByPrior(ctx context.Context, arg *UUID) ([]int64, error
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("AccountByPrior: %w", err)
+		return nil, fmt.Errorf("AccountByPrior: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -268,7 +268,7 @@ func (q *queries) AccountByPrior(ctx context.Context, arg *UUID) ([]int64, error
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountByPrior: %w", err)
+		return nil, fmt.Errorf("AccountByPrior: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -289,7 +289,7 @@ func (q *queries) AccountByTrail(ctx context.Context, arg *[]*UUID) ([]int64, er
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("AccountByTrail: %w", err)
+		return nil, fmt.Errorf("AccountByTrail: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -308,7 +308,7 @@ func (q *queries) AccountByTrail(ctx context.Context, arg *[]*UUID) ([]int64, er
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountByTrail: %w", err)
+		return nil, fmt.Errorf("AccountByTrail: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -329,7 +329,7 @@ func (q *queries) AccountByChain(ctx context.Context, arg *[]UUID) ([]int64, err
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("AccountByChain: %w", err)
+		return nil, fmt.Errorf("AccountByChain: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -348,7 +348,7 @@ func (q *queries) AccountByChain(ctx context.Context, arg *[]UUID) ([]int64, err
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AccountByChain: %w", err)
+		return nil, fmt.Errorf("AccountByChain: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -386,7 +386,7 @@ func (q *queries) OpenAccount(ctx context.Context, arg OpenAccountParams) error 
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("OpenAccount: %w", err)
+		return fmt.Errorf("OpenAccount: %w", sessionHint(err))
 	}
 	return nil
 }

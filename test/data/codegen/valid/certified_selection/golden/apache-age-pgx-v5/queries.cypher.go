@@ -19,12 +19,12 @@ func (q *queries) MinRank(ctx context.Context) (*int32, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("MinRank: %w", err)
+		return nil, fmt.Errorf("MinRank: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("MinRank: %w", err)
+			return nil, fmt.Errorf("MinRank: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) MinRank(ctx context.Context) (*int32, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("MinRank: %w", err)
+		return nil, fmt.Errorf("MinRank: %w", sessionHint(err))
 	}
 	var value0 *int32
 	if raw0 != nil {
@@ -61,12 +61,12 @@ func (q *queries) MaxName(ctx context.Context) (*string, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("MaxName: %w", err)
+		return nil, fmt.Errorf("MaxName: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("MaxName: %w", err)
+			return nil, fmt.Errorf("MaxName: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -78,7 +78,7 @@ func (q *queries) MaxName(ctx context.Context) (*string, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("MaxName: %w", err)
+		return nil, fmt.Errorf("MaxName: %w", sessionHint(err))
 	}
 	var value0 *string
 	if raw0 != nil {

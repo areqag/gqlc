@@ -86,9 +86,17 @@ var ageSessionInit = onecoloneage.SessionInit
 // and loads the library itself (bd gqlc-35yu.6).
 func startAGEContainer(ctx context.Context, t *testing.T) string {
 	t.Helper()
+	return startAGEContainerCmd(ctx, t, nil)
+}
+
+// startAGEContainerCmd is startAGEContainer with the image's command
+// replaced by cmd, or left alone when cmd is nil.
+func startAGEContainerCmd(ctx context.Context, t *testing.T, cmd []string) string {
+	t.Helper()
 	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image:        ageImage,
+			Cmd:          cmd,
 			ExposedPorts: []string{"5432/tcp"},
 			Env: map[string]string{
 				"POSTGRES_USER":     ageSuperuser,

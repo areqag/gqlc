@@ -19,7 +19,7 @@ func (q *queries) Spans(ctx context.Context) ([]Span, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Spans: %w", err)
+		return nil, fmt.Errorf("Spans: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Span, 0)
@@ -38,7 +38,7 @@ func (q *queries) Spans(ctx context.Context) ([]Span, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Spans: %w", err)
+		return nil, fmt.Errorf("Spans: %w", sessionHint(err))
 	}
 	return out, nil
 }

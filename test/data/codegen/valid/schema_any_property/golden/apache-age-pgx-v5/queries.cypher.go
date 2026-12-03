@@ -19,7 +19,7 @@ func (q *queries) EventIds(ctx context.Context) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventIds: %w", err)
+		return nil, fmt.Errorf("EventIds: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -38,7 +38,7 @@ func (q *queries) EventIds(ctx context.Context) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventIds: %w", err)
+		return nil, fmt.Errorf("EventIds: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -60,7 +60,7 @@ func (q *queries) EventColumns(ctx context.Context) ([]EventColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventColumns: %w", err)
+		return nil, fmt.Errorf("EventColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]EventColumnsRow, 0)
@@ -91,7 +91,7 @@ func (q *queries) EventColumns(ctx context.Context) ([]EventColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventColumns: %w", err)
+		return nil, fmt.Errorf("EventColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -108,12 +108,12 @@ func (q *queries) EventMarker(ctx context.Context) (any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventMarker: %w", err)
+		return nil, fmt.Errorf("EventMarker: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("EventMarker: %w", err)
+			return nil, fmt.Errorf("EventMarker: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -125,7 +125,7 @@ func (q *queries) EventMarker(ctx context.Context) (any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventMarker: %w", err)
+		return nil, fmt.Errorf("EventMarker: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return nil, fmt.Errorf("EventMarker: column %q is non-nullable but arrived null", "marker")
@@ -149,12 +149,12 @@ func (q *queries) EventPayload(ctx context.Context) (*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventPayload: %w", err)
+		return nil, fmt.Errorf("EventPayload: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("EventPayload: %w", err)
+			return nil, fmt.Errorf("EventPayload: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -166,7 +166,7 @@ func (q *queries) EventPayload(ctx context.Context) (*any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventPayload: %w", err)
+		return nil, fmt.Errorf("EventPayload: %w", sessionHint(err))
 	}
 	var value0 *any
 	if raw0 != nil {
@@ -196,7 +196,7 @@ func (q *queries) EventPropertyColumns(ctx context.Context) ([]EventPropertyColu
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventPropertyColumns: %w", err)
+		return nil, fmt.Errorf("EventPropertyColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]EventPropertyColumnsRow, 0)
@@ -227,7 +227,7 @@ func (q *queries) EventPropertyColumns(ctx context.Context) ([]EventPropertyColu
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventPropertyColumns: %w", err)
+		return nil, fmt.Errorf("EventPropertyColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -244,12 +244,12 @@ func (q *queries) EventBadge(ctx context.Context) (any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventBadge: %w", err)
+		return nil, fmt.Errorf("EventBadge: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("EventBadge: %w", err)
+			return nil, fmt.Errorf("EventBadge: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -261,7 +261,7 @@ func (q *queries) EventBadge(ctx context.Context) (any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventBadge: %w", err)
+		return nil, fmt.Errorf("EventBadge: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return nil, fmt.Errorf("EventBadge: column %q is non-nullable but arrived null", "badge")
@@ -285,12 +285,12 @@ func (q *queries) EventTag(ctx context.Context) (*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("EventTag: %w", err)
+		return nil, fmt.Errorf("EventTag: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("EventTag: %w", err)
+			return nil, fmt.Errorf("EventTag: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -302,7 +302,7 @@ func (q *queries) EventTag(ctx context.Context) (*any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("EventTag: %w", err)
+		return nil, fmt.Errorf("EventTag: %w", sessionHint(err))
 	}
 	var value0 *any
 	if raw0 != nil {
@@ -327,7 +327,7 @@ func (q *queries) AllEvents(ctx context.Context) ([]Event, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("AllEvents: %w", err)
+		return nil, fmt.Errorf("AllEvents: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Event, 0)
@@ -346,7 +346,7 @@ func (q *queries) AllEvents(ctx context.Context) ([]Event, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("AllEvents: %w", err)
+		return nil, fmt.Errorf("AllEvents: %w", sessionHint(err))
 	}
 	return out, nil
 }

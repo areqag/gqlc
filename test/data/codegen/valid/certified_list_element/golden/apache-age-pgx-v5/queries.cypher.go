@@ -19,7 +19,7 @@ func (q *queries) PersonId(ctx context.Context) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonId: %w", err)
+		return nil, fmt.Errorf("PersonId: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -38,7 +38,7 @@ func (q *queries) PersonId(ctx context.Context) ([]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonId: %w", err)
+		return nil, fmt.Errorf("PersonId: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -55,7 +55,7 @@ func (q *queries) PersonPair(ctx context.Context) ([][]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonPair: %w", err)
+		return nil, fmt.Errorf("PersonPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]int64, 0)
@@ -74,7 +74,7 @@ func (q *queries) PersonPair(ctx context.Context) ([][]int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonPair: %w", err)
+		return nil, fmt.Errorf("PersonPair: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -91,12 +91,12 @@ func (q *queries) PersonCollectId(ctx context.Context) ([]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonCollectId: %w", err)
+		return nil, fmt.Errorf("PersonCollectId: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("PersonCollectId: %w", err)
+			return nil, fmt.Errorf("PersonCollectId: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -108,7 +108,7 @@ func (q *queries) PersonCollectId(ctx context.Context) ([]int64, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonCollectId: %w", err)
+		return nil, fmt.Errorf("PersonCollectId: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return nil, fmt.Errorf("PersonCollectId: column %q is non-nullable but arrived null", "ids")
@@ -132,12 +132,12 @@ func (q *queries) PersonCollectPair(ctx context.Context) ([][]int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonCollectPair: %w", err)
+		return nil, fmt.Errorf("PersonCollectPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("PersonCollectPair: %w", err)
+			return nil, fmt.Errorf("PersonCollectPair: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -149,7 +149,7 @@ func (q *queries) PersonCollectPair(ctx context.Context) ([][]int64, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonCollectPair: %w", err)
+		return nil, fmt.Errorf("PersonCollectPair: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return nil, fmt.Errorf("PersonCollectPair: column %q is non-nullable but arrived null", "pairs")
@@ -173,7 +173,7 @@ func (q *queries) PersonNullablePair(ctx context.Context) ([][]*int64, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonNullablePair: %w", err)
+		return nil, fmt.Errorf("PersonNullablePair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]*int64, 0)
@@ -192,7 +192,7 @@ func (q *queries) PersonNullablePair(ctx context.Context) ([][]*int64, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonNullablePair: %w", err)
+		return nil, fmt.Errorf("PersonNullablePair: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -209,7 +209,7 @@ func (q *queries) PersonNarrowPair(ctx context.Context) ([][]int32, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonNarrowPair: %w", err)
+		return nil, fmt.Errorf("PersonNarrowPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]int32, 0)
@@ -228,7 +228,7 @@ func (q *queries) PersonNarrowPair(ctx context.Context) ([][]int32, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonNarrowPair: %w", err)
+		return nil, fmt.Errorf("PersonNarrowPair: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -245,7 +245,7 @@ func (q *queries) PersonFoldPair(ctx context.Context) ([][]any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PersonFoldPair: %w", err)
+		return nil, fmt.Errorf("PersonFoldPair: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]any, 0)
@@ -264,7 +264,7 @@ func (q *queries) PersonFoldPair(ctx context.Context) ([][]any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PersonFoldPair: %w", err)
+		return nil, fmt.Errorf("PersonFoldPair: %w", sessionHint(err))
 	}
 	return out, nil
 }

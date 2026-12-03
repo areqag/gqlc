@@ -19,12 +19,12 @@ func (q *queries) BlobWhole(ctx context.Context) (Blob, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Blob{}, fmt.Errorf("BlobWhole: %w", err)
+		return Blob{}, fmt.Errorf("BlobWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Blob{}, fmt.Errorf("BlobWhole: %w", err)
+			return Blob{}, fmt.Errorf("BlobWhole: %w", sessionHint(err))
 		}
 		return Blob{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) BlobWhole(ctx context.Context) (Blob, error) {
 		return Blob{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Blob{}, fmt.Errorf("BlobWhole: %w", err)
+		return Blob{}, fmt.Errorf("BlobWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Blob{}, fmt.Errorf("BlobWhole: column %q is non-nullable but arrived null", "b")
@@ -66,7 +66,7 @@ func (q *queries) BlobColumns(ctx context.Context) ([]BlobColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("BlobColumns: %w", err)
+		return nil, fmt.Errorf("BlobColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]BlobColumnsRow, 0)
@@ -106,7 +106,7 @@ func (q *queries) BlobColumns(ctx context.Context) ([]BlobColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("BlobColumns: %w", err)
+		return nil, fmt.Errorf("BlobColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -123,12 +123,12 @@ func (q *queries) BlobLoose(ctx context.Context) (map[string]any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("BlobLoose: %w", err)
+		return nil, fmt.Errorf("BlobLoose: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("BlobLoose: %w", err)
+			return nil, fmt.Errorf("BlobLoose: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -140,7 +140,7 @@ func (q *queries) BlobLoose(ctx context.Context) (map[string]any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("BlobLoose: %w", err)
+		return nil, fmt.Errorf("BlobLoose: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return nil, fmt.Errorf("BlobLoose: column %q is non-nullable but arrived null", "loose")

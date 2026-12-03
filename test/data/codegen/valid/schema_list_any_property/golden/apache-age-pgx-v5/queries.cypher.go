@@ -19,7 +19,7 @@ func (q *queries) Bins(ctx context.Context) ([]Bin, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Bins: %w", err)
+		return nil, fmt.Errorf("Bins: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Bin, 0)
@@ -38,7 +38,7 @@ func (q *queries) Bins(ctx context.Context) ([]Bin, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Bins: %w", err)
+		return nil, fmt.Errorf("Bins: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -59,12 +59,12 @@ func (q *queries) BinById(ctx context.Context, arg int64) (Bin, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Bin{}, fmt.Errorf("BinById: %w", err)
+		return Bin{}, fmt.Errorf("BinById: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Bin{}, fmt.Errorf("BinById: %w", err)
+			return Bin{}, fmt.Errorf("BinById: %w", sessionHint(err))
 		}
 		return Bin{}, ErrNoRows
 	}
@@ -76,7 +76,7 @@ func (q *queries) BinById(ctx context.Context, arg int64) (Bin, error) {
 		return Bin{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Bin{}, fmt.Errorf("BinById: %w", err)
+		return Bin{}, fmt.Errorf("BinById: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Bin{}, fmt.Errorf("BinById: column %q is non-nullable but arrived null", "b")
@@ -105,7 +105,7 @@ func (q *queries) BinColumns(ctx context.Context) ([]BinColumnsRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("BinColumns: %w", err)
+		return nil, fmt.Errorf("BinColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]BinColumnsRow, 0)
@@ -136,7 +136,7 @@ func (q *queries) BinColumns(ctx context.Context) ([]BinColumnsRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("BinColumns: %w", err)
+		return nil, fmt.Errorf("BinColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }

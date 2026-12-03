@@ -6,6 +6,8 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -88,4 +90,30 @@ func sessionInitSource(t *testing.T, path string) string {
 	}
 	t.Fatalf("%s declares no top-level SessionInit, so this target carries no session setup at all", path)
 	return ""
+}
+
+// bareServerWrap is the wrap a query method returned a server error in before
+// sessionHint existed: the method's name and the error, nothing between.
+var bareServerWrap = regexp.MustCompile(`fmt\.Errorf\("\w+: %w", err\)`)
+
+// TestEveryServerErrorPassesThroughSessionHint holds every AGE golden to
+// returning the server's errors through sessionHint. The live test that
+// shows the hint arriving drives two methods of one package, an :exec and a
+// :one; the :many and :iter bodies return their cursor's error from sites
+// of their own, which that test never reaches.
+func TestEveryServerErrorPassesThroughSessionHint(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(corpusRoot, "valid", "*", "golden", ageTarget, "*.cypher.go"))
+	require.NoError(t, err)
+	require.Greater(t, len(files), 10,
+		"the golden glob matched %d query files, too few for a sweep to mean anything", len(files))
+
+	hinted := 0
+	for _, path := range files {
+		src, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Empty(t, bareServerWrap.FindAllString(string(src), -1),
+			"%s returns a server error without sessionHint, so a connection that skipped SessionInit fails there with AGE's text alone", path)
+		hinted += strings.Count(string(src), "sessionHint(err)")
+	}
+	require.Positive(t, hinted, "no golden query file calls sessionHint, so the sweep above passed over nothing it guards")
 }

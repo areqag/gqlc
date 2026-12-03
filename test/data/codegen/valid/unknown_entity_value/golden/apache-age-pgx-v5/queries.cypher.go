@@ -19,12 +19,12 @@ func (q *queries) FirstPerson(ctx context.Context) (*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("FirstPerson: %w", err)
+		return nil, fmt.Errorf("FirstPerson: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("FirstPerson: %w", err)
+			return nil, fmt.Errorf("FirstPerson: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) FirstPerson(ctx context.Context) (*any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("FirstPerson: %w", err)
+		return nil, fmt.Errorf("FirstPerson: %w", sessionHint(err))
 	}
 	var value0 *any
 	if raw0 != nil {
@@ -61,12 +61,12 @@ func (q *queries) FirstKnows(ctx context.Context) (*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("FirstKnows: %w", err)
+		return nil, fmt.Errorf("FirstKnows: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("FirstKnows: %w", err)
+			return nil, fmt.Errorf("FirstKnows: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -78,7 +78,7 @@ func (q *queries) FirstKnows(ctx context.Context) (*any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("FirstKnows: %w", err)
+		return nil, fmt.Errorf("FirstKnows: %w", sessionHint(err))
 	}
 	var value0 *any
 	if raw0 != nil {
@@ -103,7 +103,7 @@ func (q *queries) KnowsStarts(ctx context.Context) ([][]any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("KnowsStarts: %w", err)
+		return nil, fmt.Errorf("KnowsStarts: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([][]any, 0)
@@ -122,7 +122,7 @@ func (q *queries) KnowsStarts(ctx context.Context) ([][]any, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("KnowsStarts: %w", err)
+		return nil, fmt.Errorf("KnowsStarts: %w", sessionHint(err))
 	}
 	return out, nil
 }

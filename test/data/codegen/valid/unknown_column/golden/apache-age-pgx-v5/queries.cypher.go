@@ -19,12 +19,12 @@ func (q *queries) OneUnknown(ctx context.Context) (*any, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("OneUnknown: %w", err)
+		return nil, fmt.Errorf("OneUnknown: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("OneUnknown: %w", err)
+			return nil, fmt.Errorf("OneUnknown: %w", sessionHint(err))
 		}
 		return nil, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) OneUnknown(ctx context.Context) (*any, error) {
 		return nil, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("OneUnknown: %w", err)
+		return nil, fmt.Errorf("OneUnknown: %w", sessionHint(err))
 	}
 	var value0 *any
 	if raw0 != nil {

@@ -23,7 +23,7 @@ func (q *queries) PeopleOverAge(ctx context.Context, arg *int64) ([]string, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("PeopleOverAge: %w", err)
+		return nil, fmt.Errorf("PeopleOverAge: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]string, 0)
@@ -42,7 +42,7 @@ func (q *queries) PeopleOverAge(ctx context.Context, arg *int64) ([]string, erro
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PeopleOverAge: %w", err)
+		return nil, fmt.Errorf("PeopleOverAge: %w", sessionHint(err))
 	}
 	return out, nil
 }

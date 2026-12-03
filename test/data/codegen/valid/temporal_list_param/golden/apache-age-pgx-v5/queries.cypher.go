@@ -44,7 +44,7 @@ func (q *queries) SlotsMatching(ctx context.Context, arg SlotsMatchingParams) ([
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return nil, fmt.Errorf("SlotsMatching: %w", err)
+		return nil, fmt.Errorf("SlotsMatching: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]int64, 0)
@@ -63,7 +63,7 @@ func (q *queries) SlotsMatching(ctx context.Context, arg SlotsMatchingParams) ([
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("SlotsMatching: %w", err)
+		return nil, fmt.Errorf("SlotsMatching: %w", sessionHint(err))
 	}
 	return out, nil
 }

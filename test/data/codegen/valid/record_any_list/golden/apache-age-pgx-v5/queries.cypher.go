@@ -19,12 +19,12 @@ func (q *queries) PayloadWhole(ctx context.Context) (Payload, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Payload{}, fmt.Errorf("PayloadWhole: %w", err)
+		return Payload{}, fmt.Errorf("PayloadWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Payload{}, fmt.Errorf("PayloadWhole: %w", err)
+			return Payload{}, fmt.Errorf("PayloadWhole: %w", sessionHint(err))
 		}
 		return Payload{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) PayloadWhole(ctx context.Context) (Payload, error) {
 		return Payload{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Payload{}, fmt.Errorf("PayloadWhole: %w", err)
+		return Payload{}, fmt.Errorf("PayloadWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Payload{}, fmt.Errorf("PayloadWhole: column %q is non-nullable but arrived null", "p")
@@ -65,7 +65,7 @@ func (q *queries) PayloadColumns(ctx context.Context) ([]PayloadColumnsRow, erro
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PayloadColumns: %w", err)
+		return nil, fmt.Errorf("PayloadColumns: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]PayloadColumnsRow, 0)
@@ -95,7 +95,7 @@ func (q *queries) PayloadColumns(ctx context.Context) ([]PayloadColumnsRow, erro
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PayloadColumns: %w", err)
+		return nil, fmt.Errorf("PayloadColumns: %w", sessionHint(err))
 	}
 	return out, nil
 }

@@ -28,7 +28,7 @@ func (q *queries) DwellingHomes(ctx context.Context) ([]DwellingHomesRow, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("DwellingHomes: %w", err)
+		return nil, fmt.Errorf("DwellingHomes: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]DwellingHomesRow, 0)
@@ -58,7 +58,7 @@ func (q *queries) DwellingHomes(ctx context.Context) ([]DwellingHomesRow, error)
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("DwellingHomes: %w", err)
+		return nil, fmt.Errorf("DwellingHomes: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -91,7 +91,7 @@ func (q *queries) CreateDwelling(ctx context.Context, arg CreateDwellingParams) 
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("CreateDwelling: %w", err)
+		return fmt.Errorf("CreateDwelling: %w", sessionHint(err))
 	}
 	return nil
 }

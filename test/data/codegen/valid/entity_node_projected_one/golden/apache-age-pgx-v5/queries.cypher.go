@@ -19,12 +19,12 @@ func (q *queries) OnePerson(ctx context.Context) (Person, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return Person{}, fmt.Errorf("OnePerson: %w", err)
+		return Person{}, fmt.Errorf("OnePerson: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Person{}, fmt.Errorf("OnePerson: %w", err)
+			return Person{}, fmt.Errorf("OnePerson: %w", sessionHint(err))
 		}
 		return Person{}, ErrNoRows
 	}
@@ -36,7 +36,7 @@ func (q *queries) OnePerson(ctx context.Context) (Person, error) {
 		return Person{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Person{}, fmt.Errorf("OnePerson: %w", err)
+		return Person{}, fmt.Errorf("OnePerson: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Person{}, fmt.Errorf("OnePerson: column %q is non-nullable but arrived null", "p")

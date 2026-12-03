@@ -23,12 +23,12 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return Account{}, fmt.Errorf("AccountWhole: %w", err)
+			return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 		}
 		return Account{}, ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) AccountWhole(ctx context.Context, arg int64) (Account, error) 
 		return Account{}, ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return Account{}, fmt.Errorf("AccountWhole: %w", err)
+		return Account{}, fmt.Errorf("AccountWhole: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return Account{}, fmt.Errorf("AccountWhole: column %q is non-nullable but arrived null", "a")

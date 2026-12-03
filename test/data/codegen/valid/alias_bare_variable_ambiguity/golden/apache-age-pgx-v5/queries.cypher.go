@@ -24,7 +24,7 @@ func (q *queries) PeopleBare(ctx context.Context) ([]PeopleBareRow, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PeopleBare: %w", err)
+		return nil, fmt.Errorf("PeopleBare: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]PeopleBareRow, 0)
@@ -54,7 +54,7 @@ func (q *queries) PeopleBare(ctx context.Context) ([]PeopleBareRow, error) {
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PeopleBare: %w", err)
+		return nil, fmt.Errorf("PeopleBare: %w", sessionHint(err))
 	}
 	return out, nil
 }
@@ -76,7 +76,7 @@ func (q *queries) PeopleAliased(ctx context.Context) ([]PeopleAliasedRow, error)
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("PeopleAliased: %w", err)
+		return nil, fmt.Errorf("PeopleAliased: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]PeopleAliasedRow, 0)
@@ -106,7 +106,7 @@ func (q *queries) PeopleAliased(ctx context.Context) ([]PeopleAliasedRow, error)
 		})
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("PeopleAliased: %w", err)
+		return nil, fmt.Errorf("PeopleAliased: %w", sessionHint(err))
 	}
 	return out, nil
 }

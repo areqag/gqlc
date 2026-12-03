@@ -23,12 +23,12 @@ func (q *queries) GetPersonName(ctx context.Context, arg int64) (string, error) 
 	}
 	rows, err := q.db.Query(ctx, stmt, args)
 	if err != nil {
-		return "", fmt.Errorf("GetPersonName: %w", err)
+		return "", fmt.Errorf("GetPersonName: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
-			return "", fmt.Errorf("GetPersonName: %w", err)
+			return "", fmt.Errorf("GetPersonName: %w", sessionHint(err))
 		}
 		return "", ErrNoRows
 	}
@@ -40,7 +40,7 @@ func (q *queries) GetPersonName(ctx context.Context, arg int64) (string, error) 
 		return "", ErrMultipleResults
 	}
 	if err := rows.Err(); err != nil {
-		return "", fmt.Errorf("GetPersonName: %w", err)
+		return "", fmt.Errorf("GetPersonName: %w", sessionHint(err))
 	}
 	if raw0 == nil {
 		return "", fmt.Errorf("GetPersonName: column %q is non-nullable but arrived null", "name")
@@ -67,7 +67,7 @@ func (q *queries) RemovePerson(ctx context.Context, arg int64) error {
 		return err
 	}
 	if _, err := q.db.Exec(ctx, stmt, args); err != nil {
-		return fmt.Errorf("RemovePerson: %w", err)
+		return fmt.Errorf("RemovePerson: %w", sessionHint(err))
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ func (q *queries) Events(ctx context.Context) ([]Event, error) {
 	}
 	rows, err := q.db.Query(ctx, stmt, "{}")
 	if err != nil {
-		return nil, fmt.Errorf("Events: %w", err)
+		return nil, fmt.Errorf("Events: %w", sessionHint(err))
 	}
 	defer rows.Close()
 	out := make([]Event, 0)
@@ -38,7 +38,7 @@ func (q *queries) Events(ctx context.Context) ([]Event, error) {
 		out = append(out, value0)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("Events: %w", err)
+		return nil, fmt.Errorf("Events: %w", sessionHint(err))
 	}
 	return out, nil
 }

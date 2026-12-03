@@ -28,7 +28,7 @@ func (q *queries) StreamPersonNames(ctx context.Context) iter.Seq2[string, error
 		}
 		rows, err := q.db.Query(ctx, stmt, "{}")
 		if err != nil {
-			yield("", fmt.Errorf("StreamPersonNames: %w", err))
+			yield("", fmt.Errorf("StreamPersonNames: %w", sessionHint(err)))
 			return
 		}
 		defer rows.Close()
@@ -52,7 +52,7 @@ func (q *queries) StreamPersonNames(ctx context.Context) iter.Seq2[string, error
 			}
 		}
 		if err := rows.Err(); err != nil {
-			yield("", fmt.Errorf("StreamPersonNames: %w", err))
+			yield("", fmt.Errorf("StreamPersonNames: %w", sessionHint(err)))
 			return
 		}
 	}
