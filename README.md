@@ -90,6 +90,62 @@ value`, that is this rule, and it changed — see
 [ADR 0041](docs/adr/0041-a-nullable-list-element-is-a-pointer.md) for
 why, and for the two ways to fix a caller.
 
+## Apache AGE (PostgreSQL)
+
+Set `driver: apache-age-pgx-v5` to generate for Apache AGE over
+pgx/v5. The package also gets a `graph.go`, and `New` takes the graph
+name: `graphdb.New(pool, "social")`.
+
+Every connection must go through the generated `SessionInit`, which
+appends `ag_catalog` to the session's `search_path` and checks that
+AGE's operators resolve:
+
+```go
+cfg, err := pgxpool.ParseConfig(dsn)
+cfg.AfterConnect = graphdb.SessionInit
+pool, err := pgxpool.NewWithConfig(ctx, cfg)
+```
+
+The role the pool logs in as needs:
+
+```sql
+GRANT USAGE ON SCHEMA ag_catalog TO app;
+GRANT SELECT ON ag_catalog.ag_graph TO app;
+GRANT CREATE ON DATABASE mydb TO app;  -- only if the app creates graphs
+```
+
+Create the graph once, at startup and outside any transaction, with
+`EnsureGraph` — or in a migration with
+`SELECT ag_catalog.create_graph('social');`.
+
+### Using with sqlc
+
+sqlc and gqlc must generate into separate packages: gqlc refuses an
+output directory holding sqlc's files, and sqlc run after gqlc
+overwrites gqlc's `db.go` and `models.go`. Share one pool (with
+`SessionInit`) and one `pgx.Tx`, passed to both packages' `WithTx`.
+Call order within the transaction does not matter; you commit or roll
+back, and both sides go together.
+
+```go
+users := sqldb.New(pool)
+graph := graphdb.New(pool, "social")
+
+tx, err := pool.Begin(ctx)
+if err != nil {
+	return err
+}
+defer tx.Rollback(ctx)
+
+if err := users.WithTx(tx).CreateUser(ctx, sqldb.CreateUserParams{ID: 1, Name: "Ada"}); err != nil {
+	return err
+}
+if err := graph.WithTx(tx).CreatePerson(ctx, graphdb.CreatePersonParams{Id: 1, Name: "Ada"}); err != nil {
+	return err
+}
+return tx.Commit(ctx)
+```
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev environment setup and the
