@@ -22,7 +22,7 @@ func (d failingDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, err
 	return pgconn.CommandTag{}, d.err
 }
 
-func (d failingDB) Query(context.Context, string, ...any) (pgx.Rows, error) {
+func (d failingDB) Query(context.Context, string, ...any) (pgx.Rows, error) { //nolint:ireturn // graphdb.DBTX declares this signature
 	return nil, d.err
 }
 
@@ -73,7 +73,7 @@ func TestAGEHintsAtSessionInitOnlyForTheSkippedSessionErrors(t *testing.T) {
 			for call, err := range calls {
 				require.Error(t, err, call)
 				var got *pgconn.PgError
-				require.True(t, errors.As(err, &got), "%s: the server's error is still reachable with errors.As", call)
+				require.ErrorAs(t, err, &got, "%s: the server's error is still reachable with errors.As", call)
 				require.Same(t, pgErr, got, call)
 				if tc.wantHint {
 					require.Contains(t, err.Error(), sessionInitHint, call)

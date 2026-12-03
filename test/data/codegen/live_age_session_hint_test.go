@@ -10,7 +10,6 @@ package fixtures_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ func requireSessionHint(t *testing.T, err error, pkg, code string) {
 	t.Helper()
 	require.Error(t, err)
 	var pgErr *pgconn.PgError
-	require.True(t, errors.As(err, &pgErr), "the server's error is still reachable with errors.As: %v", err)
+	require.ErrorAs(t, err, &pgErr, "the server's error is still reachable with errors.As")
 	require.Equal(t, code, pgErr.Code, "%v", err)
 	require.Contains(t, err.Error(), "(gqlc: has this connection run "+pkg+".SessionInit?")
 }
@@ -130,7 +129,7 @@ func TestAGEExplainsAConnectionThatSkippedSessionInit(t *testing.T) {
 
 			_, err = graphdb.New(pool, "gqlc_hint_absent").GetPersonName(ctx, 1)
 			var pgErr *pgconn.PgError
-			require.True(t, errors.As(err, &pgErr), "%v", err)
+			require.ErrorAs(t, err, &pgErr)
 			require.Equal(t, "3F000", pgErr.Code, "%v", err)
 			require.NotContains(t, err.Error(), "SessionInit")
 		})
