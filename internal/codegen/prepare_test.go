@@ -1793,17 +1793,20 @@ func justifiedByQuerySource(src string) bool {
 // in the file this sweep stopped reading.
 //
 // Membership is all this asserts. The scope column is held by the sweep
-// above, which covers any name once it is a row. A method is recorded
-// whatever its receiver, unpromotedReceivers' aside, and exportedness
-// rather than the receiver is what the filter below applies, so an exported method on a receiver
-// other than *Queries is forced into reservedIdentifiers, where Phase A
-// refuses a query on membership alone. Two are, both on *Tx: Commit and
-// Rollback. That is correct rather than tolerated — a query taking one
-// of those names is emitted on the core and promotes into *Tx, where the
-// depth-0 method shadows it silently (spec codegen-tx-embedded-querier.md
-// §5). Redeclaration was never the ground, so the receiver is not what
-// the reservation turns on. TestSweptMethodReceiversEmbedTheQueryCore
-// fences the antecedent that makes this so. The run methods the neo4j
+// above, which covers any name once it is a row. An exported method is
+// recorded whatever its receiver, so one on a receiver other than
+// *Queries is forced into reservedIdentifiers, where Phase A refuses a
+// query on membership alone. Two are, both on *Tx: Commit and Rollback.
+// That is correct rather than tolerated — a query taking one of those
+// names is emitted on the core and promotes into *Tx, where the depth-0
+// method shadows it silently (spec codegen-tx-embedded-querier.md §5).
+// So for a receiver that embeds the core, redeclaration was never the
+// ground and the receiver is not what the reservation turns on.
+// TestSweptMethodReceiversEmbedTheQueryCore fences that antecedent. The
+// one exception is a receiver that embeds no core by decision, listed
+// in unpromotedReceivers: a query neither promotes into it nor is
+// shadowed by it, so its methods (pgxSentinel's Unwrap) are dropped
+// before the sweep rather than reserved. The run methods the neo4j
 // targets' db.go declares on driverDB and on txDB are dropped by the
 // filter below for being unexported, not for their receiver.
 //

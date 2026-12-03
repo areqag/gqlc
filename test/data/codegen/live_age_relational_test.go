@@ -222,6 +222,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 				_, gqlcErr := q.GetPersonName(ctx, absent)
 				require.ErrorIs(t, gqlcErr, pgx.ErrNoRows, "gqlc's not-found, under pgx's check")
 				require.ErrorIs(t, gqlcErr, graphdb.ErrNoRows, "gqlc's not-found, under its own check")
+				require.True(t, gqlcErr == graphdb.ErrNoRows, "gqlc's not-found is the sentinel itself, so == still holds: %v", gqlcErr) //nolint:errorlint,testifylint // identity, not errors.Is or DeepEqual, is the property
 
 				require.NoError(t, finish(true))
 				require.ErrorIs(t, finish(true), pgx.ErrTxClosed, "a second Commit, under pgx's check")
@@ -235,6 +236,7 @@ func TestAGEServesARelationalAppOnTheSamePool(t *testing.T) {
 			err = gtx.Commit(ctx)
 			require.ErrorIs(t, err, graphdb.ErrTxDone)
 			require.ErrorIs(t, err, pgx.ErrTxClosed)
+			require.True(t, err == graphdb.ErrTxDone, "Commit returns the sentinel itself, so == still holds: %v", err) //nolint:errorlint,testifylint // identity, not errors.Is or DeepEqual, is the property
 		})
 
 		// A *graphdb.Tx is a pgx.Tx, so a handle bound to one is
