@@ -94,7 +94,9 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var typ struct{ Nullable *bool }
+			var typ struct {
+				Nullable *bool `json:"nullable"`
+			}
 			if err := json.Unmarshal(raw, &typ); err != nil || typ.Nullable == nil {
 				t.Fatalf("resolve %q: column %s has no nullable field: %s", src, c.Name, raw)
 			}
