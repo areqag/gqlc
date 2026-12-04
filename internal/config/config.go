@@ -734,38 +734,73 @@ func leadingParents(p string) int {
 // procsig omitted when empty, two-space indent, trailing newline.
 // `gqlc init` previews these bytes before the confirm gate, so the
 // preview/write identity is by construction, not parallel encoders.
+//
+// The document is built as a yaml.Node rather than marshalled from
+// wireV1 so that each string's style is chosen here: see canonicalString.
+// The keys are wireTarget's, wireGen's and wireGo's tags, in their order.
 func (c Config) Canonical() ([]byte, error) {
-	version := fileVersion
-	w := wireV1{Version: &version, Graph: make([]wireTarget, 0, len(c.Targets))}
+	graph := &yaml.Node{Kind: yaml.SequenceNode}
 	for _, t := range c.Targets {
-		// Addresses of the loop variable's fields: Go 1.22+ gives each
-		// iteration its own t, so these do not alias across entries.
-		wt := wireTarget{
-			SchemaPath: &t.SchemaPath,
-			SchemaLang: &t.SchemaLang,
-			QueryDir:   &t.QueryDir,
-			QueryLang:  &t.QueryLang,
-			Gen: &wireGen{Go: &wireGo{
-				Package: &t.Go.Package,
-				Out:     &t.Go.Out,
-				Driver:  &t.Go.Driver,
-			}},
+		target := []pair{
+			{"schema", canonicalString(t.SchemaPath)},
+			{"schema_language", canonicalString(string(t.SchemaLang))},
+			{"queries", canonicalString(t.QueryDir)},
+			{"query_language", canonicalString(string(t.QueryLang))},
 		}
 		if t.ProcsigPath != "" {
-			wt.ProcsigPath = &t.ProcsigPath
+			target = append(target, pair{"procsig", canonicalString(t.ProcsigPath)})
 		}
-		w.Graph = append(w.Graph, wt)
+		goGen := canonicalMap(
+			pair{"package", canonicalString(t.Go.Package)},
+			pair{"out", canonicalString(t.Go.Out)},
+			pair{"driver", canonicalString(string(t.Go.Driver))},
+		)
+		target = append(target, pair{"gen", canonicalMap(pair{"go", goGen})})
+		graph.Content = append(graph.Content, canonicalMap(target...))
 	}
+	doc := canonicalMap(
+		pair{"version", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(fileVersion)}},
+		pair{"graph", graph},
+	)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(w); err != nil {
+	if err := enc.Encode(doc); err != nil {
 		return nil, fmt.Errorf("config: marshal for save: %w", err)
 	}
 	if err := enc.Close(); err != nil {
 		return nil, fmt.Errorf("config: marshal for save: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// pair is one key and its value in a mapping Canonical builds.
+type pair struct {
+	key string
+	val *yaml.Node
+}
+
+// canonicalMap is the mapping node of pairs, in order.
+func canonicalMap(pairs ...pair) *yaml.Node {
+	m := &yaml.Node{Kind: yaml.MappingNode}
+	for _, p := range pairs {
+		m.Content = append(m.Content, canonicalString(p.key), p.val)
+	}
+	return m
+}
+
+// canonicalString is the scalar node for s. The encoder still picks plain
+// or quoted, except for a string holding a newline: yaml.v3 would write that
+// as a literal block scalar, and a block whose first line starts with a tab
+// is one its own parser refuses ("found a tab character where an indentation
+// space is expected"), so Save wrote files Load could not read (bd
+// gqlc-jjot2.40). Double-quoted, every string reads back as itself.
+func canonicalString(s string) *yaml.Node {
+	n := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s}
+	if strings.Contains(s, "\n") {
+		n.Style = yaml.DoubleQuotedStyle
+	}
+	return n
 }
 
 // Save writes c to path in canonical form (§7): Canonical's bytes,
