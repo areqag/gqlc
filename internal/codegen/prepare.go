@@ -876,6 +876,18 @@ func admitSourceTextBytes(q NamedQuery, i int) error {
 	if !utf8.ValidString(q.SourceText) {
 		return fmt.Errorf("%w: query %q at position %d is not valid UTF-8", ErrOutOfC6Scope, q.Name, i)
 	}
+	// Two more, measured 2026-12-03 by a sweep of the raw literal followed by
+	// a doc comment (bd gqlc-jjot2.41). A form feed is carried by the literal,
+	// but go/format is not a fixpoint on it: its first pass glues the next
+	// comment onto the const line and a second pass moves it back, so the
+	// file is not gofmt-clean. A byte order mark makes the file unparseable
+	// ("illegal byte order mark"), on the NUL row's argument.
+	if strings.ContainsRune(q.SourceText, '\f') {
+		return fmt.Errorf("%w: query %q at position %d has a form feed in its source text", ErrOutOfC6Scope, q.Name, i)
+	}
+	if strings.ContainsRune(q.SourceText, '\uFEFF') {
+		return fmt.Errorf("%w: query %q at position %d has a byte order mark (U+FEFF) in its source text", ErrOutOfC6Scope, q.Name, i)
+	}
 	return nil
 }
 
