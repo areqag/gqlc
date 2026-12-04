@@ -31,9 +31,8 @@ import (
 //
 // The plan's row asks for "err class = sentinel". This package has no
 // sentinels — every error is a plain fmt.Errorf whose text echoes decoded
-// input — so fuzzkit.ClassifyError would answer plain for every refusal, and
-// "bug:" in its text can be the input's own. The provenance and invariant
-// checks above stand in for the classification.
+// input — so fuzzkit.ClassifyError would answer plain for every refusal. The
+// provenance and invariant checks above stand in for the classification.
 func FuzzConfigDecode(f *testing.F) {
 	fuzzkit.SeedFiles(f, "testdata/canonical.gqlc.yaml")
 	// Shapes the canonical file does not reach: the flat format that preceded
