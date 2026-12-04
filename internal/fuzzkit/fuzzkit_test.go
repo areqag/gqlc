@@ -187,6 +187,11 @@ func TestClassifyInputErrorDefusesAnEchoedMarker(t *testing.T) {
 		{"echoed marker on a plain error is plain", "bug:", errors.New("bug: x"), fuzzkit.ClassPlain},
 		{"echoed marker on a syntax error is syntax", "bug:", errors.New("syntax error near bug: x"), fuzzkit.ClassSyntax},
 		{"nil", "bug:", nil, fuzzkit.ClassNil},
+		// The input lacks the marker, but quoting it spells one: each escape
+		// below ends in 'b' and abuts the input's "ug:" (bd gqlc-jjot2.39).
+		{"marker echoed through a %q byte escape", "x\xcbug:", fmt.Errorf("%w: %q", errSentinel, "x\xcbug:"), fuzzkit.ClassSentinel},
+		{"marker echoed through %q's \\b", "\bug:", fmt.Errorf("%w: %q", errSentinel, "\bug:"), fuzzkit.ClassSentinel},
+		{"marker echoed through a %+q rune escape", "\u00ebug:", fmt.Errorf("%w: %+q", errSentinel, "\u00ebug:"), fuzzkit.ClassSentinel},
 		// Without the marker in the input, it is ClassifyError exactly.
 		{"marker not in input is a bug", "RETURN x", echoed, fuzzkit.ClassBug},
 		{"no marker anywhere", "RETURN x", errSentinel, fuzzkit.ClassSentinel},

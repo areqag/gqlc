@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -127,11 +128,23 @@ func ClassifyError(err error, isSyntax func(error) bool, sentinels ...error) Err
 // contains "bug:", an error carrying the marker may only be echoing it, so the
 // marker is not read and the error is classified by the remaining tests.
 //
+// An echo through %q or %+q counts too: the escape a byte or rune is quoted
+// as can end in 'b' (`\xcb`, `\b`, `\u00eb`), and input "\xcbug:" quotes as
+// a message holding "bug:" although the input does not (bd gqlc-jjot2.39).
+//
 // What that misses: a fail site's own "bug:" on an input that spells the
 // marker. The cost is confined to such inputs; on every other input this is
 // ClassifyError exactly.
 func ClassifyInputError(input string, err error, isSyntax func(error) bool, sentinels ...error) ErrClass {
-	return classify(err, !strings.Contains(input, bugMarker), isSyntax, sentinels)
+	return classify(err, !spellsMarker(input), isSyntax, sentinels)
+}
+
+// spellsMarker reports whether input, raw or quoted the way a message may
+// quote it, contains the "bug:" marker. QuoteToASCII stands for %q too: it
+// writes every escape %q writes, and escapes more, so a marker an escape forms
+// under %q it forms under %+q.
+func spellsMarker(input string) bool {
+	return strings.Contains(input, bugMarker) || strings.Contains(strconv.QuoteToASCII(input), bugMarker)
 }
 
 const bugMarker = "bug:"

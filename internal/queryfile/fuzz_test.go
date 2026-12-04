@@ -2,7 +2,6 @@ package queryfile_test
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -79,22 +78,11 @@ func errText(err error) string {
 	return err.Error()
 }
 
-// classify is fuzzkit.ClassifyError over the package's sentinels, with one
-// correction. queryfile never writes "bug:" itself, but its messages quote the
-// offending line or token, so an input carrying "bug:" can put the marker into
-// a sentinel error; ClassifyError tests the marker first and would call that a
-// bug. Only in that case, and only when the error does wrap a sentinel, is it
-// read as the sentinel it is.
+// classify is fuzzkit.ClassifyInputError over the package's sentinels:
+// queryfile never writes "bug:" itself, but its messages quote the offending
+// line or token, so an input can put the marker into a sentinel error.
 func classify(err error, src string) fuzzkit.ErrClass {
-	c := fuzzkit.ClassifyError(err, nil, queryfile.AllSentinels()...)
-	if c == fuzzkit.ClassBug && strings.Contains(src, "bug:") {
-		for _, s := range queryfile.AllSentinels() {
-			if errors.Is(err, s) {
-				return fuzzkit.ClassSentinel
-			}
-		}
-	}
-	return c
+	return fuzzkit.ClassifyInputError(src, err, nil, queryfile.AllSentinels()...)
 }
 
 // annotationLike is the prefix test the grammar gives a line that is meant as
