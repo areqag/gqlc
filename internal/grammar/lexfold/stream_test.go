@@ -19,7 +19,7 @@ import (
 var pieces = []string{
 	"a", "Z", "_", "1", " ", "\n", "\"", "'", "`", "\\", "@", "$", "-", "<", ">", "/", "*",
 	"//", "/*", "*/", "--", "MATCH ", "NODE ", "x'", "\\u00e9",
-	"\u00e9", "\u00aa", "\u00b7", "\u00a0", "\u00a2", "\u00ad", "\u0080", // Latin-1, unfolded
+	"\u00e9", "\u00ff", "\u00aa", "\u00b7", "\u00a0", "\u00a2", "\u00ad", "\u0080", // Latin-1, unfolded
 	"\u6f22", "\u0300", "\u203f", "\ufe4d", "\u1680", "\u3000", "\u20ac", // folded
 	"\u2014", "\u2212", "\u27e8", "\uff1e", // kept (Cypher)
 	"\U0001f600", "\U00016800", "\ufffd", "\x9f", "\xff",
@@ -93,7 +93,7 @@ func TestFoldPreservesTokens(t *testing.T) {
 // checks the raised DFA-edge bound and, for one rune per class in each table,
 // the symbol the lexer is shown. Class 0 is probed with U+FFFD and with an
 // invalid byte, which decodes to it. Whether the parsers read through Stream at
-// all is carried by the timed gqlc-jjot2.17 fuzz seeds, not here.
+// all is TestEveryLexerReadsThroughFold's.
 func TestStreamFoldsEveryClass(t *testing.T) {
 	require.Equal(t, lexfold.MaxDFAEdge, antlr.LexerATNSimulatorMaxDFAEdge)
 	probes := map[uint8][]string{0: {"�", "\x9f"}}
