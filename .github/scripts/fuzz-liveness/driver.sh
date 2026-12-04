@@ -26,6 +26,10 @@
 #     target's testdata/fuzz/NAME directory, so one row's crasher is not the
 #     next row's seed. Each row also gets its own empty GQLC_FUZZ_CACHEDIR, so
 #     no row inherits a grown corpus from the last or from the developer.
+#   - A red control or a row that is not KILLED is a finding, not only a
+#     verdict, so before the restore (or the EXIT trap) deletes them, the
+#     corpus files it wrote are copied to a directory outside the scratch,
+#     which the log names and nothing removes.
 #
 # It runs against HEAD, not the working tree: uncommitted edits are not in the
 # copy, and liveness_begin says so when the package has any.
@@ -42,6 +46,7 @@ lv_scratch=""
 lv_copy=""
 lv_pristine=""
 lv_failed=0
+lv_kept=""
 lv_table=()
 
 lv_die() {
@@ -82,6 +87,10 @@ lv_restore() {
     cp "$lv_pristine/$file" "$lv_copy/$file"
     [ "$(md5sum <"$lv_copy/$file")" = "$(md5sum <"$lv_pristine/$file")" ] ||
         lv_die "$file differs from the pristine extract after restoring it"
+    lv_restore_corpus
+}
+
+lv_restore_corpus() {
     rm -rf "$lv_copy/$lv_pkg/testdata/fuzz/$lv_name"
     if [ -d "$lv_pristine/$lv_pkg/testdata/fuzz/$lv_name" ]; then
         cp -R "$lv_pristine/$lv_pkg/testdata/fuzz/$lv_name" "$lv_copy/$lv_pkg/testdata/fuzz/$lv_name"
@@ -112,10 +121,27 @@ lv_detectors() {
     if [ "${#found[@]}" -eq 0 ]; then echo "none"; else (IFS=+; echo "${found[*]}"); fi
 }
 
-lv_crashers() {
+# The corpus files the last run wrote, one ./-relative path per line.
+lv_new_corpus() {
     local dir="$lv_pkg/testdata/fuzz/$lv_name"
     comm -23 <(cd "$lv_copy/$dir" 2>/dev/null && find . -type f | sort) \
-        <(cd "$lv_pristine/$dir" 2>/dev/null && find . -type f | sort) | wc -l
+        <(cd "$lv_pristine/$dir" 2>/dev/null && find . -type f | sort)
+}
+
+lv_crashers() {
+    lv_new_corpus | wc -l
+}
+
+# lv_keep ID: copies what the last run wrote to $lv_kept/ID and says where.
+lv_keep() {
+    local id="$1" dir="$lv_pkg/testdata/fuzz/$lv_name" f
+    [ -n "$(lv_new_corpus)" ] || return 0
+    [ -n "$lv_kept" ] || lv_kept="$(mktemp -d -t "fuzz-liveness-$lv_name.XXXXXX")"
+    mkdir -p "$lv_kept/$id"
+    while IFS= read -r f; do
+        cp "$lv_copy/$dir/$f" "$lv_kept/$id/"
+    done < <(lv_new_corpus)
+    echo "   kept: $id's new corpus files are in $lv_kept/$id" >&2
 }
 
 # liveness_control ID COMMAND: COMMAND on the unmutated copy must be green.
@@ -129,7 +155,9 @@ liveness_control() {
         verdict=RED
         lv_failed=1
         tail -n 40 "$lv_scratch/$id.log" >&2
+        lv_keep "$id"
     fi
+    lv_restore_corpus
     lv_table+=("$id|(none)|-|-|$verdict (want GREEN)|rc=$lv_rc|${lv_secs}s|-")
     echo "   $verdict rc=$lv_rc ${lv_secs}s"
 }
@@ -168,6 +196,7 @@ liveness_row() {
         else
             verdict=SURVIVED
             tail -n 40 "$lv_scratch/$id.log" >&2
+            lv_keep "$id"
         fi
     fi
     [ "$verdict" = KILLED ] || lv_failed=1
@@ -187,6 +216,7 @@ liveness_end() {
     for r in "${lv_table[@]}"; do
         echo "| ${r//|/ | } |"
     done
+    [ -z "$lv_kept" ] || echo "fuzz-liveness: $lv_name: corpus files from red rows are kept in $lv_kept"
     if [ "$lv_failed" -ne 0 ]; then
         echo "error: fuzz-liveness: $lv_name: a control was red or a row was not KILLED" >&2
         exit 1
