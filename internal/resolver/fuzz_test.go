@@ -62,7 +62,9 @@ type resolveResult struct {
 //     documented CALL-registry plain arm (callRegistryArm), which is logged and
 //     not failed; never a fuzzkit.Bug, never another plain error;
 //   - property well-formed: every column and parameter carries a non-nil
-//     ResolvedType (a list's element too), and column names are unique;
+//     ResolvedType (a list's element too). Column names may repeat: ADR 0007
+//     keeps openCypher's ColumnNameConflict accept-and-ignore, and codegen
+//     refuses the RETURN form with ErrRowFieldCollision (gqlc-jjot2.19);
 //   - property marshal: the model marshals with encoding/json to valid JSON.
 //
 // Each parse and each Resolve runs under fuzzkit.Guard's 2 s limit.
@@ -145,31 +147,9 @@ func FuzzResolve(f *testing.F) {
 			t.Fatalf("property marshal: Resolve on %q marshalled to invalid JSON %q", input, out)
 		}
 		if msg := wellFormedViolation(first.vq); msg != "" {
-			if bead := openFinding(msg); bead != "" {
-				t.Logf("tolerated, open finding %s: %s", bead, msg)
-				return
-			}
 			t.Fatalf("property well-formed: Resolve on %q: %s", input, msg)
 		}
 	})
-}
-
-// openFinding names the open bead that already records a violation, or "".
-// Each arm is a known resolver defect this target found and is not to report
-// again every night until it is fixed; the fix PR deletes its arm and commits
-// the bead's seed (plan §11).
-func openFinding(violation string) string {
-	if strings.Contains(violation, "is not unique") {
-		// Duplicate result column names (openCypher ColumnNameConflict) are
-		// accepted by the parser and the resolver on purpose: ADR 0007 keeps
-		// ColumnNameConflict "accept-and-ignore, because generation-time
-		// acceptance plus runtime rejection on the original text is still the
-		// correct treatment", and codegen refuses two columns deriving one Row
-		// field (ErrRowFieldCollision). What this hides: nothing else, since
-		// wellFormedViolation checks names last.
-		return "gqlc-jjot2.19"
-	}
-	return ""
 }
 
 // sameResolve compares two Resolve results: the models by reflect.DeepEqual,
@@ -193,7 +173,6 @@ func sameResolve(a, b resolveResult) bool {
 }
 
 // wellFormedViolation names the first broken shape of an accepted model, or "".
-// Names are checked last so that openFinding's arm for them hides no type check.
 func wellFormedViolation(vq resolver.ValidatedQuery) string {
 	for i, c := range vq.Columns {
 		if !typed(c.Type) {
@@ -204,13 +183,6 @@ func wellFormedViolation(vq resolver.ValidatedQuery) string {
 		if !typed(p.Type) {
 			return fmt.Sprintf("parameter %d %q has a nil ResolvedType (%#v)", i, p.Name, p.Type)
 		}
-	}
-	seen := make(map[string]bool, len(vq.Columns))
-	for i, c := range vq.Columns {
-		if seen[c.Name] {
-			return fmt.Sprintf("column %d name %q is not unique", i, c.Name)
-		}
-		seen[c.Name] = true
 	}
 	return ""
 }
