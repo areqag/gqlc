@@ -3395,9 +3395,11 @@ check-goldens-unused: sweep-discovery-probes ensure-golangci
 # internal/queryfile/parse.go; a name it fails to read stays unexcused, so a
 # drift between the two reddens this gate rather than widening it.
 #
-# What it does NOT reach (2026-12-03): any ST1003 rule the default config does
-# not enable, and an identifier no fixture produces — the mangle is held only
-# for the inputs the fixtures feed it, which is why initialism_spelling exists.
+# What it does NOT reach (2026-12-03; a floor, not a census): any ST1003 rule
+# the default config does not enable; an identifier no fixture produces — the
+# mangle is held only for the inputs the fixtures feed it, which is why
+# initialism_spelling exists; and names.go's plural rule (ids2 → IDs2), which
+# ST1003 does not ask for (Ids2 passes it), so nothing here holds it.
 #
 # The copy is made and reaped by .github/scripts/goldens-unused-scratch.sh,
 # exactly as check-goldens-unused's is; read the account there. This recipe
@@ -3432,14 +3434,11 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
 
     # The query names annotated in one fixture directory, space-delimited and
     # padded so a membership test compares whole names.
-    declare -A names_in
     names_of() {
-        local dir="${1}"
-        if [ -z "${names_in[${dir}]+set}" ]; then
-            names_in[${dir}]=" $(grep -rhE --exclude-dir=golden "${annotation_re}" "${dir}" \
-                | sed -E "s|${annotation_re}|\\1|" | paste -sd' ') " || true
-        fi
-        printf '%s' "${names_in[${dir}]}"
+        local raw
+        raw="$(grep -rhE --exclude-dir=golden "${annotation_re}" "${1}" \
+            | sed -E "s|${annotation_re}|\\1|" | paste -sd' ')" || true
+        printf ' %s ' "${raw}"
     }
 
     # Excused iff the identifier is exactly the form `kind` derives from a
@@ -3449,16 +3448,12 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
         names="$(names_of "${dir}")"
         case "${kind}" in
             method) name="${ident}" ;;
-            const)  name="${ident%QueryText}"; [ "${name}" != "${ident}" ] || return 1
-                    name="${name^}" ;;
+            const)  name="${ident%QueryText}"; name="${name^}"
+                    [ "${ident}" = "${name,}QueryText" ] || return 1 ;;
             type)   name="${ident%Row}"; [ "${name}" != "${ident}" ] || return 1 ;;
             *)      return 1 ;;
         esac
         [ -n "${name}" ] && [[ "${names}" == *" ${name} "* ]]
-    }
-
-    first_golden() {
-        find "${scratch}/${1}" -path "*/golden/${2}/models.go" | LC_ALL=C sort | sed -n 1p
     }
 
     fenced=0
@@ -3481,25 +3476,34 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
             exit 1
         fi
 
-        # WITNESS: an exported func with a misspelled initialism, one per driver
-        # family's golden package, which this run has to report and must not
-        # excuse. It says the strip worked, the check is on, and the exclusion
-        # did not swallow a name merely for sitting in a fixture with queries.
-        neo4j_pkg="$(first_golden "${m}" 'neo4j-go-v*')"
-        age_pkg="$(first_golden "${m}" 'apache-age-pgx-v*')"
-        if [ -z "${neo4j_pkg}" ] || [ -z "${age_pkg}" ]; then
-            echo "error: ${m} holds no golden/neo4j-go-v*/models.go or no golden/apache-age-pgx-v*/models.go," >&2
-            echo "       so the witness has no emitted package to write into (bd gqlc-pooqc)." >&2
+        # WITNESS: an exported func with a misspelled initialism, appended to one
+        # file of EVERY golden package, which this run has to report once per
+        # package and must not excuse. It says the strip worked, the check is
+        # on, no package dropped out of the load (an undeclared build tag, say),
+        # and the exclusion did not swallow a name merely for sitting in a
+        # fixture with queries. The package set is read off the copy, not
+        # counted once and written down.
+        declare -A want=() seen=()
+        pkgs_raw="$(find "${scratch}/${m}" -path '*/golden/*' -name '*.go' -printf '%h\n' | LC_ALL=C sort -u)"
+        while IFS= read -r d; do
+            [ -n "${d}" ] || continue
+            f="$(find "${d}" -maxdepth 1 -name '*.go' ! -name '*_test.go' | LC_ALL=C sort | sed -n 1p)"
+            [ -n "${f}" ] || continue
+            printf '\nfunc %s() {}\n' "${witness}" >>"${f}"
+            want["${d#"${scratch}/"}"]=1
+        done <<<"${pkgs_raw}"
+        if [ "${#want[@]}" -eq 0 ]; then
+            echo "error: ${m} holds no golden package, so the witness has nowhere to go and" >&2
+            echo "       this gate would read no emitted code (bd gqlc-pooqc)." >&2
             exit 1
         fi
-        for f in "${neo4j_pkg}" "${age_pkg}"; do
-            printf '\nfunc %s() {}\n' "${witness}" >>"${f}"
-        done
-        witness_files=("${neo4j_pkg#"${scratch}/"}" "${age_pkg#"${scratch}/"}")
 
         # Findings are read from a file rather than stdout: lint-lock.sh retries
         # a run that met another holder, and each refused attempt prints to
         # stdout. The file is the last attempt's alone.
+        # Its stdout is kept aside and shown only on a refusal: on a pass it is
+        # golangci's own count, witnesses and excused findings included, which
+        # reads as a contradiction above this recipe's "0 issues".
         findings="${scratch}/st1003.txt"
         rm -f "${findings}"
         lint_rc=0
@@ -3507,18 +3511,19 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
             {{ quote(lint_lock) }} {{ quote(golangci) }} run -c "${scratch}/st1003.yml" \
             --max-issues-per-linter 0 --max-same-issues 0 \
             --output.text.path "${findings}" \
-            --output.text.print-issued-lines=false --output.text.colors=false) || lint_rc=$?
+            --output.text.print-issued-lines=false --output.text.colors=false) \
+            >"${scratch}/st1003.stdout" || lint_rc=$?
         if [ "${lint_rc}" -ne 1 ] || [ ! -f "${findings}" ]; then
             echo "error: golangci-lint exited ${lint_rc} over the copy of ${m}; 1 (issues found)," >&2
             echo "       with its findings written, is the only answer this gate can read, since" >&2
-            echo "       the witness is always there (bd gqlc-pooqc). Its output is above." >&2
+            echo "       the witness is always there (bd gqlc-pooqc). Its stdout:" >&2
+            sed 's/^/         /' "${scratch}/st1003.stdout" >&2
             exit 1
         fi
         lint_out="$(cat "${findings}")"
 
         excused_n=0
         unexplained=()
-        witnessed=()
         while IFS= read -r line; do
             case "${line}" in "") continue ;; esac
             if [[ "${line}" =~ ^[0-9]+\ issues:$ ]] || [[ "${line}" =~ ^\*\ staticcheck:\ [0-9]+$ ]]; then
@@ -3533,20 +3538,23 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
             fi
             case "${line}" in
                 *": ST1003: func ${witness} should be "*)
-                    for w in "${witness_files[@]}"; do
-                        case "${line}" in "${w}:"*) witnessed+=("${w}") ;; esac
-                    done
-                    continue
+                    d="$(dirname "${line%%:*}")"
+                    if [ -n "${want[${d}]+set}" ] && [ -z "${seen[${d}]+set}" ]; then
+                        seen["${d}"]=1
+                        continue
+                    fi
                     ;;
             esac
             unexplained+=("${line}")
         done <<<"${lint_out}"
 
-        if [ "${#witnessed[@]}" -ne "${#witness_files[@]}" ]; then
-            echo "error: func ${witness} was appended to ${witness_files[*]} in the copy of ${m}" >&2
-            echo "       and ST1003 named it in ${#witnessed[@]} of them, so generated files are not" >&2
-            echo "       all visible to this run, or ST1003 is off (bd gqlc-pooqc). Its output:" >&2
-            printf '%s\n' "${lint_out}" | sed 's/^/         /' >&2
+        if [ "${#seen[@]}" -ne "${#want[@]}" ]; then
+            echo "error: func ${witness} was appended to all ${#want[@]} golden packages in the copy" >&2
+            echo "       of ${m} and ST1003 named it in ${#seen[@]}, so some generated code is not" >&2
+            echo "       visible to this run, or ST1003 is off (bd gqlc-pooqc). Not named in:" >&2
+            for d in "${!want[@]}"; do
+                [ -n "${seen[${d}]+set}" ] || echo "         ${d}"
+            done | LC_ALL=C sort >&2
             exit 1
         fi
         if [ "${#unexplained[@]}" -ne 0 ]; then
@@ -3559,7 +3567,7 @@ check-goldens-st1003: sweep-discovery-probes ensure-golangci
             printf '%s\n' "${unexplained[@]}" | sed 's/^/         /' >&2
             exit 1
         fi
-        echo "ST1003 over goldens: ${m}, ${stripped} generated files read, ${excused_n} findings excused as author-spelled // name: forms, witness named in ${#witnessed[@]} packages, 0 issues"
+        echo "ST1003 over goldens: ${m}, ${stripped} generated files read, ${excused_n} findings excused as author-spelled // name: forms, witness named in ${#seen[@]} of ${#want[@]} golden packages, 0 issues"
     done <<<"${modules_raw}"
 
     if [ "${fenced}" -eq 0 ]; then
