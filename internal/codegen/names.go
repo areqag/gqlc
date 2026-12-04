@@ -100,19 +100,21 @@ func camelWords(seg string) []string {
 // initialismCase spells one word of a field name: an initialism, or an
 // initialism with a plural s, upper-cased (id → ID, ids → IDs); any other
 // word with its first rune upper-cased and the rest kept. A word is an
-// initialism only whole, so identity and idle are not, but a trailing
-// digit run is not part of the word: ST1003 splits before a digit, so it
-// asks for IP4Addr and HTTP2, and utf8 still matches UTF8 whole first.
-// ASCII only, because strings.ToUpper folds some non-ASCII letters onto
-// ASCII ones (ı → I).
+// initialism only whole, so identity and idle are not, but ST1003 ends a
+// word at the first digit after a lower-case letter, so the letters before
+// that digit are matched on their own: it asks for IP4Addr, HTTP2, ID2fa
+// and HTTP2server, and utf8 still matches UTF8 whole first. ASCII only,
+// because strings.ToUpper folds some non-ASCII letters onto ASCII ones
+// (ı → I).
 func initialismCase(word string) string {
 	if isASCII(word) {
 		if upper, ok := initialismSpelling(word); ok {
 			return upper
 		}
-		stem := strings.TrimRight(word, "0123456789")
-		if upper, ok := initialismSpelling(stem); ok {
-			return upper + word[len(stem):]
+		if i := strings.IndexAny(word, "0123456789"); i > 0 {
+			if upper, ok := initialismSpelling(word[:i]); ok {
+				return upper + word[i:]
+			}
 		}
 	}
 	runes := []rune(word)

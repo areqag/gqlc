@@ -3,7 +3,9 @@
 // (HAS_API_KEY → HasAPIKey), entity fields, Params fields, and Row fields
 // from both column shapes — property access (k.userId → UserID) and a bare
 // alias. ip4Addr and http2 put a digit after the initialism, which ST1003
-// still upper-cases (IP4Addr, HTTP2); identity opens with one and is not one.
+// still upper-cases (IP4Addr, HTTP2), and id2fa and http2server put it inside
+// a lower-case word, where ST1003 ends the word at the digit (ID2fa,
+// HTTP2server); identity opens with one and is not one.
 // Wire names — property keys, parameter keys, labels — keep the schema's
 // spelling.
 
@@ -14,4 +16,4 @@ MATCH (k:ApiKey) WHERE k.userId = $userId RETURN k.id, k.userId, k.ip4Addr, k.id
 MATCH (a:ApiKey)-[g:HAS_API_KEY]->(b:ApiKey) RETURN g, g.grantId AS grant_id
 
 // name: CreateKey :exec
-CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, url_path: $url_path})
+CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, id2fa: $id2fa, http2server: $http2server, url_path: $url_path})

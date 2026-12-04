@@ -4,6 +4,8 @@ CREATE PROPERTY GRAPH TYPE InitialismSpelling AS {
         userId   :: STRING NOT NULL,
         ip4Addr  :: STRING,
         http2    :: BOOL,
+        id2fa    :: STRING,
+        http2server :: BOOL,
         url_path :: STRING,
         identity :: STRING
     }),

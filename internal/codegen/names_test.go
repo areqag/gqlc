@@ -50,6 +50,15 @@ func TestFieldNameSpellsInitialismsUpperCase(t *testing.T) {
 		{"md5Sum", "Md5Sum"},
 		{"ipv4", "Ipv4"},
 		{"x509Cert", "X509Cert"},
+		// ST1003 also ends a lower-case word at its first digit, so the
+		// letters before that digit are matched on their own; the letters
+		// after it are not a word of their own to ST1003 (bd gqlc-pooqc).
+		{"id2fa", "ID2fa"},
+		{"ip4addr", "IP4addr"},
+		{"http2server", "HTTP2server"},
+		{"uuid4hex", "UUID4hex"},
+		{"addr4id", "Addr4id"},
+		{"ipv4addr", "Ipv4addr"},
 		// Not on ST1003's list, so not an initialism here.
 		{"oauthToken", "OauthToken"},
 		// A word is an initialism only whole.

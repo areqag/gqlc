@@ -12,12 +12,14 @@ import (
 
 // APIKey corresponds to the ApiKey node type.
 type APIKey struct {
-	HTTP2    *bool
-	ID       int64
-	Identity *string
-	IP4Addr  *string
-	URLPath  *string
-	UserID   string
+	HTTP2       *bool
+	HTTP2server *bool
+	ID          int64
+	ID2fa       *string
+	Identity    *string
+	IP4Addr     *string
+	URLPath     *string
+	UserID      string
 }
 
 // decodeAPIKey decodes an agtype vertex into a APIKey struct, enforcing
@@ -36,31 +38,41 @@ func decodeAPIKey(raw []byte) (APIKey, error) {
 		return APIKey{}, fmt.Errorf("decode APIKey.HTTP2: %w", err)
 	}
 	out.HTTP2 = value0
-	value1, err := agtypeProperty(props, "id", agtypeInt64)
+	value1, err := agtypeNullableProperty(props, "http2server", agtypeBool)
+	if err != nil {
+		return APIKey{}, fmt.Errorf("decode APIKey.HTTP2server: %w", err)
+	}
+	out.HTTP2server = value1
+	value2, err := agtypeProperty(props, "id", agtypeInt64)
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.ID: %w", err)
 	}
-	out.ID = value1
-	value2, err := agtypeNullableProperty(props, "identity", agtypeString)
+	out.ID = value2
+	value3, err := agtypeNullableProperty(props, "id2fa", agtypeString)
+	if err != nil {
+		return APIKey{}, fmt.Errorf("decode APIKey.ID2fa: %w", err)
+	}
+	out.ID2fa = value3
+	value4, err := agtypeNullableProperty(props, "identity", agtypeString)
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.Identity: %w", err)
 	}
-	out.Identity = value2
-	value3, err := agtypeNullableProperty(props, "ip4Addr", agtypeString)
+	out.Identity = value4
+	value5, err := agtypeNullableProperty(props, "ip4Addr", agtypeString)
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.IP4Addr: %w", err)
 	}
-	out.IP4Addr = value3
-	value4, err := agtypeNullableProperty(props, "url_path", agtypeString)
+	out.IP4Addr = value5
+	value6, err := agtypeNullableProperty(props, "url_path", agtypeString)
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.URLPath: %w", err)
 	}
-	out.URLPath = value4
-	value5, err := agtypeProperty(props, "userId", agtypeString)
+	out.URLPath = value6
+	value7, err := agtypeProperty(props, "userId", agtypeString)
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.UserID: %w", err)
 	}
-	out.UserID = value5
+	out.UserID = value7
 	return out, nil
 }
 
