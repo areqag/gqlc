@@ -93,7 +93,7 @@ func TestFoldPreservesTokens(t *testing.T) {
 // checks the raised DFA-edge bound and, for one rune per class in each table,
 // the symbol the lexer is shown. Class 0 is probed with U+FFFD and with an
 // invalid byte, which decodes to it. Whether the parsers read through Stream at
-// all is TestEveryLexerReadsThroughFold's.
+// all is TestEveryLexerIsBuiltHere's.
 func TestStreamFoldsEveryClass(t *testing.T) {
 	require.Equal(t, lexfold.MaxDFAEdge, antlr.LexerATNSimulatorMaxDFAEdge)
 	probes := map[uint8][]string{0: {"�", "\x9f"}}
