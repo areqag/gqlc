@@ -1,6 +1,8 @@
 package gql_test
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -36,4 +38,39 @@ func TestLexerErrorOrder(t *testing.T) {
 			require.True(t, strings.HasPrefix(err.Error(), tc.want), "got %q, want prefix %q", err, tc.want)
 		})
 	}
+}
+
+// TestParseWritesNothingToStderr pins that a lexer error reaches the caller
+// only as Parse's error. ANTLR gives every lexer a console listener that
+// prints each error to os.Stderr; lexonce.Lex replaces the lexer's listeners
+// with its recorder, and without that the answers stay right and every
+// refused character prints a line over gqlc's own output (bd gqlc-jjot2.42,
+// mutation M6 of the gqlc-jjot2.38 review).
+func TestParseWritesNothingToStderr(t *testing.T) {
+	for _, src := range []string{"CREATE PROPERTY GRAPH TYPE T AS { (:A) } #", "#", "\x9f\x9f", "\"\x9f"} {
+		t.Run(src, func(t *testing.T) {
+			var err error
+			printed := stderrOf(t, func() { _, err = gql.New().Parse(strings.NewReader(src)) })
+			require.Error(t, err, "the source has a lexer error")
+			require.Empty(t, printed, "Parse must answer its caller and say nothing to anyone else")
+		})
+	}
+}
+
+// stderrOf runs fn with os.Stderr redirected and returns what it wrote. The
+// writer is closed before the read: fn is synchronous and a grammar diagnostic
+// fits the pipe buffer, so the read then terminates.
+func stderrOf(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	saved := os.Stderr
+	os.Stderr = w
+	fn()
+	os.Stderr = saved
+	require.NoError(t, w.Close())
+	printed, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	return string(printed)
 }

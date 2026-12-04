@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("#invalid/schemas/certificate.gql\nMATCH (erson) RETURN a ORDER BY size([ph (\\R]ath = (aS]->=[[a\b\x00\x7fd[[[[f\xc8\x7f\x9b6>1^\x11+\x00\x00\x03\xe8a[[[[[E[[[[a[[[[[[[[d[[a[[[[+[[[\xe8a[[[[[[[[9[[[\x11a[[[[\x02\x187\xed-\x1f\xb0\xf0[d[[[[Ia[[[[[[[[d[[[[[[[[")
