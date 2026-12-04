@@ -147,25 +147,27 @@ func (q *queries) KeyGrants(ctx context.Context) ([]KeyGrantsRow, error) {
 	return out, nil
 }
 
-const createKeyQueryText = `CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, url_path: $url_path})`
+const createKeyQueryText = `CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, id2fa: $id2fa, http2server: $http2server, url_path: $url_path})`
 
 type CreateKeyParams struct {
-	ID      int64
-	UserID  string
-	IP4Addr *string
-	HTTP2   *bool
-	URLPath *string
+	ID          int64
+	UserID      string
+	IP4Addr     *string
+	HTTP2       *bool
+	ID2fa       *string
+	HTTP2server *bool
+	URLPath     *string
 }
 
 // CreateKey executes the CreateKey query.
 //
-//	CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, url_path: $url_path})
+//	CREATE (k:ApiKey {id: $id, userId: $userId, ip4Addr: $ip4Addr, http2: $http2, id2fa: $id2fa, http2server: $http2server, url_path: $url_path})
 func (q *queries) CreateKey(ctx context.Context, arg CreateKeyParams) error {
 	stmt, err := q.cypherStmt("$gqlc$", createKeyQueryText, "v0 ag_catalog.agtype")
 	if err != nil {
 		return err
 	}
-	args, err := agtypeArgs(map[string]any{"id": arg.ID, "userId": arg.UserID, "ip4Addr": arg.IP4Addr, "http2": arg.HTTP2, "url_path": arg.URLPath})
+	args, err := agtypeArgs(map[string]any{"id": arg.ID, "userId": arg.UserID, "ip4Addr": arg.IP4Addr, "http2": arg.HTTP2, "id2fa": arg.ID2fa, "http2server": arg.HTTP2server, "url_path": arg.URLPath})
 	if err != nil {
 		return err
 	}

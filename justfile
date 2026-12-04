@@ -3030,11 +3030,14 @@ gh-orphans-close *args:
 # including `exclusions: generated: lax`, and every golden carries the generated
 # header, so golangci-lint is left the module's hand-written files (counted on
 # every run by check-goldens-unused, below). Build, vet and tidy hold the goldens
-# here; of the linter set, ONE linter does:
+# here; of the linter set, ONE linter and ONE staticcheck check do:
 #
 #   - ENFORCED on generated code: `unused`, by check-goldens-unused, which runs
 #     after this body. An unexported symbol the emitter emits with no caller
 #     reds this required check.
+#   - ENFORCED on generated code: staticcheck's ST1003 (naming), by
+#     check-goldens-st1003, which runs after that one, with one named
+#     exclusion for author-spelled query names (bd gqlc-pooqc).
 #   - NOT ENFORCED on generated code: every other linter in .golangci.yml, by
 #     decision. Measured 2026-09-20 at e2f02f06 and golangci-lint v2.13.1, with
 #     both of that recipe's locks lifted in a copy of the root config: the other
@@ -3073,7 +3076,7 @@ gh-orphans-close *args:
 #
 # check-codegen-external-tests runs ahead of the linter: both fail on the same
 # regression, and only the guard names the scan it protects (ADR 0026).
-test-codegen-fence: sweep-discovery-probes ensure-golangci check-codegen-external-tests && check-goldens-unused
+test-codegen-fence: sweep-discovery-probes ensure-golangci check-codegen-external-tests && check-goldens-unused check-goldens-st1003
     #!/usr/bin/env bash
     set -euo pipefail
     scope() { go run ./internal/tools/modscope "$@"; }
@@ -3358,6 +3361,218 @@ check-goldens-unused: sweep-discovery-probes ensure-golangci
     if [ "${fenced}" -eq 0 ]; then
         echo "error: discovery found no module besides the root, so \`unused\` read no golden" >&2
         echo "       (bd gqlc-ukzq); see the same refusal in test-codegen-fence." >&2
+        exit 1
+    fi
+
+# staticcheck's ST1003 (Go naming: initialisms, underscores) over the goldens
+# (bd gqlc-pooqc). Runs after check-goldens-unused, for the same reason that
+# one runs after the fence body.
+#
+# What it holds: every Go identifier gqlc DERIVES — entity, field, Params and
+# Row names, edge-label types, the methods' receivers — is spelled the way
+# ST1003 asks of a hand-written name. internal/codegen/names.go is where that
+# spelling is made; before this recipe it was witnessed once, by hand, in PR
+# #3088, and a regression there (ip4Addr giving Ip4Addr, which that PR's review
+# found) regenerates into goldens that compile, vet and pass every other gate.
+#
+# THE HEADER IS STRIPPED IN THE COPY. staticcheck drops findings in a file
+# carrying the `// Code generated ... DO NOT EDIT.` header on its own account:
+# with golangci's `exclusions.generated: disable` and the header in place this
+# run reported 0 findings over the goldens, and 31 with it stripped (measured
+# 2026-12-03, golangci-lint v2.15.0). There is no setting to lift, unlike the
+# two locks check-goldens-unused lifts, so the line is removed from the copy.
+#
+# ONE EXCLUSION, NAMED: identifiers the query author spelled. A query's
+# `// name:` annotation is its method name verbatim (queryfile, spec §4.1), and
+# gqlc keeps it verbatim on purpose, so `// name: PersonById` emits a method
+# PersonById, a const personByIdQueryText and a type PersonByIdRow, and ST1003
+# names all three. A finding is excused only if its identifier is EXACTLY one of
+# those three forms of a name annotated in the same fixture directory as the
+# golden it is in, and only for its own kind (method, const, type). Anything
+# else is reported, including a derived form not in that list — a Params type
+# named after a query, say — which is to be added here deliberately rather than
+# matched by a looser rule. The annotation pattern below copies the one in
+# internal/queryfile/parse.go; a name it fails to read stays unexcused, so a
+# drift between the two reddens this gate rather than widening it.
+#
+# What it does NOT reach (2026-12-03; a floor, not a census): any ST1003 rule
+# the default config does not enable; an identifier no fixture produces — the
+# mangle is held only for the inputs the fixtures feed it, which is why
+# initialism_spelling exists; and names.go's plural rule (ids2 → IDs2), which
+# ST1003 does not ask for (Ids2 passes it), so nothing here holds it.
+#
+# The copy is made and reaped by .github/scripts/goldens-unused-scratch.sh,
+# exactly as check-goldens-unused's is; read the account there. This recipe
+# makes one golangci-lint run per module.
+[private]
+check-goldens-st1003: sweep-discovery-probes ensure-golangci
+    #!/usr/bin/env bash
+    set -euo pipefail
+    scope() { go run ./internal/tools/modscope "$@"; }
+
+    modules_raw="$(scope modules)" || exit 1
+    declared_raw="$(scope declared)" || exit 1
+    taglist="$(printf '%s\n' "${declared_raw}" | sed '/^$/d' | paste -sd,)"
+
+    copy_tool=.github/scripts/goldens-unused-scratch.sh
+    "${copy_tool}" sweep {{ quote(scratch_root) }} \
+        || echo "warning: ${copy_tool} sweep exited $? over {{ scratch_root }}; nothing was reaped (bd gqlc-7hyt)" >&2
+    scratch="$("${copy_tool}" new {{ quote(scratch_root) }} "$$")"
+    trap 'rm -rf "${scratch}"' EXIT
+
+    {
+        printf 'version: "2"\nrun:\n  build-tags: [%s]\n' "${taglist}"
+        printf 'linters:\n  default: none\n  enable: [staticcheck]\n'
+        printf '  settings:\n    staticcheck:\n      checks: ["ST1003"]\n'
+        printf '  exclusions:\n    generated: disable\n'
+    } >"${scratch}/st1003.yml"
+
+    header_re='^// Code generated .* DO NOT EDIT\.$'
+    annotation_re='^//[[:space:]]*name:[[:space:]]*([^[:space:]]+)[[:space:]]+:[^[:space:]]+[[:space:]]*$'
+    finding_re='^(.+)/golden/[^/]+/[^/]+\.go:[0-9]+:[0-9]+: ST1003: (method|const|type) ([A-Za-z0-9]+) should be [A-Za-z0-9]+ \(staticcheck\)$'
+    witness=FenceWitnessUrl
+
+    # The query names annotated in one fixture directory, space-delimited and
+    # padded so a membership test compares whole names.
+    names_of() {
+        local raw
+        raw="$(grep -rhE --exclude-dir=golden "${annotation_re}" "${1}" \
+            | sed -E "s|${annotation_re}|\\1|" | paste -sd' ')" || true
+        printf ' %s ' "${raw}"
+    }
+
+    # Excused iff the identifier is exactly the form `kind` derives from a
+    # query name annotated in `dir`.
+    excused() {
+        local dir="${1}" kind="${2}" ident="${3}" name names
+        names="$(names_of "${dir}")"
+        case "${kind}" in
+            method) name="${ident}" ;;
+            const)  name="${ident%QueryText}"; name="${name^}"
+                    [ "${ident}" = "${name,}QueryText" ] || return 1 ;;
+            type)   name="${ident%Row}"; [ "${name}" != "${ident}" ] || return 1 ;;
+            *)      return 1 ;;
+        esac
+        [ -n "${name}" ] && [[ "${names}" == *" ${name} "* ]]
+    }
+
+    fenced=0
+    while IFS= read -r m; do
+        case "${m}" in ""|".") continue ;; esac
+        fenced=$((fenced + 1))
+        mkdir -p "${scratch}/$(dirname "${m}")"
+        cp -R "${m}" "${scratch}/${m}"
+
+        generated_raw="$(grep -rlE --include='*.go' "${header_re}" "${scratch}/${m}")" || true
+        stripped=0
+        while IFS= read -r f; do
+            [ -n "${f}" ] || continue
+            sed -i -E "\\|${header_re}|d" "${f}"
+            stripped=$((stripped + 1))
+        done <<<"${generated_raw}"
+        if grep -rqE --include='*.go' "${header_re}" "${scratch}/${m}"; then
+            echo "error: a generated header survived the strip in the copy of ${m}, so staticcheck" >&2
+            echo "       would skip that file and this gate would pass over it (bd gqlc-pooqc)." >&2
+            exit 1
+        fi
+
+        # WITNESS: an exported func with a misspelled initialism, appended to one
+        # file of EVERY golden package, which this run has to report once per
+        # package and must not excuse. It says the strip worked, the check is
+        # on, no package dropped out of the load (an undeclared build tag, say),
+        # and the exclusion did not swallow a name merely for sitting in a
+        # fixture with queries. The package set is read off the copy, not
+        # counted once and written down.
+        declare -A want=() seen=()
+        pkgs_raw="$(find "${scratch}/${m}" -path '*/golden/*' -name '*.go' -printf '%h\n' | LC_ALL=C sort -u)"
+        while IFS= read -r d; do
+            [ -n "${d}" ] || continue
+            f="$(find "${d}" -maxdepth 1 -name '*.go' ! -name '*_test.go' | LC_ALL=C sort | sed -n 1p)"
+            [ -n "${f}" ] || continue
+            printf '\nfunc %s() {}\n' "${witness}" >>"${f}"
+            want["${d#"${scratch}/"}"]=1
+        done <<<"${pkgs_raw}"
+        if [ "${#want[@]}" -eq 0 ]; then
+            echo "error: ${m} holds no golden package, so the witness has nowhere to go and" >&2
+            echo "       this gate would read no emitted code (bd gqlc-pooqc)." >&2
+            exit 1
+        fi
+
+        # Findings are read from a file rather than stdout: lint-lock.sh retries
+        # a run that met another holder, and each refused attempt prints to
+        # stdout. The file is the last attempt's alone.
+        # Its stdout is kept aside and shown only on a refusal: on a pass it is
+        # golangci's own count, witnesses and excused findings included, which
+        # reads as a contradiction above this recipe's "0 issues".
+        findings="${scratch}/st1003.txt"
+        rm -f "${findings}"
+        lint_rc=0
+        (cd "${scratch}/${m}" && GOLANGCI_LINT_CACHE="${scratch}/cache" \
+            {{ quote(lint_lock) }} {{ quote(golangci) }} run -c "${scratch}/st1003.yml" \
+            --max-issues-per-linter 0 --max-same-issues 0 \
+            --output.text.path "${findings}" \
+            --output.text.print-issued-lines=false --output.text.colors=false) \
+            >"${scratch}/st1003.stdout" || lint_rc=$?
+        if [ "${lint_rc}" -ne 1 ] || [ ! -f "${findings}" ]; then
+            echo "error: golangci-lint exited ${lint_rc} over the copy of ${m}; 1 (issues found)," >&2
+            echo "       with its findings written, is the only answer this gate can read, since" >&2
+            echo "       the witness is always there (bd gqlc-pooqc). Its stdout:" >&2
+            sed 's/^/         /' "${scratch}/st1003.stdout" >&2
+            exit 1
+        fi
+        lint_out="$(cat "${findings}")"
+
+        excused_n=0
+        unexplained=()
+        while IFS= read -r line; do
+            case "${line}" in "") continue ;; esac
+            if [[ "${line}" =~ ^[0-9]+\ issues:$ ]] || [[ "${line}" =~ ^\*\ staticcheck:\ [0-9]+$ ]]; then
+                continue
+            fi
+            if [[ "${line}" =~ ${finding_re} ]]; then
+                dir="${BASH_REMATCH[1]}" kind="${BASH_REMATCH[2]}" ident="${BASH_REMATCH[3]}"
+                if excused "${scratch}/${dir}" "${kind}" "${ident}"; then
+                    excused_n=$((excused_n + 1))
+                    continue
+                fi
+            fi
+            case "${line}" in
+                *": ST1003: func ${witness} should be "*)
+                    d="$(dirname "${line%%:*}")"
+                    if [ -n "${want[${d}]+set}" ] && [ -z "${seen[${d}]+set}" ]; then
+                        seen["${d}"]=1
+                        continue
+                    fi
+                    ;;
+            esac
+            unexplained+=("${line}")
+        done <<<"${lint_out}"
+
+        if [ "${#seen[@]}" -ne "${#want[@]}" ]; then
+            echo "error: func ${witness} was appended to all ${#want[@]} golden packages in the copy" >&2
+            echo "       of ${m} and ST1003 named it in ${#seen[@]}, so some generated code is not" >&2
+            echo "       visible to this run, or ST1003 is off (bd gqlc-pooqc). Not named in:" >&2
+            for d in "${!want[@]}"; do
+                [ -n "${seen[${d}]+set}" ] || echo "         ${d}"
+            done | LC_ALL=C sort >&2
+            exit 1
+        fi
+        if [ "${#unexplained[@]}" -ne 0 ]; then
+            echo "error: ST1003 over the goldens of ${m} (bd gqlc-pooqc). Each identifier below is" >&2
+            echo "       one gqlc derived and spelled differently from what ST1003 asks of a" >&2
+            echo "       hand-written name; the paths are the goldens'. The fix is in" >&2
+            echo "       internal/codegen/names.go, then a regenerate. An identifier that is" >&2
+            echo "       author-spelled rather than derived belongs in this recipe's exclusion," >&2
+            echo "       by its exact derived form, not by a wider rule." >&2
+            printf '%s\n' "${unexplained[@]}" | sed 's/^/         /' >&2
+            exit 1
+        fi
+        echo "ST1003 over goldens: ${m}, ${stripped} generated files read, ${excused_n} findings excused as author-spelled // name: forms, witness named in ${#seen[@]} of ${#want[@]} golden packages, 0 issues"
+    done <<<"${modules_raw}"
+
+    if [ "${fenced}" -eq 0 ]; then
+        echo "error: discovery found no module besides the root, so ST1003 read no golden" >&2
+        echo "       (bd gqlc-pooqc); see the same refusal in test-codegen-fence." >&2
         exit 1
     fi
 

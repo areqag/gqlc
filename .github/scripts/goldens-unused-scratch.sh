@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Makes and reaps the scratch copy `just check-goldens-unused` lints (bd
-# gqlc-7hyt). That recipe removes its copy in an EXIT trap, and a trap cannot
+# gqlc-7hyt), and the one `just check-goldens-st1003` lints (bd gqlc-pooqc),
+# which makes one golangci-lint run per module and so sits inside the stale
+# threshold below. That recipe removes its copy in an EXIT trap, and a trap cannot
 # run under SIGKILL, which is how a session on the dev host ends when a quota
 # wall or a stall watchdog takes it. Measured 2026-09-20: SIGKILL of the recipe's
 # shell, and separately of its whole process group, mid-lint left the copy

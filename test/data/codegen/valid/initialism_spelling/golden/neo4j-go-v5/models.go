@@ -11,12 +11,14 @@ import (
 
 // APIKey corresponds to the ApiKey node type.
 type APIKey struct {
-	HTTP2    *bool
-	ID       int64
-	Identity *string
-	IP4Addr  *string
-	URLPath  *string
-	UserID   string
+	HTTP2       *bool
+	HTTP2server *bool
+	ID          int64
+	ID2fa       *string
+	Identity    *string
+	IP4Addr     *string
+	URLPath     *string
+	UserID      string
 }
 
 // decodeAPIKey decodes a driver dbtype.Node into a APIKey struct,
@@ -41,11 +43,25 @@ func decodeAPIKey(node dbtype.Node) (APIKey, error) {
 		}
 		out.HTTP2 = &s
 	}
+	if v, ok := node.Props["http2server"]; ok {
+		s, ok := v.(bool)
+		if !ok {
+			return APIKey{}, fmt.Errorf("decode APIKey.HTTP2server: property %q: expected bool, got %T", "http2server", v)
+		}
+		out.HTTP2server = &s
+	}
 	value0, err := neo4j.GetProperty[int64](node, "id")
 	if err != nil {
 		return APIKey{}, fmt.Errorf("decode APIKey.ID: %w", err)
 	}
 	out.ID = value0
+	if v, ok := node.Props["id2fa"]; ok {
+		s, ok := v.(string)
+		if !ok {
+			return APIKey{}, fmt.Errorf("decode APIKey.ID2fa: property %q: expected string, got %T", "id2fa", v)
+		}
+		out.ID2fa = &s
+	}
 	if v, ok := node.Props["identity"]; ok {
 		s, ok := v.(string)
 		if !ok {
