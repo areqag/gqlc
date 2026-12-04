@@ -47,6 +47,12 @@ inputs:
       or its dependencies ride a key that cannot see them change.
     required: false
     default: ""
+  save:
+    description: >-
+      "false" makes this job restore only, even on master. Every other job
+      saves only when it runs on refs/heads/master; see the cache steps below.
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -86,9 +92,32 @@ runs:
     # run share a run_id: with run_id alone they race to save one key, the
     # fastest (least-built) job wins the reservation, and the test job's cache
     # — the one worth keeping — is the one that gets refused. Per-job lineages
-    # cost more storage; GitHub's 10GB LRU evicts the dead run-id tails first.
-    - name: restore the Go toolchain, module and build caches
+    # cost more storage, so only master saves (bd gqlc-ojxeb).
+    #
+    # A PR or merge-queue run saves into its own ref's scope, which no other
+    # ref can restore. Measured 2026-12-04 04:13 UTC: 19 entries, 10.68 GB,
+    # of which 17 entries / 9.39 GB were refs/pull/3107/merge alone (two
+    # runs of one PR) — over the 10 GB repo limit, so LRU evicted master's
+    # entries, the only ones every PR can restore. So off master this step is
+    # restore-only; PRs restore master's lineage through the same keys.
+    #
+    # The two steps differ only in `uses:` and `if:`. actions/cache@v4 saves
+    # in its post step, at job end, after the build; a composite action has
+    # no other way to put a save there. Keep their `with:` blocks identical.
+    - name: restore the Go toolchain, module and build caches (master saves at job end)
+      if: inputs.save == 'true' && github.ref == 'refs/heads/master'
       uses: actions/cache@v4
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: gotoolchain-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ hashFiles('go.sum') }}${{ inputs.cache-key-suffix }}-${{ github.job }}-${{ github.run_id }}
+        restore-keys: |
+          gotoolchain-${{ runner.os }}-${{ steps.pin.outputs.version }}-${{ hashFiles('go.sum') }}${{ inputs.cache-key-suffix }}-${{ github.job }}-
+          gotoolchain-${{ runner.os }}-${{ steps.pin.outputs.version }}-
+    - name: restore the Go toolchain, module and build caches (restore only)
+      if: inputs.save != 'true' || github.ref != 'refs/heads/master'
+      uses: actions/cache/restore@v4
       with:
         path: |
           ~/go/pkg/mod

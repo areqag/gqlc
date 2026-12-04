@@ -54,7 +54,11 @@ jobs:
       matrix: ${{ steps.list.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+      # Restore only: a nightly save here would compete with CI's master
+      # lineages for the repo's 10 GB cache (bd gqlc-ojxeb).
       - uses: ./.github/actions/setup-go
+        with:
+          save: "false"
       - uses: ./.github/actions/setup-just
       - name: discover the fuzz targets
         id: list
@@ -84,10 +88,10 @@ jobs:
     env:
       NAME: ${{ matrix.name }}
       # The engine's corpus root for every fuzz recipe. Kept out of GOCACHE,
-      # which setup-go saves under one key per job id that every leg shares:
-      # there the first leg to save would carry its corpus into every other
-      # leg's next restore, and a "Cache restored" line below would no longer
-      # be the only way a corpus arrives. Go skips dot directories in ./...,
+      # which setup-go caches under one key per job id that every leg shares:
+      # were that cache ever saved from here, the first leg to save would
+      # carry its corpus into every other leg's next restore, and a "Cache
+      # restored" line below would no longer be the only way a corpus arrives. Go skips dot directories in ./...,
       # so fuzz-list does not walk it.
       GQLC_FUZZ_CACHEDIR: ${{ github.workspace }}/.fuzz-engine
     steps:
@@ -97,6 +101,7 @@ jobs:
       - uses: ./.github/actions/setup-go
         with:
           cache-key-suffix: -${{ hashFiles('test/data/codegen/go.sum') }}
+          save: "false"
       - uses: ./.github/actions/setup-just
 
       # Per target, rolling key (§8.4). actions/cache saves only on a primary
