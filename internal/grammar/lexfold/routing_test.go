@@ -120,4 +120,6 @@ func TestLexerRefusesOtherTable(t *testing.T) {
 	require.Panics(t, func() { lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)) })
 	require.NotPanics(t, func() { lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)) })
 	require.NotPanics(t, func() { lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.GQL)) })
+	require.IsType(t, &lexfold.Stream{}, lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)).GetInputStream())
+	require.IsType(t, &lexfold.Stream{}, lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.GQL)).GetInputStream())
 }
