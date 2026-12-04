@@ -18,20 +18,15 @@ import "github.com/antlr4-go/antlr/v4"
 // twice what the same bytes nested 64 deep do (bd gqlc-jjot2.31 notes).
 const MaxDepth = 128
 
-// TooDeep lexes lex's whole input and returns the first token that opens a
-// bracket past MaxDepth, or nil when none does. It counts the ( [ { each token
-// type's literal spells, so a compound token such as GQL's '<-[' opens one;
-// a closer below depth 0 is ignored, so leading closers buy no extra depth.
-//
-// lex's error listeners are removed: lexical errors are the real parse's to
-// report, in its own order. The input is rewound to its start afterwards, so
-// the caller lexes it again with a fresh lexer.
-func TooDeep(lex antlr.Lexer) antlr.Token {
-	lex.RemoveErrorListeners()
-	defer lex.GetInputStream().Seek(0)
-	delta := deltas(lex.GetLiteralNames())
+// TooDeep returns the first of toks that opens a bracket past MaxDepth, or nil
+// when none does. literalNames is the lexer's GetLiteralNames. It counts the
+// ( [ { each token type's literal spells, so a compound token such as GQL's
+// '<-[' opens one; a closer below depth 0 is ignored, so leading closers buy no
+// extra depth.
+func TooDeep(literalNames []string, toks []antlr.Token) antlr.Token {
+	delta := deltas(literalNames)
 	depth := 0
-	for t := lex.NextToken(); t.GetTokenType() != antlr.TokenEOF; t = lex.NextToken() {
+	for _, t := range toks {
 		typ := t.GetTokenType()
 		if typ < 0 || typ >= len(delta) {
 			continue

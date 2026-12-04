@@ -8,6 +8,7 @@ import (
 
 	"github.com/areqag/gqlc/internal/grammar/gql/gen"
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/areqag/gqlc/internal/grammar/lexonce"
 	"github.com/areqag/gqlc/internal/grammar/nesting"
 	"github.com/areqag/gqlc/internal/schema"
 )
@@ -38,27 +39,28 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 // Loader share one reading of a file and differ only in what they do with a
 // reference.
 func parse(r io.Reader) (rawSchema, error) {
-	in := lexfold.NewStream(r, lexfold.GQL)
-	if t := nesting.TooDeep(lexfold.NewGQLLexer(in)); t != nil {
+	lex := lexfold.NewGQLLexer(lexfold.NewStream(r, lexfold.GQL))
+	lexed := lexonce.Lex(lex)
+	if t := nesting.TooDeep(lex.GetLiteralNames(), lexed.Tokens); t != nil {
 		return rawSchema{}, fmt.Errorf("%w: bracket at %d:%d opens past depth %d", ErrNestingTooDeep, t.GetLine(), t.GetColumn(), nesting.MaxDepth)
 	}
-	if t := prefixRunTooLong(lexfold.NewGQLLexer(in)); t != nil {
+	if t := prefixRunTooLong(lexed.Tokens); t != nil {
 		return rawSchema{}, fmt.Errorf("%w: operator at %d:%d extends a run past %d", ErrPrefixRunTooLong, t.GetLine(), t.GetColumn(), maxPrefixRun)
 	}
-	if t := pathRunTooLong(lexfold.NewGQLLexer(in)); t != nil {
+	if t := pathRunTooLong(lexed.Tokens); t != nil {
 		return rawSchema{}, fmt.Errorf("%w: separator at %d:%d takes a path past %d", ErrPathTooLong, t.GetLine(), t.GetColumn(), maxPathRun)
 	}
-	lex := lexfold.NewGQLLexer(in)
-	ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-	gp := gen.NewGQLParser(ts)
 
 	// The listener is the single error sink: it captures lexer/parser syntax
 	// errors (SyntaxError) and the collection errors raised during the walk, all
 	// on l.err. walk then surfaces the first of them — including "no graph type"
-	// via ExitGqlProgram — and resolution runs only on a clean walk.
-	l := newListener(ts)
-	lex.RemoveErrorListeners()
-	lex.AddErrorListener(l)
+	// via ExitGqlProgram — and resolution runs only on a clean walk. The lexer's
+	// errors reach it through the token source, in the order a live lexer would
+	// have raised them.
+	l := newListener(nil)
+	ts := antlr.NewCommonTokenStream(lexed.Source(l, func() bool { return l.err != nil }), antlr.TokenDefaultChannel)
+	l.ts = ts
+	gp := gen.NewGQLParser(ts)
 	gp.RemoveErrorListeners()
 	gp.AddErrorListener(l)
 

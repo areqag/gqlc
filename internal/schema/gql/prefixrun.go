@@ -11,8 +11,8 @@ import (
 // corpora excluded), the longest run is 1.
 const maxPrefixRun = 32
 
-// prefixRunTooLong lexes lex's whole input and returns the token that extends a
-// run of consecutive prefix operators past maxPrefixRun, or nil when none does.
+// prefixRunTooLong returns the token in toks that extends a run of consecutive
+// prefix operators past maxPrefixRun, or nil when none does.
 //
 // The bound exists for time. Each of + - NOT ! opens a right-recursive
 // alternative in GQL.g4 (valueExpression, numericValueExpression,
@@ -22,14 +22,9 @@ const maxPrefixRun = 32
 // '[' or '(' or a property map, 2000 '+' took 0.7 to 3.6 s and 16000 took 42 s
 // (bd gqlc-jjot2.32). An operand anywhere in the run settles the decision, so
 // only an unbroken run is counted; hidden-channel tokens do not break one.
-//
-// lex's error listeners are removed, since lexical errors are the real parse's
-// to report, and its input is rewound to the start for the caller to lex again.
-func prefixRunTooLong(lex *gen.GQLLexer) antlr.Token {
-	lex.RemoveErrorListeners()
-	defer lex.GetInputStream().Seek(0)
+func prefixRunTooLong(toks []antlr.Token) antlr.Token {
 	run := 0
-	for t := lex.NextToken(); t.GetTokenType() != antlr.TokenEOF; t = lex.NextToken() {
+	for _, t := range toks {
 		if t.GetChannel() != antlr.TokenDefaultChannel {
 			continue
 		}
