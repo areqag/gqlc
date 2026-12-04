@@ -68,7 +68,7 @@ Evidence lines, as the driver printed them:
 - R4c: `parser_test.go:3738: parameter "p" is not deduped in "MATCH (n:Person) DELETE nodes($p)\n"`
 - R4d: `fuzz_test.go:106: property marshal: Parse("MATCH (a:Person) WITH count(a) AS n RETURN n\n") returned a Query json.Marshal refuses: json: error calling MarshalJSON for type *query.StatementKind: planted: R4d`
 - R4e: `fuzz_test.go:92: property determinism: two Parse calls on "MATCH (a:Person) WITH count(a) AS n RETURN n\n" disagree:`
-- R5: `fuzz_test.go:101: property error class: Parse("MATCH (n) RETURN 'bug:x'") returned a bug error: unbound variable: bug:x`
+- R5: ``fuzz_test.go:101: property error class: Parse("MATCH (n) RETURN `bug:x`") returned a bug error: unbound variable: bug:x``
 
 ## The diffs
 

@@ -80,9 +80,9 @@ func stderrOf(t *testing.T, fn func()) string {
 // TestParseStopsAtTheFirstError pins the cut without a clock: once the
 // listener holds an error the token source hands the parser EOF, so what Parse
 // allocates beyond lexing the source does not grow with the tokens after the
-// first error. Measured 2026-12-04 at 7db8677d: flat at 377 and 117 with the
-// cut, 418 to 4392 and 171 to 4145 without it, from 10 to 1000 trailing ", a"
-// (bd gqlc-jjot2.42).
+// first error. Measured 2026-12-04 at 217a03ea on the two heads below: flat at
+// 420 and 336-337 with the cut, 460 to 4434 and 705 to 37288 without it, from
+// 10 to 1000 trailing ", a" (bd gqlc-jjot2.42).
 func TestParseStopsAtTheFirstError(t *testing.T) {
 	for _, tc := range []struct{ name, head string }{
 		{"a parser error first", "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: INT }) ) "},
