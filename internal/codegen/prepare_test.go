@@ -1,8 +1,10 @@
 package codegen_test
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"maps"
@@ -2253,6 +2255,8 @@ func TestPhaseAAdmitNamesTheByteItRefuses(t *testing.T) {
 		{"NUL", "\x00", `has a NUL in its source text`},
 		{"lone invalid byte", "\xff", `is not valid UTF-8`},
 		{"truncated UTF-8 sequence", "\xc3(", `is not valid UTF-8`},
+		{"form feed", "\f", `has a form feed in its source text`},
+		{"byte order mark", "\uFEFF", `has a byte order mark (U+FEFF) in its source text`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := codegen.Prepare(codegen.Input{
@@ -2269,7 +2273,7 @@ func TestPhaseAAdmitNamesTheByteItRefuses(t *testing.T) {
 	}
 }
 
-// TestARawStringLiteralChangesNoTextPrepareAdmits is the fence over the four
+// TestARawStringLiteralChangesNoTextPrepareAdmits is the fence over the
 // refusals above it. Both backends emit SourceText through a Go RAW string
 // literal, and the byte that hurts is not the one such a literal cannot hold
 // but the one it holds DIFFERENTLY: a carriage return is dropped from the
@@ -2292,6 +2296,10 @@ func TestPhaseAAdmitNamesTheByteItRefuses(t *testing.T) {
 //	           now gets one (bd gqlc-32n53). Pinned by name AND by that
 //	           answer, so both a byte joining the bucket and a refusal
 //	           leaving one already in it fail here.
+//	unstable — parses and round-trips, but go/format is not a fixpoint on
+//	           the emission, so the generated file is not gofmt-clean.
+//	           Prepare must REFUSE it. \f is the only member, and only
+//	           in a run of two (bd gqlc-jjot2.41); Prepare refuses any.
 func TestARawStringLiteralChangesNoTextPrepareAdmits(t *testing.T) {
 	// Emission does not parse → whether Prepare refuses it. NUL is a
 	// documented implementation restriction on Go source; the last two are a
@@ -2299,11 +2307,14 @@ func TestARawStringLiteralChangesNoTextPrepareAdmits(t *testing.T) {
 	// UTF-8. All four are refused, so this map no longer distinguishes
 	// members — it is the roster the sweep checks it reached, and the
 	// per-byte MESSAGES are pinned by the test above.
-	unparseable := map[string]bool{"`": true, "\x00": true, "\xff": true, "\xc3(": true}
+	unparseable := map[string]bool{"`": true, "\x00": true, "\xff": true, "\xc3(": true, "\uFEFF": true}
 
-	var carried, changed, unparsed int
+	var carried, changed, unparsed, unstable int
 	for _, mid := range rawLiteralCandidates() {
-		text := "MATCH (p:Person)" + mid + "RETURN 1"
+		// Each candidate twice: one form feed leaves go/format stable and
+		// two in a row do not (measured 2026-12-03), so a run is the shape
+		// that finds a byte whose harm needs company.
+		text := "MATCH (p:Person)" + mid + mid + "RETURN 1"
 
 		emitted, parses := rawLiteralValue(text)
 		_, err := codegen.Prepare(codegen.Input{
@@ -2331,6 +2342,11 @@ func TestARawStringLiteralChangesNoTextPrepareAdmits(t *testing.T) {
 			require.ErrorIs(t, err, codegen.ErrOutOfC6Scope,
 				"a raw string literal silently changes %q, so the emitted constant would not be the query that "+
 					"was parsed and resolved, yet Prepare admits it", mid)
+		case !gofmtStable(text):
+			unstable++
+			require.ErrorIs(t, err, codegen.ErrOutOfC6Scope,
+				"emitting %q leaves a file go/format is not a fixpoint on, so the output is not gofmt-clean, "+
+					"yet Prepare admits it", mid)
 		default:
 			carried++
 			require.NoError(t, err, "a raw string literal carries %q unchanged, so nothing justifies refusing it", mid)
@@ -2341,19 +2357,40 @@ func TestARawStringLiteralChangesNoTextPrepareAdmits(t *testing.T) {
 	// while passing, so each bucket is pinned occupied.
 	require.NotZero(t, carried, "no candidate round-tripped; the harness is not reaching the emission")
 	require.Equal(t, 1, changed, "the carriage return should be the only byte a raw literal silently changes")
+	require.Equal(t, 1, unstable, "the form feed should be the only byte go/format is unstable on")
 	require.Len(t, unparseable, unparsed, "every pinned unparseable byte should have been reached")
 }
 
 // rawLiteralCandidates is every ASCII rune plus the non-ASCII shapes a raw
 // literal or the Go source encoding could treat specially: an invalid byte, a
-// truncated UTF-8 sequence, an accented rune, an astral rune, and a
-// zero-width space.
+// truncated UTF-8 sequence, an accented rune, an astral rune, a zero-width
+// space, a byte order mark, and the three Unicode line breaks.
 func rawLiteralCandidates() []string {
-	out := make([]string, 0, 0x80+5)
+	out := make([]string, 0, 0x80+9)
 	for r := rune(0); r < 0x80; r++ {
 		out = append(out, string(r))
 	}
-	return append(out, "\xff", "\xc3(", "é", "\U0001F600", "\u200b")
+	return append(out, "\xff", "\xc3(", "é", "\U0001F600", "\u200b", "\uFEFF", "\u0085", "\u2028", "\u2029")
+}
+
+// gofmtStable emits text the way both backends do, into a raw string constant
+// and into the doc comment of the method after it, and reports whether
+// go/format is a fixpoint on its own output there. Two form feeds in a row in
+// the literal are the case it exists for: format's first pass glues the
+// following comment onto the const line and its second moves it back.
+func gofmtStable(text string) bool {
+	var b strings.Builder
+	b.WriteString("package p\n\nconst x = `" + text + "`\n\n// F executes the F query.\n//\n")
+	for _, line := range strings.Split(text, "\n") {
+		b.WriteString("//   " + line + "\n")
+	}
+	b.WriteString("func F() {}\n")
+	once, err := format.Source([]byte(b.String()))
+	if err != nil {
+		return false
+	}
+	twice, err := format.Source(once)
+	return err == nil && bytes.Equal(once, twice)
 }
 
 // rawLiteralValue emits text into a raw string literal, parses the result, and
