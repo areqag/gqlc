@@ -41,7 +41,7 @@ type parseResult struct {
 //
 //   - property zero on error: a non-nil error comes with the zero Query;
 //   - property error class: an error is a cypher sentinel or a syntax error,
-//     never a plain error and never one carrying the "bug:" marker;
+//     never a plain error and never a fuzzkit.Bug;
 //   - property model invariants: a parsed Query satisfies parser_test.go's
 //     assertReferentialIntegrity, assertNamedBindingsUnique and
 //     assertParametersDeduped;
@@ -97,7 +97,7 @@ func FuzzCypherParse(f *testing.F) {
 				t.Fatalf("property zero on error: Parse(%q) failed with %v but returned a non-zero Query %#v",
 					src, first.err, first.q)
 			}
-			if c := classify(src, first.err); c != fuzzkit.ClassSentinel && c != fuzzkit.ClassSyntax {
+			if c := classify(first.err); c != fuzzkit.ClassSentinel && c != fuzzkit.ClassSyntax {
 				t.Fatalf("property error class: Parse(%q) returned a %s error: %v", src, c, first.err)
 			}
 			return
@@ -148,12 +148,9 @@ func isSyntaxError(err error) bool {
 	return strings.HasPrefix(err.Error(), "syntax error at ")
 }
 
-// classify reads a Parse error. The parser quotes the offending token, or a
-// name from the query, in its messages, so it is classified against the input
-// that produced it: an input spelling "bug:" can echo the marker with no fail
-// site having written it (gqlc-jjot2.18).
-func classify(src string, err error) fuzzkit.ErrClass {
-	return fuzzkit.ClassifyInputError(src, err, isSyntaxError, cypher.AllSentinels()...)
+// classify reads a Parse error over the package's sentinels and syntax shape.
+func classify(err error) fuzzkit.ErrClass {
+	return fuzzkit.ClassifyError(err, isSyntaxError, cypher.AllSentinels()...)
 }
 
 // seedQueryFileBodies adds each query of every annotated query file matching

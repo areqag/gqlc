@@ -227,11 +227,12 @@ them:
   results must be `reflect.DeepEqual` (or byte-equal for `[]File`). Pure
   functions that disagree with themselves are findings.
 - **Sentinel classification.** `fuzzkit.ClassifyError(err, sentinels...)`
-  returns `sentinel`, `syntax`, `bug` or `plain`. A `bug` (an error whose
-  text carries "bug:" — the `codegenBug` and `resolver bug:` convention) is a
-  finding, and the marker is tested before the sentinels, so an internal bug
-  a fail site wrapped in a sentinel (a gofmt failure under
-  `codegen.ErrFormatFailure`) is still a bug. A `plain` error is a finding **unless** the target's row says
+  returns `sentinel`, `syntax`, `bug` or `plain`. A `bug` (an error in whose
+  chain some value implements `fuzzkit.Bug`, as AGE's `codegenBug` does) is a
+  finding, and the type is tested before the sentinels, so an internal bug a
+  fail site wrapped in a sentinel is still a bug. Until gqlc-jjot2.39 the class
+  was read from the text "bug:", which input echoed into messages forged
+  (gqlc-jjot2.18, gqlc-jjot2.39). A `plain` error is a finding **unless** the target's row says
   otherwise, in which case it is counted and reported in the step summary
   rather than failed; the first full run (§12, WP10) decides per class
   whether to promote it.
@@ -280,18 +281,15 @@ func Guard(t *testing.T, limit time.Duration, fn func())
 type ErrClass int
 const (ClassNil ErrClass = iota; ClassSentinel; ClassSyntax; ClassBug; ClassPlain)
 
-// ClassifyError: nil → ClassNil; text containing "bug:" → ClassBug; errors.Is
+// Bug is implemented by an error a fail site returns for a defect of its own.
+type Bug interface { error; InternalBug() }
+
+// ClassifyError: nil → ClassNil; a Bug in the chain → ClassBug; errors.Is
 // any of sentinels → ClassSentinel; isSyntax(err) → ClassSyntax; else ClassPlain.
 // isSyntax is a per-package predicate the caller passes, because what a syntax
 // error looks like is each parser's own (both parsers route ANTLR errors
 // through a listener; WP2/WP4 pin the shape).
 func ClassifyError(err error, isSyntax func(error) bool, sentinels ...error) ErrClass
-
-// ClassifyInputError is ClassifyError for an error produced from input by a
-// call that quotes its input in messages: when input contains "bug:", the
-// marker is not read, since the error may only be echoing it (gqlc-jjot2.18).
-// A fail site's own "bug:" on such an input is missed.
-func ClassifyInputError(input string, err error, isSyntax func(error) bool, sentinels ...error) ErrClass
 
 // Stream reads fuzz bytes as a sequence of small decisions. Exhaustion
 // returns zero values forever, so a generator is total.

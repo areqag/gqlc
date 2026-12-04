@@ -10,6 +10,7 @@ import (
 
 	"github.com/areqag/gqlc/internal/codegen"
 	"github.com/areqag/gqlc/internal/codegen/age"
+	"github.com/areqag/gqlc/internal/fuzzkit"
 	"github.com/areqag/gqlc/internal/graph"
 	"github.com/areqag/gqlc/internal/queryfile"
 	"github.com/areqag/gqlc/internal/schema"
@@ -74,6 +75,10 @@ func TestGenerateConvertsACodegenBugPanicIntoItsOwnRefusal(t *testing.T) {
 	// in front of an author, and it is the only thing naming which
 	// carrier lost its arm.
 	require.EqualError(t, err, sentence)
+	// The refusal is typed as a bug of the code: the fuzz targets read the
+	// bug class from fuzzkit.Bug, not from the sentence (bd gqlc-jjot2.39).
+	require.Equal(t, fuzzkit.ClassBug, fuzzkit.ClassifyError(err, nil, codegen.ErrFormatFailure),
+		"generate's refusal for a codegen bug must classify as a bug")
 	// Generate's documented contract is (nil, err) on failure, never a
 	// partial slice, and this is a live assertion rather than a
 	// restatement: the hook fires with four files already in the slice

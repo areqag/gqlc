@@ -97,14 +97,15 @@ liveness_row R4e "$build" \
 s/^\tq\.ComprehensionPaths = l\.comprehensionPaths$/&\n\tplantedCalls++\n\tif plantedCalls%2 == 0 {\n\t\tq.StatementKind = query.StatementWrite\n\t}/' \
     'property determinism' property "$fuzz"
 
-# R5 the classifier's defusing: without it, a query that spells "bug:" in a
-# delimited name is refused with a sentinel whose message echoes the marker,
-# and the marker reads as a bug. The committed seed
-# testdata/fuzz/FuzzCypherParse/echoed-bug-marker is that query. This row
-# mutates the kit's input-aware classifier (fuzzkit.ClassifyInputError,
-# gqlc-jjot2.18), not the parser: it shows the correction is load-bearing.
+# R5 the classifier reads the bug class from a type, not from the text: with
+# the old text search planted back, a query that spells "bug:" in a delimited
+# name is refused with a sentinel whose message echoes the marker, and that
+# reads as a bug. The committed seed testdata/fuzz/FuzzCypherParse/
+# echoed-bug-marker is that query. This row mutates the kit
+# (fuzzkit.ClassifyError, gqlc-jjot2.18 then gqlc-jjot2.39), not the parser.
 liveness_row R5 internal/fuzzkit/fuzzkit.go \
-    's/^\treturn classify(err, !strings\.Contains(input, bugMarker), isSyntax, sentinels)$/\treturn classify(err, true, isSyntax, sentinels)/' \
+    's/^\t"errors"$/&\n\t"strings"/
+s/^\tif errors\.As(err, \&bug) {$/\tif strings.Contains(err.Error(), "bug:") {\n\t\treturn ClassBug\n\t}\n&/' \
     'property error class: .* returned a bug error' property "$fuzz"
 
 liveness_end

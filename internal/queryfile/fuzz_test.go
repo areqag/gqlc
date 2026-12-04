@@ -52,7 +52,7 @@ func FuzzQueryfileParse(f *testing.F) {
 			if first != nil {
 				t.Fatalf("property error-nil-slice: Parse returned %d queries alongside %v", len(first), err1)
 			}
-			if c := classify(err1, src); c != fuzzkit.ClassSentinel {
+			if c := classify(err1); c != fuzzkit.ClassSentinel {
 				t.Fatalf("property error-class: %v is class %s, want sentinel", err1, c)
 			}
 			return
@@ -78,11 +78,9 @@ func errText(err error) string {
 	return err.Error()
 }
 
-// classify is fuzzkit.ClassifyInputError over the package's sentinels:
-// queryfile never writes "bug:" itself, but its messages quote the offending
-// line or token, so an input can put the marker into a sentinel error.
-func classify(err error, src string) fuzzkit.ErrClass {
-	return fuzzkit.ClassifyInputError(src, err, nil, queryfile.AllSentinels()...)
+// classify is fuzzkit.ClassifyError over the package's sentinels.
+func classify(err error) fuzzkit.ErrClass {
+	return fuzzkit.ClassifyError(err, nil, queryfile.AllSentinels()...)
 }
 
 // annotationLike is the prefix test the grammar gives a line that is meant as

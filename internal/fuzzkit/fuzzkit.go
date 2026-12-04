@@ -26,8 +26,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
@@ -106,54 +104,38 @@ func (c ErrClass) String() string {
 	}
 }
 
-// ClassifyError reads err as: nil → ClassNil; text containing "bug:" →
+// Bug is implemented by an error a fail site returns for a defect of its own
+// rather than of the input; AGE's codegenBug was the one such error, measured
+// 2026-12-04 at c1955f73. ClassifyError reads the bug class from this type,
+// never from the text.
+//
+// It replaced a search for "bug:" in err.Error(). That search could not tell
+// a fail site's marker from one the input put there: messages quote the input
+// (`%q`, `%s`), so `WITH 1 AS bug DELETE bug` and the byte 0xcb before "ug:"
+// both spelled it, and the nightly FuzzQueryfileParse and the FuzzResolve
+// review seeds were false bug findings (bd gqlc-jjot2.18, gqlc-jjot2.39). At
+// the same commit no fail site in queryfile, cypher or resolver returned an
+// error carrying the marker: their "bug:" sentences are panics, which the
+// fuzz engine reports itself.
+type Bug interface {
+	error
+	InternalBug()
+}
+
+// ClassifyError reads err as: nil → ClassNil; a Bug anywhere in its chain →
 // ClassBug; errors.Is any of sentinels → ClassSentinel; isSyntax(err) →
 // ClassSyntax; else ClassPlain. The first match wins, so an internal bug a
-// fail site wrapped in a sentinel (a gofmt failure under
-// codegen.ErrFormatFailure, say) is ClassBug, not a sentinel the target
+// fail site wrapped in a sentinel is ClassBug, not a sentinel the target
 // accepts.
 //
 // isSyntax is the caller's because what a syntax error looks like is each
 // parser's own. A nil isSyntax matches nothing.
-//
-// A call that quotes its input in its messages can echo a "bug:" no fail site
-// wrote; ClassifyInputError is this function for such a call.
 func ClassifyError(err error, isSyntax func(error) bool, sentinels ...error) ErrClass {
-	return classify(err, true, isSyntax, sentinels)
-}
-
-// ClassifyInputError is ClassifyError for an error produced from input, by a
-// call that may quote input in its messages: a parser naming the offending
-// token, a resolver naming a variable or a property. When input itself
-// contains "bug:", an error carrying the marker may only be echoing it, so the
-// marker is not read and the error is classified by the remaining tests.
-//
-// An echo through %q or %+q counts too: the escape a byte or rune is quoted
-// as can end in 'b' (`\xcb`, `\b`, `\u00eb`), and input "\xcbug:" quotes as
-// a message holding "bug:" although the input does not (bd gqlc-jjot2.39).
-//
-// What that misses: a fail site's own "bug:" on an input that spells the
-// marker. The cost is confined to such inputs; on every other input this is
-// ClassifyError exactly.
-func ClassifyInputError(input string, err error, isSyntax func(error) bool, sentinels ...error) ErrClass {
-	return classify(err, !spellsMarker(input), isSyntax, sentinels)
-}
-
-// spellsMarker reports whether input, raw or quoted the way a message may
-// quote it, contains the "bug:" marker. QuoteToASCII stands for %q too: it
-// writes every escape %q writes, and escapes more, so a marker an escape forms
-// under %q it forms under %+q.
-func spellsMarker(input string) bool {
-	return strings.Contains(input, bugMarker) || strings.Contains(strconv.QuoteToASCII(input), bugMarker)
-}
-
-const bugMarker = "bug:"
-
-func classify(err error, readMarker bool, isSyntax func(error) bool, sentinels []error) ErrClass {
 	if err == nil {
 		return ClassNil
 	}
-	if readMarker && strings.Contains(err.Error(), bugMarker) {
+	var bug Bug
+	if errors.As(err, &bug) {
 		return ClassBug
 	}
 	for _, s := range sentinels {
