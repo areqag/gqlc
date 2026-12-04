@@ -1137,10 +1137,38 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	wantConfig(t, got, cfg)
 }
 
-// TestCanonicalOfZeroConfig: Canonical validates nothing, and the value
-// type of wireV1.Graph is what makes a zero Config emit "graph: []" —
-// the empty-sequence complaint Load then answers with. A *[]wireTarget
-// would emit "graph: null" and Load would claim the key is absent.
+// TestCanonicalRoundTripsMultilineStrings: a path holding a newline loads
+// (a quoted YAML scalar may span lines), so Canonical must write one Load
+// reads back. yaml.v3's own choice for such a string is a literal block
+// scalar, which its parser refuses when the first line starts with a tab
+// (bd gqlc-jjot2.40, the nightly FuzzConfigDecode crasher).
+func TestCanonicalRoundTripsMultilineStrings(t *testing.T) {
+	for _, v := range []string{"\t\tx\ny", "\tx\n\ty", "x\n", "\nx", " x\n y"} {
+		cfg := config.Config{Targets: []config.Target{{
+			SchemaPath:  v,
+			SchemaLang:  config.SchemaLangGQL,
+			QueryDir:    v,
+			QueryLang:   config.QueryLangOpenCypher,
+			ProcsigPath: v,
+			Go:          config.GoGen{Package: "db", Out: v, Driver: config.DriverNeo4jGoV5},
+		}}}
+		b, err := cfg.Canonical()
+		if err != nil {
+			t.Fatalf("%q: Canonical: %v", v, err)
+		}
+		got, err := config.Decode(strings.NewReader(string(b)))
+		if err != nil {
+			t.Fatalf("%q: Decode(Canonical): %v\n%s", v, err, b)
+		}
+		wantConfig(t, got, cfg)
+	}
+}
+
+// TestCanonicalOfZeroConfig: Canonical validates nothing, and the graph
+// sequence node it always builds is what makes a zero Config emit
+// "graph: []" — the empty-sequence complaint Load then answers with. No
+// node there would emit "graph: null" and Load would claim the key is
+// absent.
 func TestCanonicalOfZeroConfig(t *testing.T) {
 	b, err := config.Config{}.Canonical()
 	if err != nil {
