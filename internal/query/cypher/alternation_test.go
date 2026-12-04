@@ -1,8 +1,6 @@
 package cypher_test
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -320,21 +318,7 @@ var malformedTexts = []string{
 func TestRelationshipTypeAlternationsWritesNothingToStderr(t *testing.T) {
 	for _, src := range malformedTexts {
 		t.Run(src, func(t *testing.T) {
-			r, w, err := os.Pipe()
-			require.NoError(t, err)
-			saved := os.Stderr
-			os.Stderr = w
-			// Restored before the read: the scan is synchronous and the
-			// pipe buffer holds far more than a grammar diagnostic, so
-			// closing the writer first is what makes the read terminate.
-			cypher.RelationshipTypeAlternations(src)
-			os.Stderr = saved
-			require.NoError(t, w.Close())
-
-			printed, err := io.ReadAll(r)
-			require.NoError(t, err)
-			require.NoError(t, r.Close())
-			require.Empty(t, string(printed),
+			require.Empty(t, stderrOf(t, func() { cypher.RelationshipTypeAlternations(src) }),
 				"the scan must answer its caller and say nothing to anyone else")
 		})
 	}

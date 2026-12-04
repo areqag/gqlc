@@ -89,7 +89,8 @@ func TestParseStopsAtTheFirstError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			few, many := parseAllocs(t, tc.head+strings.Repeat(", a", 10)), parseAllocs(t, tc.head+strings.Repeat(", a", 1000))
 			require.Less(t, many-few, 50.0,
-				"Parse's own allocations grew from %.0f to %.0f over 990 more tokens after the first error: the parser is recovering past it", few, many)
+				"Parse's own allocations grew from %.0f to %.0f over 990 more tokens after the first error: "+
+					"either the parser is recovering past it, or Parse gained a pass that allocates per token", few, many)
 		})
 	}
 }

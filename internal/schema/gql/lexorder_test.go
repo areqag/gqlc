@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/areqag/gqlc/internal/grammar/lexonce"
 	"github.com/areqag/gqlc/internal/schema/gql"
 )
 
@@ -73,4 +75,38 @@ func stderrOf(t *testing.T, fn func()) string {
 	require.NoError(t, err)
 	require.NoError(t, r.Close())
 	return string(printed)
+}
+
+// TestParseStopsAtTheFirstError pins the cut without a clock: once the
+// listener holds an error the token source hands the parser EOF, so what Parse
+// allocates beyond lexing the source does not grow with the tokens after the
+// first error. Measured 2026-12-04 at 7db8677d: flat at 377 and 117 with the
+// cut, 418 to 4392 and 171 to 4145 without it, from 10 to 1000 trailing ", a"
+// (bd gqlc-jjot2.42).
+func TestParseStopsAtTheFirstError(t *testing.T) {
+	for _, tc := range []struct{ name, head string }{
+		{"a parser error first", "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: INT }) ) "},
+		{"a lexer error first", "CREATE PROPERTY GRAPH TYPE T AS { # "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			few, many := parseAllocs(t, tc.head+strings.Repeat(", a", 10)), parseAllocs(t, tc.head+strings.Repeat(", a", 1000))
+			require.Less(t, many-few, 50.0,
+				"Parse's own allocations grew from %.0f to %.0f over 990 more tokens after the first error: "+
+					"either the parser is recovering past it, or Parse gained a pass that allocates per token", few, many)
+		})
+	}
+}
+
+// parseAllocs is what Parse allocates on src beyond lexing it once. Every
+// src here is refused, which the caller's bound relies on: it measures the
+// refusing path.
+func parseAllocs(t *testing.T, src string) float64 {
+	t.Helper()
+	var err error
+	parse := testing.AllocsPerRun(5, func() { _, err = gql.New().Parse(strings.NewReader(src)) })
+	require.Error(t, err, "%q must be refused", src)
+	lex := testing.AllocsPerRun(5, func() {
+		lexonce.Lex(lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader(src), lexfold.GQL)))
+	})
+	return parse - lex
 }
