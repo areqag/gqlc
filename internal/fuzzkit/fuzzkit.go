@@ -105,18 +105,9 @@ func (c ErrClass) String() string {
 }
 
 // Bug is implemented by an error a fail site returns for a defect of its own
-// rather than of the input; AGE's codegenBug was the one such error, measured
-// 2026-12-04 at c1955f73. ClassifyError reads the bug class from this type,
-// never from the text.
-//
-// It replaced a search for "bug:" in err.Error(). That search could not tell
-// a fail site's marker from one the input put there: messages quote the input
-// (`%q`, `%s`), so `WITH 1 AS bug DELETE bug` and the byte 0xcb before "ug:"
-// both spelled it, and the nightly FuzzQueryfileParse and the FuzzResolve
-// review seeds were false bug findings (bd gqlc-jjot2.18, gqlc-jjot2.39). At
-// the same commit no fail site in queryfile, cypher or resolver returned an
-// error carrying the marker: their "bug:" sentences are panics, which the
-// fuzz engine reports itself.
+// rather than of the input. ClassifyError reads the bug class from this type,
+// never from the text: messages quote their input, so a marker in the text
+// can be the input's own.
 type Bug interface {
 	error
 	InternalBug()

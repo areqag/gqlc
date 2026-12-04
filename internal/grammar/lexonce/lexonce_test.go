@@ -76,3 +76,18 @@ func TestLexKeepsEveryChannel(t *testing.T) {
 	require.Equal(t, "<EOF>@0", got[len(got)-1])
 	require.Contains(t, got, "/* c */@1")
 }
+
+// TestSourceKeepsReturningEOF pins antlr.TokenSource's contract that a source
+// past its end keeps answering EOF, with failed reporting false throughout.
+// antlr v4.13.1's CommonTokenStream stops pulling at EOF, so no parser here
+// reaches this through one; without the early return the pull past the end
+// indexes past Tokens and panics (bd gqlc-jjot2.42, mutation M7 of the gqlc-jjot2.38 review).
+func TestSourceKeepsReturningEOF(t *testing.T) {
+	x := lex("a")
+	src := x.Source(&log{DefaultErrorListener: antlr.NewDefaultErrorListener()}, func() bool { return false })
+	require.Equal(t, "a", src.NextToken().GetText())
+	// The source's own EOF, then three pulls past it.
+	for range 4 {
+		require.Equal(t, antlr.TokenEOF, src.NextToken().GetTokenType())
+	}
+}

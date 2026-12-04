@@ -1,8 +1,6 @@
 package cypher_test
 
 import (
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -570,17 +568,7 @@ func TestQualifiedFunctionCallsIsTotal(t *testing.T) {
 // channel of its own cannot offer a caller.
 func TestQualifiedFunctionCallsWritesNothingToStderr(t *testing.T) {
 	for _, src := range malformedTexts {
-		r, w, err := os.Pipe()
-		require.NoError(t, err)
-		saved := os.Stderr
-		os.Stderr = w
-		cypher.QualifiedFunctionCalls(src)
-		os.Stderr = saved
-		require.NoError(t, w.Close())
-		out, err := io.ReadAll(r)
-		require.NoError(t, err)
-		require.NoError(t, r.Close())
-		require.Empty(t, string(out), "src %q", src)
+		require.Empty(t, stderrOf(t, func() { cypher.QualifiedFunctionCalls(src) }), "src %q", src)
 	}
 }
 
@@ -618,16 +606,6 @@ func TestUnqualifiedFunctionCallsIsTotal(t *testing.T) {
 // offer a caller and has no business printing over `gqlc generate`.
 func TestUnqualifiedFunctionCallsWritesNothingToStderr(t *testing.T) {
 	for _, src := range malformedTexts {
-		r, w, err := os.Pipe()
-		require.NoError(t, err)
-		saved := os.Stderr
-		os.Stderr = w
-		cypher.UnqualifiedFunctionCalls(src)
-		os.Stderr = saved
-		require.NoError(t, w.Close())
-		out, err := io.ReadAll(r)
-		require.NoError(t, err)
-		require.NoError(t, r.Close())
-		require.Empty(t, string(out), "src %q", src)
+		require.Empty(t, stderrOf(t, func() { cypher.UnqualifiedFunctionCalls(src) }), "src %q", src)
 	}
 }
