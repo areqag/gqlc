@@ -62,14 +62,15 @@ var ErrDuplicatePropertyName = errors.New("property name declared more than once
 // See ADR 0030 for the argument and ADR 0049 for why it is final.
 var ErrDuplicateFieldName = errors.New("field name declared more than once in one record type")
 
-// ErrPrefixRunTooLong is returned for a source with more than maxPrefixRun
-// prefix operators (+ - NOT !) in a row. It is a refusal for time, not a
-// reading of ISO 39075, which sets no such limit: see prefixRunTooLong. The
-// wrapped message names the line and column of the operator past the limit.
-// A run after a lexer error is never counted, since lexing stops at that error
-// (bd gqlc-jjot2.44), so Parse reports an error from before it instead: that
-// lexer error, a parser error before it, or another bound broken before it.
-var ErrPrefixRunTooLong = errors.New("too many prefix operators in a row")
+// ErrNotGraphTypeStatement is returned for a statement that does not open as
+// CREATE GRAPH TYPE: a query, a data-modifying statement, a session or
+// transaction command, or another catalog statement. gqlc reads a GQL file for
+// its graph type, and parse refuses any other statement at its first token,
+// before the parser predicts across it (see parse). Until gqlc-jjot2.37 such a
+// statement was parsed and then ignored beside a graph type, or reported as
+// ErrNoGraphType without one. The wrapped message names the statement's first
+// token and its line and column.
+var ErrNotGraphTypeStatement = errors.New("statement is not a graph type declaration: a GQL schema file holds CREATE GRAPH TYPE statements only")
 
 // ErrPathTooLong is returned for a source with a path of names joined by more
 // than maxPathRun separators (/ . ..). It is a refusal for time, not a reading

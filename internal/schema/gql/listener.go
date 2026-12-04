@@ -27,7 +27,7 @@ type listener struct {
 
 	// seenGraphType records whether a CREATE PROPERTY GRAPH TYPE statement has
 	// been seen, enforcing the exactly-one input scope: a second one is rejected
-	// (ErrMultipleGraphTypes), and none at all is rejected (ErrNoGraphType).
+	// (ErrMultipleGraphTypes), and parse rejects none at all (ErrNoGraphType).
 	seenGraphType bool
 
 	// raw is the unresolved schema the walk builds up; rawSchema.resolve() turns
@@ -88,11 +88,10 @@ func (l *listener) EnterCreateGraphTypeStatement(c *gen.CreateGraphTypeStatement
 	// An inline `AS { ... }` body and the AS-less `COPY OF` spelling are the
 	// supported sources. Switching on them rather than enumerating what is
 	// rejected means a source alternative added to the grammar later falls to
-	// the default and is rejected rather than silently dropped. LIKE reaches
-	// this rule and is rejected here. Of the two COPY OF spellings only the
-	// AS-less one gets this far: `AS COPY OF` matches createGraphStatement
-	// instead, so it surfaces as ErrNoGraphType (both spellings are pinned by
-	// TestCorpusSpellingTraps).
+	// the default and is rejected rather than silently dropped. LIKE never gets
+	// this far: parse refuses it from the token slice, before the parser would
+	// predict across its graph expression. Both COPY OF spellings do, with and
+	// without AS (see graphTypeStatementAhead).
 	//
 	// Lowering a reference is not resolving it: the listener records where the
 	// reference points, and only a Loader has a catalogue to follow it into.
@@ -113,7 +112,7 @@ func (l *listener) EnterCreateGraphTypeStatement(c *gen.CreateGraphTypeStatement
 		}
 		l.raw.copyRef = &ref
 	default:
-		l.fail(unsupportedSource(src))
+		l.fail(ErrUnsupportedSource)
 		return
 	}
 
@@ -128,33 +127,6 @@ func (l *listener) EnterCreateGraphTypeStatement(c *gen.CreateGraphTypeStatement
 		return
 	}
 	l.raw.name = name
-}
-
-// unsupportedSource names which rejected graphTypeSource alternative was written.
-// The switch above still tests for the supported ones, so which error this
-// returns never decides whether to reject — only what the rejection is called.
-//
-// It is reached only from that switch's default, where the supported
-// alternatives are already ruled out, so LIKE is the one rejection it can name
-// today. An alternative matching neither is one added to the grammar since this
-// was written, and gets the bare class error because no justification here is
-// its.
-func unsupportedSource(src gen.IGraphTypeSourceContext) error {
-	if src.GraphTypeLikeGraph() != nil {
-		return ErrLikeGraphSource
-	}
-	return ErrUnsupportedSource
-}
-
-// ExitGqlProgram fires once, at the end of the walk, when graphTypes is final.
-// "No graph type at all" is the absence of a rule, so it can't be caught by any
-// Enter* — only here, at the program root, once everything has been seen. Doing
-// it in the listener keeps the whole input-scope check on the l.err channel
-// instead of a separate return in Parse.
-func (l *listener) ExitGqlProgram(_ *gen.GqlProgramContext) {
-	if !l.seenGraphType {
-		l.fail(ErrNoGraphType)
-	}
 }
 
 func (l *listener) EnterNodeTypePattern(c *gen.NodeTypePatternContext) {

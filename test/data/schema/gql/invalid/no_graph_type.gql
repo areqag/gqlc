@@ -1,2 +1,3 @@
--- No CREATE PROPERTY GRAPH TYPE statement at all.
-RETURN 1
+-- No statement at all: a file of comments declares no graph type. A file
+-- holding a statement other than CREATE GRAPH TYPE is refused for that
+-- statement instead (not_graph_type_statement.gql).
