@@ -14,7 +14,7 @@
       "type": {
         "kind": "node",
         "labels": "Post",
-        "nullable": false
+        "nullable": true
       },
       "groupingKey": false
     },

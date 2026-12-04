@@ -300,6 +300,15 @@ or a hand-constructed legacy nullable binding from the preserved
   `docs/specs/model-change-5xg-required-bare-ref.md §8.4 fixture
   4`, flipping `demote_bare_reference_composes_with_group.cypher`
   from Class A under-demote to tight demote.
+  **Narrowed (2026-12-03, gqlc-jjot2.27):** a carried name that a
+  later Part re-declares under an OPTIONAL MATCH joins that clause's
+  group as a *passive* member: the group being proven demotes it, but
+  its being proven does not prove the group, since it was bound before
+  the clause ran. Before this, `MATCH (n0) ` after
+  `OPTIONAL MATCH (n0) WITH * OPTIONAL MATCH (n0)<-[r5]-(n6)` demoted
+  `r5` and `n6`, where the same query without the `WITH *` does not.
+  Passive groups cross later WITHs in `branchState.exportedPassiveGroups`;
+  `demote_name_in_two_groups.cypher` flipped `c` to nullable.
 - **`Binding` stays sealed at five variants; `Use` at three;
   `Type` at seventeen** — a field is added, not a variant.
 - **Parser sentinels** — no new fail-site; the group id is derived

@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -60,6 +61,91 @@ func TestCarriedGroupProofIsOrderIndependent(t *testing.T) {
 	for i := range 64 {
 		if !nullable(carried) {
 			t.Fatalf("call %d of %q: r5.name is not nullable, unlike the same query without the WITH", i, carried)
+		}
+	}
+}
+
+// TestCarriedNameDoesNotProveALaterOptionalGroup: each row is a query and its
+// twin with WITH boundaries added, and both must give every column the same
+// nullability, the one written down. A carried name re-declared under a later
+// OPTIONAL MATCH is bound before that clause runs, so proving it says nothing
+// about whether the clause matched; the WITH twins used to demote the later
+// group's members anyway (gqlc-jjot2.27). The last rows pin the other
+// direction, which must survive: the later group being proven still proves the
+// carried name, in the same Part and across a further WITH.
+func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
+	s, err := gql.New().Parse(strings.NewReader(demoteOrderSchema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nullability := func(src string) string {
+		t.Helper()
+		q, err := cypher.New().Parse(strings.NewReader(src))
+		if err != nil {
+			t.Fatalf("parse %q: %v", src, err)
+		}
+		vq, err := resolver.New(s).Resolve(q)
+		if err != nil {
+			t.Fatalf("resolve %q: %v", src, err)
+		}
+		var out []string
+		for _, c := range vq.Columns {
+			raw, err := json.Marshal(c.Type)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var typ struct{ Nullable *bool }
+			if err := json.Unmarshal(raw, &typ); err != nil || typ.Nullable == nil {
+				t.Fatalf("resolve %q: column %s has no nullable field: %s", src, c.Name, raw)
+			}
+			mark := "!"
+			if *typ.Nullable {
+				mark = "?"
+			}
+			out = append(out, c.Name+mark)
+		}
+		return strings.Join(out, " ")
+	}
+
+	for _, row := range []struct {
+		want    string // column name, then ? for nullable or ! for not
+		queries []string
+	}{
+		{"r5.name? n6? r5? n0!", []string{
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n0) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n0) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH n0 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n0) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n0) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n0) RETURN r5.name, n6, r5, n0",
+		}},
+		{"r5.name? n1! r5? n0!", []string{
+			"OPTIONAL MATCH (n0:Post), (n1:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n1) MATCH (n0) RETURN r5.name, n1, r5, n0",
+			"OPTIONAL MATCH (n0:Post), (n1:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n1) MATCH (n0) RETURN r5.name, n1, r5, n0",
+		}},
+		{"r5.name? n1! r5? n0!", []string{
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n1:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n1) MATCH (n0), (n1) RETURN r5.name, n1, r5, n0",
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n1:Post) WITH n0, n1 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n1) MATCH (n0), (n1) RETURN r5.name, n1, r5, n0",
+		}},
+		{"r5.name? n6? r5? n0!", []string{
+			"MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) RETURN r5.name, n6, r5, n0",
+			"MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) RETURN r5.name, n6, r5, n0",
+		}},
+		{"r5.name! n6! r5! n0!", []string{
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN r5.name, n6, r5, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n6) RETURN r5.name, n6, r5, n0",
+		}},
+		// r5 is not carried here, so only n0's passive membership of the
+		// second group reaches it.
+		{"n6! n0!", []string{
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN n6, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 MATCH (n6) RETURN n6, n0",
+		}},
+	} {
+		for _, src := range row.queries {
+			if got := nullability(src); got != row.want {
+				t.Errorf("%s\n got  %s\n want %s", src, got, row.want)
+			}
 		}
 	}
 }

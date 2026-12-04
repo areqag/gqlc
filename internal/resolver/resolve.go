@@ -131,9 +131,13 @@ type branchState struct {
 	exportedEdgeBindings    map[string]query.EdgeBinding
 	exportedNullableBinding map[string]bool
 	exportedOptionalGroup   map[string]int
-	exportedResolvedTypes   map[string]ResolvedType
-	exportedCallTypes       map[string]callBindingSlot
-	exportedOrder           []string
+	// exportedPassiveGroups carries the OPTIONAL groups a name joined only as
+	// a passive member (optionalGroups): proving the group proves the name,
+	// not the reverse.
+	exportedPassiveGroups map[string][]int
+	exportedResolvedTypes map[string]ResolvedType
+	exportedCallTypes     map[string]callBindingSlot
+	exportedOrder         []string
 }
 
 // callBindingSlot carries the resolver-side view of a CallBinding at a Part's
