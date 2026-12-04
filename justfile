@@ -3030,11 +3030,14 @@ gh-orphans-close *args:
 # including `exclusions: generated: lax`, and every golden carries the generated
 # header, so golangci-lint is left the module's hand-written files (counted on
 # every run by check-goldens-unused, below). Build, vet and tidy hold the goldens
-# here; of the linter set, ONE linter does:
+# here; of the linter set, ONE linter and ONE staticcheck check do:
 #
 #   - ENFORCED on generated code: `unused`, by check-goldens-unused, which runs
 #     after this body. An unexported symbol the emitter emits with no caller
 #     reds this required check.
+#   - ENFORCED on generated code: staticcheck's ST1003 (naming), by
+#     check-goldens-st1003, which runs after that one, with one named
+#     exclusion for author-spelled query names (bd gqlc-pooqc).
 #   - NOT ENFORCED on generated code: every other linter in .golangci.yml, by
 #     decision. Measured 2026-09-20 at e2f02f06 and golangci-lint v2.13.1, with
 #     both of that recipe's locks lifted in a copy of the root config: the other
