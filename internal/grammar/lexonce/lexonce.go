@@ -1,0 +1,109 @@
+// Package lexonce lexes a source once, for every reader of its tokens.
+//
+// A parser here first runs bounds checks over the token stream (package
+// nesting, gql's prefix and path runs) and only then parses. Each check used to
+// lex the whole input with a throwaway lexer, so GQL lexed its input four times
+// and Cypher twice. Lexing is linear but not cheap on input the lexer refuses:
+// each refused rune is an ANTLR LexerNoViableAltException raised and recovered,
+// about 0.5 µs a rune a pass, and 256 KiB of it took 2.1 to 3.0 s on CI
+// runners in four passes (bd gqlc-jjot2.38).
+//
+// Lex reads the lexer to EOF once, recording its syntax errors instead of
+// reporting them. The checks read Tokens; the parser reads Source, which hands
+// the same tokens out one at a time and reports each recorded error just
+// before the token whose NextToken call raised it. The parser pulls tokens
+// lazily, so it may report its own error before a lexer error further on; the
+// replay keeps that interleaving exactly as a live lexer would have.
+package lexonce
+
+import "github.com/antlr4-go/antlr/v4"
+
+// Lexed is one lexer's whole output.
+type Lexed struct {
+	lex antlr.Lexer
+
+	// Tokens is every token the lexer produced, on every channel, ending with
+	// its EOF token.
+	Tokens []antlr.Token
+
+	errs []lexError
+}
+
+// lexError is one recorded lexer syntax error, and the index in Tokens of the
+// token the lexer returned from the NextToken call that raised it.
+type lexError struct {
+	before          int
+	offendingSymbol any
+	line, column    int
+	msg             string
+	e               antlr.RecognitionException
+}
+
+// recorder is the error listener Lex installs while it reads the lexer.
+type recorder struct {
+	*antlr.DefaultErrorListener
+	x *Lexed
+}
+
+func (r recorder) SyntaxError(_ antlr.Recognizer, offendingSymbol any, line, column int, msg string, e antlr.RecognitionException) {
+	r.x.errs = append(r.x.errs, lexError{len(r.x.Tokens), offendingSymbol, line, column, msg, e})
+}
+
+// Lex reads lex to EOF. lex's error listeners are replaced: its errors are
+// recorded, for Source to report.
+func Lex(lex antlr.Lexer) *Lexed {
+	x := &Lexed{lex: lex}
+	lex.RemoveErrorListeners()
+	lex.AddErrorListener(recorder{antlr.NewDefaultErrorListener(), x})
+	for {
+		t := lex.NextToken()
+		x.Tokens = append(x.Tokens, t)
+		if t.GetTokenType() == antlr.TokenEOF {
+			return x
+		}
+	}
+}
+
+// Source returns a token source for a parser's token stream that hands out
+// Tokens in order, reporting each recorded lexer error to sink before the token
+// it precedes. Once failed reports true it hands out the EOF token instead:
+// the sinks here keep only the first error, and without that cut a parser
+// recovers from every later one, each recovery computing a follow set over the
+// whole rule stack — 2 KiB of commas after one stray token took over 2 s on a
+// runner (bd gqlc-jjot2.38). The first error is reported with the tokens the
+// parser had already pulled, so the cut cannot change it.
+//
+// Source may be called once per Lexed.
+func (x *Lexed) Source(sink antlr.ErrorListener, failed func() bool) antlr.Lexer {
+	return &source{Lexer: x.lex, x: x, sink: sink, failed: failed}
+}
+
+// source embeds the lexer for the rest of antlr.Lexer, which a token stream
+// and a parser's error recovery reach for (the token factory, the input
+// stream); only NextToken is replaced.
+type source struct {
+	antlr.Lexer
+	x      *Lexed
+	sink   antlr.ErrorListener
+	failed func() bool
+	next   int // index in x.Tokens of the next token to hand out
+	err    int // index in x.errs of the next error to report
+}
+
+func (s *source) NextToken() antlr.Token {
+	eof := s.x.Tokens[len(s.x.Tokens)-1]
+	if s.next == len(s.x.Tokens) {
+		return eof
+	}
+	for ; s.err < len(s.x.errs) && s.x.errs[s.err].before == s.next; s.err++ {
+		e := s.x.errs[s.err]
+		s.sink.SyntaxError(s.x.lex, e.offendingSymbol, e.line, e.column, e.msg, e.e)
+	}
+	if s.failed() {
+		s.next = len(s.x.Tokens)
+		return eof
+	}
+	t := s.x.Tokens[s.next]
+	s.next++
+	return t
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/areqag/gqlc/internal/grammar/lexonce"
 	"github.com/areqag/gqlc/internal/grammar/nesting"
 	"github.com/areqag/gqlc/internal/procsig"
 	"github.com/areqag/gqlc/internal/query"
@@ -66,20 +67,19 @@ func New(opts ...Option) query.Parser {
 // Query. The executed query stays the original text (ADR 0005); this model is the
 // type interface only.
 func (p parser) Parse(r io.Reader) (query.Query, error) {
-	in := lexfold.NewStream(r, lexfold.Cypher)
-	if t := nesting.TooDeep(lexfold.NewCypherLexer(in)); t != nil {
+	lex := lexfold.NewCypherLexer(lexfold.NewStream(r, lexfold.Cypher))
+	lexed := lexonce.Lex(lex)
+	if t := nesting.TooDeep(lex.GetLiteralNames(), lexed.Tokens); t != nil {
 		return query.Query{}, fmt.Errorf("%w: bracket at %d:%d opens past depth %d", ErrNestingTooDeep, t.GetLine(), t.GetColumn(), nesting.MaxDepth)
 	}
-	lex := lexfold.NewCypherLexer(in)
-	ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-	cp := gen.NewCypherParser(ts)
 
 	// The listener is the single error sink: it captures lexer/parser syntax
 	// errors and the collection errors raised during the walk, all on l.err. walk
-	// surfaces the first of them.
+	// surfaces the first of them. The lexer's errors reach it through the token
+	// source, in the order a live lexer would have raised them.
 	l := newListener(p.cfg.registry)
-	lex.RemoveErrorListeners()
-	lex.AddErrorListener(l)
+	ts := antlr.NewCommonTokenStream(lexed.Source(l, func() bool { return l.err != nil }), antlr.TokenDefaultChannel)
+	cp := gen.NewCypherParser(ts)
 	cp.RemoveErrorListeners()
 	cp.AddErrorListener(l)
 
