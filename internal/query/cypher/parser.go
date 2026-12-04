@@ -67,10 +67,10 @@ func New(opts ...Option) query.Parser {
 // type interface only.
 func (p parser) Parse(r io.Reader) (query.Query, error) {
 	in := lexfold.NewStream(r, lexfold.Cypher)
-	if t := nesting.TooDeep(gen.NewCypherLexer(in)); t != nil {
+	if t := nesting.TooDeep(lexfold.NewCypherLexer(in)); t != nil {
 		return query.Query{}, fmt.Errorf("%w: bracket at %d:%d opens past depth %d", ErrNestingTooDeep, t.GetLine(), t.GetColumn(), nesting.MaxDepth)
 	}
-	lex := gen.NewCypherLexer(in)
+	lex := lexfold.NewCypherLexer(in)
 	ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
 	cp := gen.NewCypherParser(ts)
 
