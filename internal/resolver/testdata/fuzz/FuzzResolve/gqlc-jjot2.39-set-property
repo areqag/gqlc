@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("1valid/schemas/certificate.gql\nWITH 1 AS z SET z.bug = 1 RETURN z")

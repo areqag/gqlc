@@ -1,7 +1,6 @@
 package age
 
 import (
-	"errors"
 	"slices"
 
 	"github.com/areqag/gqlc/internal/codegen"
@@ -20,6 +19,15 @@ import (
 // takes no recover of its own so that a fault inside the render surfaces
 // as that test's own panic, naming the site.
 type codegenBug string
+
+// Error makes the recovered panic generate's refusal as it stands: the
+// sentence, byte for byte, is the error's text.
+func (b codegenBug) Error() string { return string(b) }
+
+// InternalBug marks the refusal as a defect of the code, not of the input,
+// for fuzzkit.ClassifyError (fuzzkit.Bug), which reads the class from the type
+// rather than from the sentence.
+func (codegenBug) InternalBug() {}
 
 // renderFaultHook, when non-nil, panics in place of the render phase. It
 // is nil in production and set only by this package's own tests.
@@ -69,7 +77,7 @@ func generate(in codegen.Input, packageName string) (files []codegen.File, err e
 		}
 		// Both returns are assigned: Generate's contract is (nil, err)
 		// on failure, never a partial slice.
-		files, err = nil, errors.New(string(bug))
+		files, err = nil, bug
 	}()
 	// Ahead of Prepare: a batch carrying a query this backend cannot serve
 	// is not improved by first being told which of its property widths do

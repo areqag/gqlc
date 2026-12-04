@@ -60,7 +60,7 @@ type resolveResult struct {
 //   - property zero on error: a refusal comes with the zero ValidatedQuery;
 //   - property error class: a refusal wraps a resolver sentinel, or is the
 //     documented CALL-registry plain arm (callRegistryArm), which is logged and
-//     not failed; never a "bug:" a fail site wrote, never another plain error;
+//     not failed; never a fuzzkit.Bug, never another plain error;
 //   - property well-formed: every column and parameter carries a non-nil
 //     ResolvedType (a list's element too), and column names are unique;
 //   - property marshal: the model marshals with encoding/json to valid JSON.
@@ -128,7 +128,7 @@ func FuzzResolve(f *testing.F) {
 				t.Fatalf("property zero on error: Resolve on %q failed with %v but returned a non-zero model %#v",
 					input, first.err, first.vq)
 			}
-			switch c := fuzzkit.ClassifyInputError(input, first.err, nil, resolver.AllSentinels...); {
+			switch c := fuzzkit.ClassifyError(first.err, nil, resolver.AllSentinels...); {
 			case c == fuzzkit.ClassSentinel:
 			case c == fuzzkit.ClassPlain && callRegistryArm.MatchString(first.err.Error()):
 				t.Logf("counted: the CALL-registry plain arm: %v", first.err)

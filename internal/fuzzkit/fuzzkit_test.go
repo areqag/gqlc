@@ -157,13 +157,13 @@ func TestClassifyErrorCoversEveryClass(t *testing.T) {
 		{"sentinel, wrapped", fmt.Errorf("%w: detail", errSentinel), fuzzkit.ClassSentinel},
 		{"second sentinel", errOther, fuzzkit.ClassSentinel},
 		{"syntax", errSyntax, fuzzkit.ClassSyntax},
-		{"bug", errors.New("age codegen bug: no arm"), fuzzkit.ClassBug},
+		{"bug", testBug("no arm"), fuzzkit.ClassBug},
 		{"plain", errors.New("registry miss"), fuzzkit.ClassPlain},
 		// The first match wins, in the documented order: a bug a fail site
 		// wrapped in a sentinel, or one whose text a syntax predicate
 		// matches, is still a bug.
-		{"bug before sentinel", fmt.Errorf("%w: resolver bug: x", errSentinel), fuzzkit.ClassBug},
-		{"bug before syntax", errors.New("syntax error near bug: x"), fuzzkit.ClassBug},
+		{"bug before sentinel", fmt.Errorf("%w: %w", errSentinel, testBug("x")), fuzzkit.ClassBug},
+		{"bug before syntax", testBug("syntax error near x"), fuzzkit.ClassBug},
 		{"sentinel before syntax", fmt.Errorf("%w: %w", errSentinel, errSyntax), fuzzkit.ClassSentinel},
 	}
 	for _, tc := range cases {
@@ -173,27 +173,30 @@ func TestClassifyErrorCoversEveryClass(t *testing.T) {
 	}
 }
 
-// TestClassifyInputErrorDefusesAnEchoedMarker: the message below is the shape
-// gqlc-jjot2.18 measured, a sentinel whose detail quotes a name from the input.
-func TestClassifyInputErrorDefusesAnEchoedMarker(t *testing.T) {
-	echoed := fmt.Errorf("%w: bug:x", errSentinel)
+// testBug is a fail site's own defect, as fuzzkit.Bug reads one.
+type testBug string
+
+func (b testBug) Error() string { return string(b) }
+func (testBug) InternalBug()    {}
+
+// TestClassifyErrorIgnoresTheBugMarkerText: "bug:" in a message is no longer
+// read. Each error below spells it the way an input echo did, and each is
+// classified by what it wraps (bd gqlc-jjot2.18, gqlc-jjot2.39).
+func TestClassifyErrorIgnoresTheBugMarkerText(t *testing.T) {
 	cases := []struct {
-		name  string
-		input string
-		err   error
-		want  fuzzkit.ErrClass
+		name string
+		err  error
+		want fuzzkit.ErrClass
 	}{
-		{"echoed marker reads as its sentinel", "RETURN `bug:x`", echoed, fuzzkit.ClassSentinel},
-		{"echoed marker on a plain error is plain", "bug:", errors.New("bug: x"), fuzzkit.ClassPlain},
-		{"echoed marker on a syntax error is syntax", "bug:", errors.New("syntax error near bug: x"), fuzzkit.ClassSyntax},
-		{"nil", "bug:", nil, fuzzkit.ClassNil},
-		// Without the marker in the input, it is ClassifyError exactly.
-		{"marker not in input is a bug", "RETURN x", echoed, fuzzkit.ClassBug},
-		{"no marker anywhere", "RETURN x", errSentinel, fuzzkit.ClassSentinel},
+		{"a delimited name (gqlc-jjot2.18)", fmt.Errorf("%w: bug:x", errSentinel), fuzzkit.ClassSentinel},
+		{"a %q byte escape ending in b", fmt.Errorf("%w: %q", errSentinel, "x\xcbug:"), fuzzkit.ClassSentinel},
+		{"an unquoted %s echo", fmt.Errorf("%w: DELETE %s: %q", errSentinel, "bug", "bug"), fuzzkit.ClassSentinel},
+		{"on a syntax error", errors.New("syntax error near bug: x"), fuzzkit.ClassSyntax},
+		{"on a plain error", errors.New("resolver bug: x"), fuzzkit.ClassPlain},
 	}
 	for _, tc := range cases {
-		if got := fuzzkit.ClassifyInputError(tc.input, tc.err, isSyntax, errSentinel); got != tc.want {
-			t.Errorf("%s: ClassifyInputError(%q, %v) = %s, want %s", tc.name, tc.input, tc.err, got, tc.want)
+		if got := fuzzkit.ClassifyError(tc.err, isSyntax, errSentinel); got != tc.want {
+			t.Errorf("%s: ClassifyError(%v) = %s, want %s", tc.name, tc.err, got, tc.want)
 		}
 	}
 }

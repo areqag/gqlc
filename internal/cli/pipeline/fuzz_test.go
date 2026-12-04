@@ -261,7 +261,7 @@ func normalise(dir string, res pipeline.Result, err error) runResult {
 //   - property provenance: every Diagnostics and Warnings line opens with the
 //     graph[i] prefix of a declared target, and none names a file discovery
 //     skips;
-//   - property error-class: no error carries the "bug:" marker, and an
+//   - property error-class: no error is a fuzzkit.Bug, and an
 //     "internal:" error names a driver the registry handed to Run lacks — the
 //     one internal arm a caller can reach; a missing config file is
 //     ErrConfigMissing;
