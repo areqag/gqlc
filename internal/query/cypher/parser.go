@@ -88,15 +88,25 @@ func (p parser) Parse(r io.Reader) (query.Query, error) {
 	// source, in the order a live lexer would have raised them.
 	l := newListener(p.cfg.registry)
 	ts := antlr.NewCommonTokenStream(lexed.Source(l, func() bool { return l.err != nil }), antlr.TokenDefaultChannel)
-	cp := gen.NewCypherParser(ts)
-	cp.RemoveErrorListeners()
-	cp.AddErrorListener(l)
-
-	var tree gen.IOC_CypherContext
-	prediction.Parse(cp, &cp.Interpreter, func() { tree = cp.OC_Cypher() })
-	if err := l.walk(tree); err != nil {
+	if err := l.walk(parseCypher(ts, l)); err != nil {
 		return query.Query{}, err
 	}
 
 	return l.build()
+}
+
+// parseCypher is the only place this package builds a Cypher parser, so that
+// every parse predicts through prediction rather than the generated parser's
+// own DFA, which keeps every state it builds (bd gqlc-jjot2.43);
+// TestEveryCypherParserIsBuiltHere holds that. It parses ts from oC_Cypher,
+// reporting syntax errors to sink only, or to no one when sink is nil.
+func parseCypher(ts antlr.TokenStream, sink antlr.ErrorListener) gen.IOC_CypherContext {
+	cp := gen.NewCypherParser(ts)
+	cp.RemoveErrorListeners()
+	if sink != nil {
+		cp.AddErrorListener(sink)
+	}
+	var tree gen.IOC_CypherContext
+	prediction.Parse(cp, &cp.Interpreter, func() { tree = cp.OC_Cypher() })
+	return tree
 }

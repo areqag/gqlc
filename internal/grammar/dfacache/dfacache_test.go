@@ -42,11 +42,14 @@ func TestCacheStaysBounded(t *testing.T) {
 	require.NotZero(t, c.States(), "a parse left no state in the cache: the parser predicted through another DFA")
 	peak, drops, prev := 0, 0, 0
 	for i := 1; i < 60; i++ {
+		contexts := c.Contexts()
 		parse(c, nested(i))
 		n := c.States()
 		peak = max(peak, n)
 		if n < prev {
 			drops++
+			// The states' prediction contexts are most of what they hold.
+			require.NotSame(t, contexts, c.Contexts(), "the cache dropped its DFA but kept the prediction contexts its states built")
 		}
 		prev = n
 	}

@@ -55,6 +55,15 @@ func (c *Cache) Parse(p antlr.Parser, interp **antlr.ParserATNSimulator, parse f
 	parse()
 }
 
+// Drop empties c, as a parse that leaves it over its bound does.
+func (c *Cache) Drop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.atn != nil {
+		c.reset()
+	}
+}
+
 // States returns how many DFA states c holds.
 func (c *Cache) States() int {
 	c.mu.Lock()

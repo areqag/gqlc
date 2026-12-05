@@ -44,17 +44,3 @@ func TestNestingLeadingClosersBuyNoDepth(t *testing.T) {
 	_, err := cypher.New().Parse(strings.NewReader(src))
 	require.ErrorIs(t, err, cypher.ErrNestingTooDeep)
 }
-
-// TestParsePredictsThroughTheBoundedCache pins that Parse's prediction runs
-// through its bounded DFA, not the generated parser's own, which keeps every
-// state it builds (bd gqlc-jjot2.43; internal/grammar/dfacache pins the
-// bound). The second parse is there because the first may be the one that
-// drops the cache.
-func TestParsePredictsThroughTheBoundedCache(t *testing.T) {
-	src := nested("[", "1", "]", 8)
-	for range 2 {
-		_, err := cypher.New().Parse(strings.NewReader(src))
-		require.NoError(t, err)
-	}
-	require.NotZero(t, cypher.PredictionStates())
-}
