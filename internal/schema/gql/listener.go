@@ -91,7 +91,7 @@ func (l *listener) EnterCreateGraphTypeStatement(c *gen.CreateGraphTypeStatement
 	// the default and is rejected rather than silently dropped. LIKE never gets
 	// this far: parse refuses it from the token slice, before the parser would
 	// predict across its graph expression. Both COPY OF spellings do, with and
-	// without AS (see graphTypeStatementAhead).
+	// without AS (see catalogStatement).
 	//
 	// Lowering a reference is not resolving it: the listener records where the
 	// reference points, and only a Loader has a catalogue to follow it into.

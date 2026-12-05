@@ -41,20 +41,20 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 // Loader share one reading of a file and differ only in what they do with a
 // reference.
 //
-// It parses a sequence of createGraphTypeStatement, not a gqlProgram. A schema
-// file needs nothing else, and the rest of GQL.g4 is where its prediction is
-// slow: a query, a data-modifying statement, a session or transaction command,
-// or an expression costs about 0.1 to 0.4 ms a token in ANTLR prediction, and
-// some shapes far more (bd gqlc-jjot2.34, .35, .37). Within a
-// createGraphTypeStatement the only path to an expression is LIKE's
-// graphExpression, so refusing LIKE from the token slice and refusing any other
-// statement at its first token leaves the parser no expression or query to
-// predict across.
+// It parses the part of a gqlProgram that reaches no expression or query rule,
+// statement by statement, not a whole gqlProgram: GQL.g4's queries,
+// data-modifying statements, session parameters and expressions cost about 0.1
+// to 0.4 ms a token in ANTLR prediction, and some shapes far more (bd
+// gqlc-jjot2.34, .35, .37). Measured over GQL.g4 at d88656cf, the statements
+// admitted (see statements) reach an expression only through LIKE's
+// graphExpression and a CREATE GRAPH statement's AS COPY OF graph source, so
+// both are refused before the parser reaches them, as is every other
+// statement.
 //
 // The refusals run in this order, each before the parser reaches the input it
 // refuses, so each preempts any syntax error the parser would have reported:
 // nesting depth, path length and LIKE over the whole token slice; then, at each
-// statement's first token, a statement that is not CREATE GRAPH TYPE.
+// statement's first token, a statement gqlc does not read.
 func parse(r io.Reader) (rawSchema, error) {
 	lex := lexfold.NewGQLLexer(lexfold.NewStream(r, lexfold.GQL))
 	lexed := lexonce.Lex(lex)
@@ -81,34 +81,178 @@ func parse(r io.Reader) (rawSchema, error) {
 	gp.RemoveErrorListeners()
 	gp.AddErrorListener(l)
 
-	if err := l.statements(ts, gp); err != nil {
+	if err := l.statements(lexed.Tokens, gp); err != nil {
 		return rawSchema{}, err
 	}
 	return l.raw, nil
 }
 
-// statements parses and walks createGraphTypeStatements until EOF or the first
-// error, refusing any other statement before the parser reaches it.
-func (l *listener) statements(ts antlr.TokenStream, gp *gen.GQLParser) error {
-	for l.err == nil && ts.LA(1) != antlr.TokenEOF {
-		if otherStatementAhead(ts) {
-			t := ts.LT(1)
-			l.fail(fmt.Errorf("%w: %q at %d:%d opens another kind of statement", ErrNotGraphTypeStatement, t.GetText(), t.GetLine(), t.GetColumn()))
-			break
-		}
-		if l.walk(gp.CreateGraphTypeStatement()) != nil {
-			break
-		}
+// statements reads the gqlProgram shape
+//
+//	[START TRANSACTION ...] [AT schema] catalog (NEXT [YIELD ...] catalog)* [COMMIT | ROLLBACK] [SESSION CLOSE]
+//
+// where catalog is one or more CREATE or DROP statements on schemas, graphs
+// and graph types: every gqlProgram whose statements reach no expression. Only
+// CREATE GRAPH TYPE statements are walked; the rest are parsed and ignored.
+func (l *listener) statements(toks []antlr.Token, gp *gen.GQLParser) error {
+	l.opening(gp)
+	for l.err == nil && l.catalogStatement(toks, gp) {
+		l.next(gp)
 	}
+	l.closing(gp)
 	if !l.seenGraphType {
 		l.fail(ErrNoGraphType)
 	}
 	return l.err
 }
 
-// likeToken returns the first LIKE in toks, or nil. Of the statements parse
-// admits, LIKE opens only graphTypeLikeGraph, whose graphExpression is the one
-// path from a createGraphTypeStatement into GQL's expression and query rules.
+// opening reads a START TRANSACTION and an AT schema clause ahead, each if
+// present.
+func (l *listener) opening(gp *gen.GQLParser) {
+	ts := gp.GetTokenStream()
+	if ts.LA(1) == gen.GQLParserSTART {
+		gp.StartTransactionCommand()
+	}
+	if l.err == nil && ts.LA(1) == gen.GQLParserAT {
+		gp.AtSchemaClause()
+	}
+}
+
+// closing reads a COMMIT or ROLLBACK and a SESSION CLOSE ahead, each if
+// present, and fails unless EOF follows.
+func (l *listener) closing(gp *gen.GQLParser) {
+	ts := gp.GetTokenStream()
+	if l.err == nil && (ts.LA(1) == gen.GQLParserCOMMIT || ts.LA(1) == gen.GQLParserROLLBACK) {
+		gp.EndTransactionCommand()
+	}
+	if l.err == nil && ts.LA(1) == gen.GQLParserSESSION && ts.LA(2) == gen.GQLParserCLOSE {
+		gp.SessionCloseCommand()
+	}
+	if l.err == nil && ts.LA(1) != antlr.TokenEOF {
+		l.unread(ts)
+	}
+}
+
+// next reads a NEXT [YIELD ...] ahead, and fails unless a catalog statement
+// follows it.
+func (l *listener) next(gp *gen.GQLParser) {
+	ts := gp.GetTokenStream()
+	if l.err != nil || ts.LA(1) != gen.GQLParserNEXT {
+		return
+	}
+	ts.Consume()
+	if ts.LA(1) == gen.GQLParserYIELD {
+		gp.YieldClause()
+	}
+	if l.err == nil && ts.LA(1) != gen.GQLParserCREATE && ts.LA(1) != gen.GQLParserDROP {
+		l.unread(ts)
+	}
+}
+
+// catalogStatement parses the CREATE or DROP statement ahead, walking it if it
+// is a graph type, and reports whether there was one.
+//
+// `CREATE GRAPH TYPE t AS COPY OF g` is a graph type here. As a gqlProgram it
+// is also a createGraphStatement, for a graph named TYPE, and ANTLR read it
+// that way, so it was ErrNoGraphType until gqlc-jjot2.37
+// (TestCorpusSpellingTraps still pins the gqlProgram reading). Here it is the
+// AS? COPY OF source ISO's graphTypeSource spells, the one reading under which
+// gqlc can do anything with it. A CREATE that opens no statement at all is
+// parsed as a graph type too, for the parser's syntax error.
+func (l *listener) catalogStatement(toks []antlr.Token, gp *gen.GQLParser) bool {
+	ts := gp.GetTokenStream()
+	switch ts.LA(1) {
+	case gen.GQLParserCREATE:
+		if graphTypeAhead(ts) {
+			l.fail(l.walk(gp.CreateGraphTypeStatement()))
+			return true
+		}
+		if t := graphCopySource(toks[ts.LT(1).GetTokenIndex():]); t != nil {
+			l.fail(fmt.Errorf("%w: AS COPY OF at %d:%d copies a graph expression into a CREATE GRAPH statement", ErrUnsupportedStatement, t.GetLine(), t.GetColumn()))
+			return true
+		}
+	case gen.GQLParserDROP:
+	default:
+		return false
+	}
+	gp.PrimitiveCatalogModifyingStatement()
+	return true
+}
+
+// graphTypeAhead reports whether the CREATE ahead in ts is not a CREATE SCHEMA
+// and not a CREATE GRAPH for a graph named anything but TYPE.
+func graphTypeAhead(ts antlr.TokenStream) bool {
+	i := 2
+	if ts.LA(i) == gen.GQLParserSCHEMA {
+		return false
+	}
+	if ts.LA(i) == gen.GQLParserOR && ts.LA(i+1) == gen.GQLParserREPLACE {
+		i += 2
+	}
+	if ts.LA(i) == gen.GQLParserPROPERTY {
+		i++
+	}
+	return ts.LA(i) != gen.GQLParserGRAPH || ts.LA(i+1) == gen.GQLParserTYPE
+}
+
+// graphCopySource returns the AS of an AS COPY OF in the CREATE GRAPH statement
+// that toks opens with, or nil. COPY is a reserved word, so AS COPY occurs in a
+// CREATE GRAPH statement only as its graph source; the scan stops at the first
+// token after toks[0] that opens the next statement.
+func graphCopySource(toks []antlr.Token) antlr.Token {
+	for i, t := range toks {
+		if t.GetChannel() != antlr.TokenDefaultChannel {
+			continue
+		}
+		switch t.GetTokenType() {
+		case gen.GQLParserAS:
+			if nextDefault(toks[i+1:]) == gen.GQLParserCOPY {
+				return t
+			}
+		case gen.GQLParserCREATE, gen.GQLParserDROP, gen.GQLParserNEXT, gen.GQLParserCOMMIT,
+			gen.GQLParserROLLBACK, gen.GQLParserSESSION, antlr.TokenEOF:
+			if i > 0 {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+// nextDefault returns the type of the first default-channel token in toks.
+func nextDefault(toks []antlr.Token) int {
+	for _, t := range toks {
+		if t.GetChannel() == antlr.TokenDefaultChannel {
+			return t.GetTokenType()
+		}
+	}
+	return antlr.TokenEOF
+}
+
+// unread fails on the token ahead in ts, which nothing parse admits may open:
+// ErrUnsupportedStatement when it opens a statement gqlc does not read, and a
+// syntax error otherwise, including for a statement parse admits but not
+// here.
+func (l *listener) unread(ts antlr.TokenStream) {
+	t := ts.LT(1)
+	switch tt := ts.LA(1); {
+	case tt == gen.GQLParserSESSION && ts.LA(2) == gen.GQLParserCLOSE,
+		admittedOpeners[tt], !programStarts()[tt] && tt != gen.GQLParserNEXT:
+		l.SyntaxError(nil, t, t.GetLine(), t.GetColumn(), "no statement gqlc reads continues here", nil)
+	default:
+		l.fail(fmt.Errorf("%w: %q at %d:%d opens one", ErrUnsupportedStatement, t.GetText(), t.GetLine(), t.GetColumn()))
+	}
+}
+
+// admittedOpeners are the tokens that open a statement statements reads.
+var admittedOpeners = map[int]bool{
+	gen.GQLParserSTART: true, gen.GQLParserAT: true, gen.GQLParserCREATE: true,
+	gen.GQLParserDROP: true, gen.GQLParserCOMMIT: true, gen.GQLParserROLLBACK: true,
+}
+
+// likeToken returns the first LIKE in toks, or nil. LIKE opens only
+// graphTypeLikeGraph, whose graphExpression reaches GQL's expression and query
+// rules.
 func likeToken(toks []antlr.Token) antlr.Token {
 	for _, t := range toks {
 		if t.GetTokenType() == gen.GQLLexerLIKE {
@@ -116,39 +260,6 @@ func likeToken(toks []antlr.Token) antlr.Token {
 		}
 	}
 	return nil
-}
-
-// otherStatementAhead reports whether the tokens ahead in ts open a GQL
-// statement or command other than a createGraphTypeStatement. Tokens that open
-// nothing in GQL are left to the parser, which reports them as the syntax
-// errors they are; so is a CREATE that opens neither a graph type nor another
-// catalog statement.
-//
-// `CREATE GRAPH TYPE t AS COPY OF g` is a graph type here. As a gqlProgram it
-// is also a createGraphStatement, for a graph named TYPE, and ANTLR read it
-// that way, so it was ErrNoGraphType until gqlc-jjot2.37
-// (TestCorpusSpellingTraps still pins the gqlProgram reading). Here it is the
-// AS? COPY OF source ISO's graphTypeSource spells, the one reading under which
-// gqlc can do anything with it.
-func otherStatementAhead(ts antlr.TokenStream) bool {
-	switch ts.LA(1) {
-	case gen.GQLParserCREATE:
-		i := 2
-		if ts.LA(i) == gen.GQLParserSCHEMA {
-			return true
-		}
-		if ts.LA(i) == gen.GQLParserOR && ts.LA(i+1) == gen.GQLParserREPLACE {
-			i += 2
-		}
-		if ts.LA(i) == gen.GQLParserPROPERTY {
-			i++
-		}
-		return ts.LA(i) == gen.GQLParserGRAPH && ts.LA(i+1) != gen.GQLParserTYPE
-	case gen.GQLParserNEXT:
-		return true
-	default:
-		return programStarts()[ts.LA(1)]
-	}
 }
 
 // programStarts is the set of tokens a gqlProgram can open with, as the

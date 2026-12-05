@@ -1,3 +1,7 @@
--- No statement at all: a file of comments declares no graph type. A file
--- holding a statement other than CREATE GRAPH TYPE is refused for that
--- statement instead (not_graph_type_statement.gql).
+-- Statements gqlc reads, none of them a graph type: a transaction around a
+-- CREATE SCHEMA and a DROP GRAPH. A statement gqlc does not read is refused
+-- for itself instead (unsupported_statement.gql).
+START TRANSACTION
+CREATE SCHEMA /s
+DROP GRAPH /s/g
+COMMIT

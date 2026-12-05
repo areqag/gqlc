@@ -62,15 +62,16 @@ var ErrDuplicatePropertyName = errors.New("property name declared more than once
 // See ADR 0030 for the argument and ADR 0049 for why it is final.
 var ErrDuplicateFieldName = errors.New("field name declared more than once in one record type")
 
-// ErrNotGraphTypeStatement is returned for a statement that does not open as
-// CREATE GRAPH TYPE: a query, a data-modifying statement, a session or
-// transaction command, or another catalog statement. gqlc reads a GQL file for
-// its graph type, and parse refuses any other statement at its first token,
-// before the parser predicts across it (see parse). Until gqlc-jjot2.37 such a
-// statement was parsed and then ignored beside a graph type, or reported as
-// ErrNoGraphType without one. The wrapped message names the statement's first
-// token and its line and column.
-var ErrNotGraphTypeStatement = errors.New("statement is not a graph type declaration: a GQL schema file holds CREATE GRAPH TYPE statements only")
+// ErrUnsupportedStatement is returned for a statement whose grammar reaches
+// GQL's queries or expressions: a query, a data-modifying statement, a session
+// SET or RESET, a procedure call, a binding variable definition, or a CREATE
+// GRAPH statement with an AS COPY OF graph source. gqlc reads a GQL file for
+// its graph type, and parse refuses such a statement at its first token (the
+// copy source at its AS), before the parser predicts across it (see parse).
+// Until gqlc-jjot2.37 such a statement was parsed and then ignored beside a
+// graph type, or reported as ErrNoGraphType without one. The wrapped message
+// names the token and its line and column.
+var ErrUnsupportedStatement = errors.New("statement reaches GQL's query or expression grammar, which a schema file has no use for")
 
 // ErrPathTooLong is returned for a source with a path of names joined by more
 // than maxPathRun separators (/ . ..). It is a refusal for time, not a reading
