@@ -70,8 +70,9 @@ func TestWarmBuildUsesTheBase(t *testing.T) {
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		return strings.HasPrefix(kv, buildCacheEnv+"=") || strings.HasPrefix(kv, cacheProbeEnv+"=")
 	})
+	env = append(env, buildCacheEnv+"="+file)
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^FuzzGeneratedBuilds$")
-	cmd.Env = append(env, buildCacheEnv+"="+file)
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("the seed pass passed with a regular file as its base:\n%s", out)
@@ -127,8 +128,9 @@ func TestBuildEmittedUsesALinkedCopy(t *testing.T) {
 			t.Fatalf("base holds %d files, want only the marker: the build wrote into base", n)
 		}
 	})
-	if copies, _ := filepath.Glob(filepath.Join(root, "build-*")); len(copies) != 0 {
-		t.Fatalf("the build's cleanup left %v", copies)
+	copies, err := filepath.Glob(filepath.Join(root, "build-*"))
+	if err != nil || len(copies) != 0 {
+		t.Fatalf("the build's cleanup left %v (%v)", copies, err)
 	}
 }
 
