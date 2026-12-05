@@ -8,6 +8,7 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
+	"github.com/areqag/gqlc/internal/grammar/dfacache"
 	"github.com/areqag/gqlc/internal/grammar/gql/gen"
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
@@ -16,6 +17,16 @@ import (
 )
 
 type parser struct{}
+
+var prediction = dfacache.New(maxDFAStates)
+
+// maxDFAStates bounds the GQL parser's DFA (bd gqlc-jjot2.49). Without it, a
+// process that parses many distinct nested inputs keeps every state they build:
+// measured 2026-12-05 at 6aba78d8, unclosed 110-deep property types left about
+// 8 MB each, and 1500 of them 12 GB. The same day, every .gql file in the tree
+// (419) left 1342 states, about 12 MB, and states built over nesting cost about
+// 18 KB each, so the bound holds the DFA near 75 MB.
+const maxDFAStates = 4096
 
 // New returns the ANTLR listener-driven GQL schema parser.
 func New() schema.Parser {
@@ -85,7 +96,12 @@ func parse(r io.Reader) (rawSchema, error) {
 	gp.AddErrorListener(l)
 	gp.SetErrorHandler(noInlineRecovery{antlr.NewDefaultErrorStrategy()})
 
-	if err := l.statements(lexed.Tokens, gp); err != nil {
+	// Every parse predicts through prediction, not the generated parser's own
+	// DFA, which keeps every state it builds (bd gqlc-jjot2.49);
+	// TestEveryGQLParserIsBuiltHere holds where a parser may be built.
+	var err error
+	prediction.Parse(gp, &gp.Interpreter, func() { err = l.statements(lexed.Tokens, gp) })
+	if err != nil {
 		return rawSchema{}, err
 	}
 	return l.raw, nil
