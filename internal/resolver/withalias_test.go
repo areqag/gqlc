@@ -55,6 +55,7 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 		social    = "../../test/data/resolver/valid/schemas/social_r4.gql"
 		ambiguous = "../../test/data/resolver/invalid/schemas/social_ambiguous.gql"
 		plural    = "../../test/data/resolver/valid/schemas/satisfy_plural_edges_inline_subtype.gql"
+		widened   = "../../test/data/resolver/invalid/schemas/satisfy_plural_edges_inline_subtype.gql"
 	)
 	for _, row := range []struct {
 		schema, plain, renamed string
@@ -166,6 +167,10 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 		{plural, "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c RETURN c.largeId AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c AS k RETURN k.largeId AS o", true},
 		{plural, "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c MATCH (e:Employee)-[w:WORKS_AT]->(c) RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c AS k MATCH (e:Employee)-[w:WORKS_AT]->(k) RETURN k AS o", true},
 		{plural, "MATCH (p:Person)-[q]->(c) WITH q RETURN q AS o", "MATCH (p:Person)-[q]->(c) WITH q AS k RETURN k AS o", true},
+		// c is widened, not deferred, so the downstream refusal reads which
+		// sentinel to use off the carried pluralByInference lane.
+		{widened, "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k RETURN k AS o", true},
+		{widened, "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c WITH c RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k WITH k AS m RETURN m AS o", true},
 		{social, "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r RETURN r.likedAt AS o", "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r AS e RETURN e.likedAt AS o", false},
 	} {
 		want := outcome(row.schema, strings.TrimPrefix(row.plain, ""))
