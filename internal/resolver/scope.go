@@ -1655,11 +1655,13 @@ func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, loca
 	// Only a bare binding-name reference exports binding lanes, under the
 	// name it leaves by: `WITH x AS y` carries x's lanes as y, so a later
 	// `MATCH (y)` re-references the same node (gqlc-jjot2.46). A property
-	// projection lives only in exportedResolvedTypes.
-	if ref.Property != "" {
+	// projection lives only in exportedResolvedTypes, and so does a renamed
+	// CALL YIELD scalar: ValidateCarriedKinds skips every callTypes name, so
+	// a slot under the new name would let `MATCH (lbl)` re-declare it.
+	v := ref.Variable
+	if _, isCall := s.callTypes[v]; ref.Property != "" || (isCall && alias != v) {
 		return
 	}
-	v := ref.Variable
 	s.exportNodeBindingLanes(out, v, alias)
 	s.exportEdgeBindingLanes(out, v, alias)
 	if nb, ok := s.nullableBinding[v]; ok {

@@ -114,6 +114,51 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 			"MATCH (x:Post) WITH x MATCH (x:Person) RETURN x AS o",
 			"MATCH (x:Post) WITH x AS y MATCH (y:Person) RETURN y AS o", true,
 		},
+		{
+			social,
+			"OPTIONAL MATCH (p:Person)-[:LIKES]->(x:Post) WITH p, x WITH p, x MATCH (x) RETURN p AS o",
+			"OPTIONAL MATCH (p:Person)-[:LIKES]->(x:Post) WITH p, x WITH p, x AS y MATCH (y) RETURN p AS o", false,
+		},
+		{
+			social,
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r:LIKES]-(n6:Person) WITH n0, n6 MATCH (n6) RETURN n0 AS o",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r:LIKES]-(n6:Person) WITH n0 AS z, n6 MATCH (n6) RETURN z AS o", false,
+		},
+		{
+			social,
+			"MATCH (x)-[:LIKES]->(:Post) WITH x MATCH (x)-[:KNOWS]->(z) RETURN x AS o, z AS o2",
+			"MATCH (x)-[:LIKES]->(:Post) WITH x AS y MATCH (y)-[:KNOWS]->(z) RETURN y AS o, z AS o2", false,
+		},
+		{
+			social,
+			"MATCH (x) WITH x MATCH (x)-[:KNOWS]->(z) RETURN x AS o",
+			"MATCH (x) WITH x AS y MATCH (y)-[:KNOWS]->(z) RETURN y AS o", true,
+		},
+		{
+			social,
+			"MATCH (x) WITH x RETURN x.name AS o",
+			"MATCH (x) WITH x AS y RETURN y.name AS o", true,
+		},
+		{
+			social,
+			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r RETURN r AS o",
+			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r AS e RETURN e AS o", false,
+		},
+		{
+			social,
+			"MATCH (:Person)-[r]->(:Post) WITH r RETURN r AS o",
+			"MATCH (:Person)-[r]->(:Post) WITH r AS e RETURN e AS o", true,
+		},
+		{
+			social,
+			"MATCH (:Person)-[r]->(:Post) WITH r MATCH (a)-[r]->(b) RETURN a AS o, b AS o2",
+			"MATCH (:Person)-[r]->(:Post) WITH r AS e MATCH (a)-[e]->(b) RETURN a AS o, b AS o2", true,
+		},
+		{
+			social,
+			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r MATCH (a)-[r*1..2]->(b) RETURN a AS o",
+			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r AS e MATCH (a)-[e*1..2]->(b) RETURN a AS o", true,
+		},
 	} {
 		want := outcome(row.schema, row.plain)
 		if got := strings.HasPrefix(want, "refused"); got != row.refused {
