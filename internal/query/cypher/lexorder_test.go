@@ -10,12 +10,13 @@ import (
 
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
+	"github.com/areqag/gqlc/internal/grammar/nesting"
 	"github.com/areqag/gqlc/internal/query/cypher"
 )
 
 // TestLexerErrorOrder pins which of a lexer error and a parser error Parse
-// reports when a query has both. The lexer runs to EOF before the parse
-// (lexonce), so its errors are replayed as the parser pulls tokens; reporting
+// reports when a query has both. The lexer runs to its first error before the
+// parse (lexonce), so its errors are replayed as the parser pulls tokens; reporting
 // them all up front, or one token late, changes the first error on these
 // queries (bd gqlc-jjot2.38).
 func TestLexerErrorOrder(t *testing.T) {
@@ -36,6 +37,25 @@ func TestLexerErrorOrder(t *testing.T) {
 			require.True(t, strings.HasPrefix(err.Error(), tc.want), "got %q, want prefix %q", err, tc.want)
 		})
 	}
+}
+
+// TestLexerErrorBeforeTooDeep pins the order between a lexer error and the
+// nesting bound, which is checked before the parse: the earlier of the two in
+// the query is reported. Lex stops at the first lexer error, so brackets after
+// it are never counted; brackets too deep before it are refused as before (bd
+// gqlc-jjot2.44), and a parser error before the lexer error comes first.
+func TestLexerErrorBeforeTooDeep(t *testing.T) {
+	deep := "RETURN " + strings.Repeat("[", nesting.MaxDepth+1)
+	_, err := cypher.New().Parse(strings.NewReader("# " + deep))
+	require.ErrorContains(t, err, "syntax error at 1:0: token recognition error")
+	require.NotErrorIs(t, err, cypher.ErrNestingTooDeep)
+
+	_, err = cypher.New().Parse(strings.NewReader("RETURN 1 ) # " + deep))
+	require.ErrorContains(t, err, "syntax error at 1:9", "a parser error before the lexer error comes first")
+	require.NotErrorIs(t, err, cypher.ErrNestingTooDeep)
+
+	_, err = cypher.New().Parse(strings.NewReader(deep + " #"))
+	require.ErrorIs(t, err, cypher.ErrNestingTooDeep)
 }
 
 // TestParseWritesNothingToStderr pins that a lexer error reaches the caller
@@ -80,6 +100,11 @@ func stderrOf(t *testing.T, fn func()) string {
 // measured 2026-12-04 at 7db8677d, its own allocations went from about 400 at
 // 10 trailing ", a" to about 6400 at 1000, against a flat 403 with it (bd
 // gqlc-jjot2.42, mutation M9 of the gqlc-jjot2.38 review).
+//
+// Since bd gqlc-jjot2.44 Lex stops at a lexer error, so no token after one
+// exists: a subcase whose first error is a lexer error now fails only with
+// both Lex's cut and the source's removed. The source's cut is pinned by the
+// parser-error-first subcase and by lexonce's TestSourceStopsOnceFailed.
 func TestParseStopsAtTheFirstError(t *testing.T) {
 	for _, tc := range []struct{ name, head string }{
 		{"a parser error first", "RETURN 1 ) "},

@@ -10,12 +10,13 @@ import (
 
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
+	"github.com/areqag/gqlc/internal/grammar/nesting"
 	"github.com/areqag/gqlc/internal/schema/gql"
 )
 
 // TestLexerErrorOrder pins which of a lexer error and a parser error Parse
-// reports when a source has both. The lexer runs to EOF before the parse
-// (lexonce), so its errors are replayed as the parser pulls tokens; reporting
+// reports when a source has both. The lexer runs to its first error before the
+// parse (lexonce), so its errors are replayed as the parser pulls tokens; reporting
 // them all up front, or one token late, changes the first error on these
 // sources (bd gqlc-jjot2.38).
 func TestLexerErrorOrder(t *testing.T) {
@@ -40,6 +41,43 @@ func TestLexerErrorOrder(t *testing.T) {
 			require.True(t, strings.HasPrefix(err.Error(), tc.want), "got %q, want prefix %q", err, tc.want)
 		})
 	}
+}
+
+// TestLexerErrorBeforeABrokenBound pins the order between a lexer error and
+// the bounds checks that run before the parse: the earlier of the two in the
+// source is reported. Lex stops at the first lexer error, so a bound broken
+// after it is never counted; a bound broken before it is refused as before (bd
+// gqlc-jjot2.44), and a parser error before the lexer error comes first.
+func TestLexerErrorBeforeABrokenBound(t *testing.T) {
+	for _, b := range []struct {
+		name, src string
+		err       error
+	}{
+		{"nesting", strings.Repeat("[", nesting.MaxDepth+1), gql.ErrNestingTooDeep},
+		{"prefix run", "RETURN [" + strings.Repeat("+", gql.MaxPrefixRun+1) + "1]", gql.ErrPrefixRunTooLong},
+		{"path run", "RETURN 1" + strings.Repeat("/1", gql.MaxPathRun+1), gql.ErrPathTooLong},
+	} {
+		t.Run(b.name+"/lexer error first", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader("# " + b.src))
+			require.ErrorContains(t, err, "syntax error at 1:0: token recognition error")
+			require.NotErrorIs(t, err, b.err)
+		})
+		t.Run(b.name+"/parser error before the lexer error", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader("CREATE PERTY # " + b.src))
+			require.ErrorContains(t, err, `syntax error at 1:7 near "PERTY"`)
+			require.NotErrorIs(t, err, b.err)
+		})
+		t.Run(b.name+"/bound broken first", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader(b.src + " #"))
+			require.ErrorIs(t, err, b.err)
+		})
+	}
+	t.Run("another bound broken before the lexer error", func(t *testing.T) {
+		deep := strings.Repeat("[", nesting.MaxDepth+1)
+		path := "RETURN 1" + strings.Repeat("/1", gql.MaxPathRun+1)
+		_, err := gql.New().Parse(strings.NewReader(deep + " # " + path))
+		require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+	})
 }
 
 // TestParseWritesNothingToStderr pins that a lexer error reaches the caller
@@ -83,6 +121,11 @@ func stderrOf(t *testing.T, fn func()) string {
 // first error. Measured 2026-12-04 at 217a03ea on the two heads below: flat at
 // 420 and 336-337 with the cut, 460 to 4434 and 705 to 37288 without it, from
 // 10 to 1000 trailing ", a" (bd gqlc-jjot2.42).
+//
+// Since bd gqlc-jjot2.44 Lex stops at a lexer error, so no token after one
+// exists: a subcase whose first error is a lexer error now fails only with
+// both Lex's cut and the source's removed. The source's cut is pinned by the
+// parser-error-first subcase and by lexonce's TestSourceStopsOnceFailed.
 func TestParseStopsAtTheFirstError(t *testing.T) {
 	for _, tc := range []struct{ name, head string }{
 		{"a parser error first", "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: INT }) ) "},
