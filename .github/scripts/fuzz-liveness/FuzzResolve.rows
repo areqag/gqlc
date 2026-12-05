@@ -56,9 +56,10 @@ liveness_row R2 "$resolve" \
 # R3 slow call: R2's condition, sleeping 3 s instead of panicking. Past
 # Guard's 2 s limit and short of its 10 s watchdog, so the first guarded
 # Resolve returns late and Guard's Fatalf reports it. This row needs the fuzz
-# recipe's count-based -fuzzminimizetime (gqlc-jjot2.25): under the default
-# 60 s, a slow input first met while the engine minimizes a new-coverage input
-# is dropped, and this row was measured SURVIVED twice that way.
+# recipe to keep go's 60 s -fuzzminimizetime default off (gqlc-jjot2.25; off
+# entirely since gqlc-jjot2.54): under that default, a slow input first met
+# while the engine minimizes a new-coverage input is dropped, and this row was
+# measured SURVIVED twice that way.
 liveness_row R3 "$resolve" \
     's/^\t"strings"$/&\n\t"time"/
 '"${cols/PLANT/$plant_sleep}" \

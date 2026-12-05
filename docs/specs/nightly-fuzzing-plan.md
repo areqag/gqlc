@@ -459,10 +459,15 @@ corpus does not ride that cache. Instead:
 - The first night is cold by construction, and so is the first night after
   any change to the export path (memory: a cache `path:` change costs one
   cold run per scope). Judge steady state on the second run.
-- The corpus is the engine's minimised set, not every input; measured sizes
-  are for WP10 to record. If a target's corpus ever exceeds 100 MB, WP10
-  prunes it with `go test -run=^$ -fuzz=X -fuzzminimizetime=...` rather than
-  letting the cache grow without bound.
+- The corpus is every coverage-expanding input the engine kept, unminimised
+  since gqlc-jjot2.54 (`just fuzz` passes `-fuzzminimizetime 0x`). Go never
+  re-minimises or deletes an entry once it is in the corpus: minimisation
+  applies only to newly found inputs. So the one remedy for a corpus that has
+  grown too large is to drop the stored corpus and start that target cold.
+  The 100 MB per-target ceiling is a planning figure, and nothing enforces
+  it. Measured by the review of PR #3141 (2026-12-05): FuzzPipelineRun at
+  `0x` held 8.4 MB after 30 minutes at `-parallel 4`, which extrapolates to
+  roughly 14-21 MB for a 4h30m leg.
 
 ### 8.5 Reporting: loud, and impossible to miss
 

@@ -42,8 +42,9 @@ liveness_row R2 "$file" \
 # R3 slow call: R2's condition, sleeping 2.5 s per target that names a procsig
 # file. Each Run is guarded alone, so one such target costs 2.5 s and three
 # 7.5 s: past the 2 s limit and short of the 10 s watchdog.
-# KILLED only since `fuzz-run` caps -fuzzminimizetime (bd gqlc-jjot2.25). Under
-# go's 60 s default, the slow input was mostly first met while the engine was
+# KILLED only since `fuzz-run` stopped using go's 60 s -fuzzminimizetime
+# default (bd gqlc-jjot2.25, then off entirely since gqlc-jjot2.54). Under that
+# default, the slow input was mostly first met while the engine was
 # minimizing another input, and its report was lost.
 liveness_row R3 "$file" \
     's/^\t"strings"$/&\n\t"time"/
