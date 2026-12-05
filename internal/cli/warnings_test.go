@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // A project whose query names FLAGGED, which its schema declares nowhere.

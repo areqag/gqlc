@@ -1,7 +1,7 @@
 package age
 
 import (
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // canaryStmt is the operator-resolution probe SessionInit runs before a

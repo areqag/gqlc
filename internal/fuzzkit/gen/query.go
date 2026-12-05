@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 )
 
 // literals holds a Cypher literal for the scalar spellings that have one

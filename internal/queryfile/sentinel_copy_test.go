@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // TestAllSentinelsReturnsACopy witnesses the property AllSentinels' doc comment

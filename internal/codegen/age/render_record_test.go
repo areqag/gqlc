@@ -6,9 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // TestARecordPropertyRendersItsCarrierAndItsDecode is this backend's

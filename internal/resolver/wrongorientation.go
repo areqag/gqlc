@@ -3,9 +3,9 @@ package resolver
 import (
 	"fmt"
 
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // orientationEvidence is what edge closure observed about the relationship

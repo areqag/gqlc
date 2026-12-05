@@ -5,9 +5,9 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // listener is the single error sink and collector for a parse: it captures the

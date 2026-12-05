@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // TestAnAmpersandBearingLabelIsNotTheSetItSpells is this bead's falsifier, stated

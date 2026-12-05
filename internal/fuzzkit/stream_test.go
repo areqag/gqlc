@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 )
 
 // The bounds the operations below hand to the stream: the edges of each

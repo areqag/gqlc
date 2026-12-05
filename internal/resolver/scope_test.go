@@ -5,10 +5,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/procsig"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // Unit tests for the scope module (spec docs/specs/resolver-branch-scope.md

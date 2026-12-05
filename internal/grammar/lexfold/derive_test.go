@@ -14,9 +14,9 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	cyphergen "github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	gqlgen "github.com/areqag/gqlc/internal/grammar/gql/gen"
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	cyphergen "github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	gqlgen "github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 var update = flag.Bool("update", false, "regenerate tables_gen.go from the generated lexers")

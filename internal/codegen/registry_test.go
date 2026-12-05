@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // stubGenerator stands in for a backend; the registry never calls

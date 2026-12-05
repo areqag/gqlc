@@ -8,11 +8,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli"
-	"github.com/areqag/gqlc/internal/cli/pipeline"
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/config"
-	"github.com/areqag/gqlc/internal/version"
+	"github.com/chibidi-io/gqlc/internal/cli"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/version"
 )
 
 // Minimal project fixture (§7): one node type, one :many query. The

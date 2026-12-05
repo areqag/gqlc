@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/cli/backends"
-	"github.com/areqag/gqlc/internal/cli/pipeline"
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/config"
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/fuzzkit/gen"
+	"github.com/chibidi-io/gqlc/internal/cli/backends"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit/gen"
 )
 
 // dirToken stands for the project directory in a generated project's paths

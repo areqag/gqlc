@@ -3,8 +3,8 @@ package age
 import (
 	"slices"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // codegenBug is the panic value decodeFunc raises for a carrier it has no

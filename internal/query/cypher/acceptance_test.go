@@ -19,9 +19,9 @@ import (
 	"github.com/cucumber/godog"
 	messages "github.com/cucumber/messages/go/v21"
 
-	"github.com/areqag/gqlc/internal/procsig"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // updateGolden regenerates the .golden.json snapshots from parser output. It is

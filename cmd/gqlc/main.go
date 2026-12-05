@@ -7,7 +7,7 @@ package main
 import (
 	"os"
 
-	"github.com/areqag/gqlc/internal/cli"
+	"github.com/chibidi-io/gqlc/internal/cli"
 )
 
 func main() {

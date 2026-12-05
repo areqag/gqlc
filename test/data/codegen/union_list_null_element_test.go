@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	unionlistage "github.com/areqag/gqlc/test/data/codegen/valid/union_list_two_widths/golden/apache-age-pgx-v5"
+	unionlistage "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_two_widths/golden/apache-age-pgx-v5"
 )
 
 // TestAGEBindsANullElementInAUnionListParameter executes the encode half of

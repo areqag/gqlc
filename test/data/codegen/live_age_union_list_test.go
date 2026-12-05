@@ -44,9 +44,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	unionlistage "github.com/areqag/gqlc/test/data/codegen/valid/union_list_two_widths/golden/apache-age-pgx-v5"
-	carrierlistage "github.com/areqag/gqlc/test/data/codegen/valid/union_only_carrier_list/golden/apache-age-pgx-v5"
-	unionpropage "github.com/areqag/gqlc/test/data/codegen/valid/union_property/golden/apache-age-pgx-v5"
+	unionlistage "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_two_widths/golden/apache-age-pgx-v5"
+	carrierlistage "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_only_carrier_list/golden/apache-age-pgx-v5"
+	unionpropage "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_property/golden/apache-age-pgx-v5"
 )
 
 // unionListSeed writes the row whose elements are spelled as STORED literals

@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/areqag/gqlc/internal/version"
+	"github.com/chibidi-io/gqlc/internal/version"
 )
 
 // newVersionCmd prints the bare version plus one LF — `dev\n` unless a

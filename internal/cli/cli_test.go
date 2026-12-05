@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli"
-	"github.com/areqag/gqlc/internal/version"
+	"github.com/chibidi-io/gqlc/internal/cli"
+	"github.com/chibidi-io/gqlc/internal/version"
 )
 
 // executeRoot drives a fresh root command in-process with its output
@@ -86,7 +86,7 @@ func TestVersionLdflagsOverride(t *testing.T) {
 	const overridden = "v1.2.3-test"
 	bin := filepath.Join(t.TempDir(), "gqlc")
 	build := exec.CommandContext(t.Context(), "go", "build",
-		"-ldflags", "-X github.com/areqag/gqlc/internal/version.Version="+overridden,
+		"-ldflags", "-X github.com/chibidi-io/gqlc/internal/version.Version="+overridden,
 		"-o", bin, "./cmd/gqlc")
 	build.Dir = "../.."
 	// GOPROXY=off: every dependency is already in the local module cache

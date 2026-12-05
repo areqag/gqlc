@@ -15,10 +15,10 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
-	"github.com/areqag/gqlc/internal/schema"
-	"github.com/areqag/gqlc/internal/schema/gql"
-	"github.com/areqag/gqlc/internal/schema/gql/annexd"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema/gql/annexd"
 )
 
 // The corpus is a third fixture category beside valid/ and invalid/: every file

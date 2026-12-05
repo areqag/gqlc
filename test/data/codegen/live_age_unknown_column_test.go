@@ -24,9 +24,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	recordfieldage "github.com/areqag/gqlc/test/data/codegen/valid/list_expression_record_field_element/golden/apache-age-pgx-v5"
-	unknownelemage "github.com/areqag/gqlc/test/data/codegen/valid/list_expression_unknown_element/golden/apache-age-pgx-v5"
-	unknownentityage "github.com/areqag/gqlc/test/data/codegen/valid/unknown_entity_value/golden/apache-age-pgx-v5"
+	recordfieldage "github.com/chibidi-io/gqlc/test/data/codegen/valid/list_expression_record_field_element/golden/apache-age-pgx-v5"
+	unknownelemage "github.com/chibidi-io/gqlc/test/data/codegen/valid/list_expression_unknown_element/golden/apache-age-pgx-v5"
+	unknownentityage "github.com/chibidi-io/gqlc/test/data/codegen/valid/unknown_entity_value/golden/apache-age-pgx-v5"
 )
 
 // TestAGEServesAnUnknownColumnAsAny reads bare unknown-typed columns back from

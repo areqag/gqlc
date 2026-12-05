@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 const oneGraphType = "CREATE PROPERTY GRAPH TYPE T AS { (:A { id :: INT }) }\n"

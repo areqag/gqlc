@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // body returns a one-node graph type declaration named name, the smallest thing

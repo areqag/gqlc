@@ -1,8 +1,8 @@
 package lexfold
 
 import (
-	cyphergen "github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	gqlgen "github.com/areqag/gqlc/internal/grammar/gql/gen"
+	cyphergen "github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	gqlgen "github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
 
 // This file is the only non-test code allowed to build a generated lexer, so

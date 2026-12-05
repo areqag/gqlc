@@ -17,7 +17,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // errInitAborted is the one pinned abort error (CLI-2 spec §2.2):

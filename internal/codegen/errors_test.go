@@ -17,7 +17,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // taxonomyDoc is the live index of this package's sentinels. The stage
@@ -51,14 +51,14 @@ const errorsFile = "errors.go"
 
 // codegenPkgPath is this package's import path. The coverage sweep needs
 // it as a -coverpkg argument and as the prefix a profile line carries.
-const codegenPkgPath = "github.com/areqag/gqlc/internal/codegen"
+const codegenPkgPath = "github.com/chibidi-io/gqlc/internal/codegen"
 
 // conformancePkgPath runs every fixture under test/data/codegen. The
 // corpus sweep derives its package set rather than listing it, so this
 // is not a mirror of that set — it is the one member whose absence the
 // derivation cannot report, because a sweep that lost the negative
 // fixtures still finds every tagged branch unreached and passes.
-const conformancePkgPath = "github.com/areqag/gqlc/internal/codegen/conformance"
+const conformancePkgPath = "github.com/chibidi-io/gqlc/internal/codegen/conformance"
 
 // sentinelCell matches a first-column cell naming a sentinel.
 var sentinelCell = regexp.MustCompile("^`(Err[A-Za-z0-9]+)`$")

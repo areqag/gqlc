@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/typescan"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen/typescan"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // The fixtures under testdata are synthetic sources, not goldens, and they

@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 var update = flag.Bool("update", false, "regenerate queryfile .golden.json files")

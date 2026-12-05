@@ -30,8 +30,8 @@ import (
 	neo4jv5 "github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/stretchr/testify/require"
 
-	unknownelemv5 "github.com/areqag/gqlc/test/data/codegen/valid/list_expression_unknown_element/golden/neo4j-go-v5"
-	scalarnullv5 "github.com/areqag/gqlc/test/data/codegen/valid/scalar_null/golden/neo4j-go-v5"
+	unknownelemv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/list_expression_unknown_element/golden/neo4j-go-v5"
+	scalarnullv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/scalar_null/golden/neo4j-go-v5"
 )
 
 // TestNeo4jPassesANullAnyColumnAsNil reads a null through an

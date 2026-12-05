@@ -6,7 +6,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/nesting"
+	"github.com/chibidi-io/gqlc/internal/grammar/nesting"
 )
 
 // literals is a lexer's literal names: an angle pair, an arrow spelling both,

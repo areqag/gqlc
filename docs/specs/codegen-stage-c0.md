@@ -684,7 +684,7 @@ artifact being Go source, not JSON:
 `test/data/codegen/go.mod`:
 
 ```
-module github.com/areqag/gqlc/test/data/codegen
+module github.com/chibidi-io/gqlc/test/data/codegen
 
 go 1.26.2
 

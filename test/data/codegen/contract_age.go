@@ -4,7 +4,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	ageskeleton "github.com/areqag/gqlc/test/data/codegen/valid/skeleton/golden/apache-age-pgx-v5"
+	ageskeleton "github.com/chibidi-io/gqlc/test/data/codegen/valid/skeleton/golden/apache-age-pgx-v5"
 )
 
 // Compile-time contract for the Apache AGE emission. The golden files

@@ -75,8 +75,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	nestedtemporalage "github.com/areqag/gqlc/test/data/codegen/valid/nested_temporal_list_property/golden/apache-age-pgx-v5"
-	temporalparamage "github.com/areqag/gqlc/test/data/codegen/valid/temporal_list_param/golden/apache-age-pgx-v5"
+	nestedtemporalage "github.com/chibidi-io/gqlc/test/data/codegen/valid/nested_temporal_list_property/golden/apache-age-pgx-v5"
+	temporalparamage "github.com/chibidi-io/gqlc/test/data/codegen/valid/temporal_list_param/golden/apache-age-pgx-v5"
 )
 
 // temporalListParamSeed writes the two Rosters and the two Slots every row

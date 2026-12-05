@@ -3,7 +3,7 @@ package gql
 import (
 	"path"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
 
 // anchor is where a lowered graph type reference starts counting from. ISO's

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // renderUnionHelpers emits union_neo4j.go: whichever of the four

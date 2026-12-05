@@ -21,8 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	manycolmanyage "github.com/areqag/gqlc/test/data/codegen/valid/many_col_many/golden/apache-age-pgx-v5"
-	ageskeleton "github.com/areqag/gqlc/test/data/codegen/valid/skeleton/golden/apache-age-pgx-v5"
+	manycolmanyage "github.com/chibidi-io/gqlc/test/data/codegen/valid/many_col_many/golden/apache-age-pgx-v5"
+	ageskeleton "github.com/chibidi-io/gqlc/test/data/codegen/valid/skeleton/golden/apache-age-pgx-v5"
 )
 
 const (

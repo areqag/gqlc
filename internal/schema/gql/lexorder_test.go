@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
-	"github.com/areqag/gqlc/internal/grammar/lexonce"
-	"github.com/areqag/gqlc/internal/grammar/nesting"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexonce"
+	"github.com/chibidi-io/gqlc/internal/grammar/nesting"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // TestLexerErrorOrder pins which of a lexer error and a parser error Parse

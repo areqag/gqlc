@@ -3,8 +3,8 @@ package neo4j
 import (
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // renderQuerier emits querier.go (spec §5.4). ReadQuerier lists every

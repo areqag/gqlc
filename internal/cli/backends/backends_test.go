@@ -5,10 +5,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli/backends"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/codegen/neo4j"
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/cli/backends"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/codegen/neo4j"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // TestRegistryParityWithDriverVocabulary asserts the two lists that name

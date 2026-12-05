@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/emitscan"
+	"github.com/chibidi-io/gqlc/internal/codegen/emitscan"
 )
 
 // The fixtures below are synthetic emissions, not goldens. Sweep.Run

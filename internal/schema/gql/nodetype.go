@@ -1,9 +1,9 @@
 package gql
 
 import (
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // rawNode is a node type collected during the walk, before resolution — one of

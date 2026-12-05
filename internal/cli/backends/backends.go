@@ -6,10 +6,10 @@
 package backends
 
 import (
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/codegen/neo4j"
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/codegen/neo4j"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // Registry returns the generator registry the generate pipeline

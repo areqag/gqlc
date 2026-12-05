@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/procsig"
 )
 
 // FuzzProcsigDecode is the procsig half of target T5 of

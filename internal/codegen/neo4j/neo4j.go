@@ -10,7 +10,7 @@
 // text fragment the generated files carry.
 package neo4j
 
-import "github.com/areqag/gqlc/internal/codegen"
+import "github.com/chibidi-io/gqlc/internal/codegen"
 
 // Compile-time assertion: *Codegen satisfies the seam consumers accept.
 // Catches a signature typo on Generate before any test runs.

@@ -5,8 +5,8 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 // Alternation is one relationship-type alternation a query text spells, and

@@ -1,6 +1,6 @@
 package gql_test
 
-import "github.com/areqag/gqlc/internal/schema/gql"
+import "github.com/chibidi-io/gqlc/internal/schema/gql"
 
 // corpusAreaD2 holds the corpus entries for constructed, reference and immaterial
 // value types — lists, records, graph/node/edge/binding-table references, paths and

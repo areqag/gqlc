@@ -17,7 +17,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/resolver"
 )
 
 // Each embedder promotes one variant's methods, including the unexported

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 )
 
 // QueryFile writes 1–4 annotated queries over v, each under a

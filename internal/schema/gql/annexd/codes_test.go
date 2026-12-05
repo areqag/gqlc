@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql/annexd"
+	"github.com/chibidi-io/gqlc/internal/schema/gql/annexd"
 )
 
 // TestCodesSortedAndUnique pins the two invariants the regeneration snippet in

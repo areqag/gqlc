@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // Sentinels returned by Generate. Package-level values so callers branch

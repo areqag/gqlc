@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	uint64age "github.com/areqag/gqlc/test/data/codegen/valid/uint64_parameter/golden/apache-age-pgx-v5"
+	uint64age "github.com/chibidi-io/gqlc/test/data/codegen/valid/uint64_parameter/golden/apache-age-pgx-v5"
 )
 
 // aboveMaxInt64 is the smallest uint64 an agtype integer scalar cannot

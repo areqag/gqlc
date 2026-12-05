@@ -3,9 +3,9 @@ package cypher
 import (
 	"fmt"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	"github.com/areqag/gqlc/internal/procsig"
-	"github.com/areqag/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/query"
 )
 
 // collectCall is the shared collection path for standalone and in-query

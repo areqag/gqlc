@@ -15,7 +15,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
 
 const grammarPath = "../../grammar/gql/GQL.g4"

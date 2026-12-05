@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/areqag/gqlc/internal/cli/backends"
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/queryfile"
-	"github.com/areqag/gqlc/internal/resolver"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/cli/backends"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // AssembledInputSuite covers the §2 rows whose refused construct has no

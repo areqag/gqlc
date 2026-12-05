@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/nesting"
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/grammar/nesting"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // nested returns a query whose one expression nests depth of opener, around

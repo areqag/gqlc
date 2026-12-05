@@ -3,8 +3,8 @@ package neo4j
 import (
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // vectorUse records which of vector_neo4j.go's three helpers the emission

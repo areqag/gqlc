@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/procsig"
 )
 
 func TestTypeTokenString(t *testing.T) {

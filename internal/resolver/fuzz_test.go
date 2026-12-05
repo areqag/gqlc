@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/fuzzkit/gen"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/query/cypher"
-	"github.com/areqag/gqlc/internal/resolver"
-	"github.com/areqag/gqlc/internal/schema"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit/gen"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 const (

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql/isobnf"
+	"github.com/chibidi-io/gqlc/internal/schema/gql/isobnf"
 )
 
 // The gate in corpus_test.go measures the corpus against GQL.g4. That denominator

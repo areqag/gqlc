@@ -1,6 +1,6 @@
 package gql_test
 
-import "github.com/areqag/gqlc/internal/schema/gql"
+import "github.com/chibidi-io/gqlc/internal/schema/gql"
 
 // corpusAreaC holds the corpus entries for edge types. One area variable per
 // author so that two authors never edit the same Go file; corpusAreas fixes the

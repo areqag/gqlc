@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // renderUUIDConversions emits uuid_neo4j.go: the unexported conversions

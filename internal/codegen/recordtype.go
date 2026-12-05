@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // recordFieldLegality reports the outermost record under pt whose

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const selfPath = "github.com/areqag/gqlc/internal/testtmp"
+const selfPath = "github.com/chibidi-io/gqlc/internal/testtmp"
 
 // Package enumeration and file discovery go through `go list` rather than a
 // directory walk: a walk would record `open <dir>` for every directory in

@@ -4,7 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // TemporalCarriers is the set of exported names temporal.go declares

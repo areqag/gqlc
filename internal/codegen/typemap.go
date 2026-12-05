@@ -1,8 +1,8 @@
 package codegen
 
 import (
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/resolver"
 )
 
 // TypeMap is a backend's Go-type table (spec §5.1): the mapping from the

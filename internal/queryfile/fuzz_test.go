@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // exportedIdent is the name grammar of codegen-stage-c0.md §4.1, written out

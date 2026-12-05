@@ -3,7 +3,7 @@ package age
 import (
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // renderDB emits db.go: the Queries handle, the pgx seam every generated

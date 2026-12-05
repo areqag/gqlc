@@ -5,7 +5,7 @@ package version
 
 // Version is "dev" unless a release build overrides it:
 //
-//	go build -ldflags "-X github.com/areqag/gqlc/internal/version.Version=$(git describe --tags)"
+//	go build -ldflags "-X github.com/chibidi-io/gqlc/internal/version.Version=$(git describe --tags)"
 //
 // var, not const — -ldflags -X only overrides string variables
 // (C6 §4.1). The codegen golden corpus pins the default: it must

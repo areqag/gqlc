@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // TestFuzzGeneratedBuildsCacheChoice runs FuzzGeneratedBuilds in a child test

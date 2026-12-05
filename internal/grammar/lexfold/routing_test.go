@@ -12,14 +12,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 // moduleRoot is the repository root, relative to this package.
 const moduleRoot = "../../.."
 
 const (
-	modulePath  = "github.com/areqag/gqlc"
+	modulePath  = "github.com/chibidi-io/gqlc"
 	lexersFile  = "internal/grammar/lexfold/lexers.go"
 	grammarRoot = "internal/grammar/"
 )

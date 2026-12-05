@@ -49,8 +49,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	uuidv5 "github.com/areqag/gqlc/test/data/codegen/valid/uuid_property/golden/neo4j-go-v5"
-	uuidv6 "github.com/areqag/gqlc/test/data/codegen/valid/uuid_property/golden/neo4j-go-v6"
+	uuidv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/uuid_property/golden/neo4j-go-v5"
+	uuidv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/uuid_property/golden/neo4j-go-v6"
 )
 
 // notAUUIDRefusal is the emitted toUUID's own wording. Matched as a substring

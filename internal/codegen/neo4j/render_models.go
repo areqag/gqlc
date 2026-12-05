@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // renderModels emits models.go (spec §5.2). C2 emits one exported

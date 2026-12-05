@@ -3,7 +3,7 @@ package corpusrun_test
 import (
 	"testing"
 
-	"github.com/areqag/gqlc/internal/testtmp"
+	"github.com/chibidi-io/gqlc/internal/testtmp"
 )
 
 // See internal/testtmp: without this redirect, this package's t.TempDir

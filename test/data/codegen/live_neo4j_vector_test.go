@@ -67,7 +67,7 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	vectorv6 "github.com/areqag/gqlc/test/data/codegen/valid/vector_property/golden/neo4j-go-v6"
+	vectorv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/vector_property/golden/neo4j-go-v6"
 )
 
 // neo4jImageBolt5 is the digest neo4jImage pinned when this test was written,

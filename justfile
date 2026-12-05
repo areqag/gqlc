@@ -844,7 +844,7 @@ check-bd-gh-sync-selection:
       {"id": "probe-closed-overcap",  "status": "closed",   "external_ref": null, "labels": ["subject:.githooks/probe/deliberately/over/the/cap.sh"]},
       {"id": "probe-open-plain",      "status": "open",     "external_ref": null, "labels": ["subject:.githooks"]},
       {"id": "probe-open-overcap",    "status": "open",     "external_ref": null, "labels": ["subject:.githooks/probe/deliberately/over/the/cap.sh"]},
-      {"id": "probe-open-mirrored",   "status": "open",     "external_ref": "https://github.com/areqag/gqlc/issues/1", "labels": ["subject:.githooks"]},
+      {"id": "probe-open-mirrored",   "status": "open",     "external_ref": "https://github.com/chibidi-io/gqlc/issues/1", "labels": ["subject:.githooks"]},
       {"id": "probe-blocked-plain",   "status": "blocked",  "external_ref": null, "labels": ["subject:.githooks"]},
       {"id": "probe-deferred-plain",  "status": "deferred", "external_ref": null, "labels": ["subject:.githooks"]}
     ]
@@ -1127,16 +1127,16 @@ check-bd-gh-sync-pull-tiebreak:
     cat >"$scratch/beads.json" <<'BEADS'
     [
      {"id":"probe-cut-then-autoclose","status":"open",
-      "external_ref":"https://github.com/areqag/gqlc/issues/1",
+      "external_ref":"https://github.com/chibidi-io/gqlc/issues/1",
       "description":"line1\nline2","updated_at":"2026-09-10T12:00:00Z"},
      {"id":"probe-genuine-gh-append","status":"open",
-      "external_ref":"https://github.com/areqag/gqlc/issues/2",
+      "external_ref":"https://github.com/chibidi-io/gqlc/issues/2",
       "description":"line1\nline2","updated_at":"2026-09-10T12:00:00Z"},
      {"id":"probe-edit-time-missing","status":"open",
-      "external_ref":"https://github.com/areqag/gqlc/issues/3",
+      "external_ref":"https://github.com/chibidi-io/gqlc/issues/3",
       "description":"line1\nline2","updated_at":"2026-09-10T12:00:00Z"},
      {"id":"probe-never-edited","status":"open",
-      "external_ref":"https://github.com/areqag/gqlc/issues/4",
+      "external_ref":"https://github.com/chibidi-io/gqlc/issues/4",
       "description":"line1\nline2","updated_at":"2026-09-10T12:00:00Z"}
     ]
     BEADS
@@ -1182,7 +1182,7 @@ check-bd-gh-sync-pull-tiebreak:
 
     run() {
         python3 "$scratch/selection.py" "$scratch/beads.json" "$scratch/gh.json" \
-            999 areqag/gqlc "$1" 2>"$scratch/plan.err"
+            999 chibidi-io/gqlc "$1" 2>"$scratch/plan.err"
     }
 
     prc=0

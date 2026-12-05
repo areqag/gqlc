@@ -10,9 +10,9 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	"github.com/areqag/gqlc/internal/grammar/dfacache"
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/dfacache"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 // nested is a distinct 16-deep Cypher expression per i: the bits of i choose

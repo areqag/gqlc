@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/corpusrun"
+	"github.com/chibidi-io/gqlc/internal/codegen/corpusrun"
 )
 
 // The fixture is a corpus driver in miniature: top-level tests whose

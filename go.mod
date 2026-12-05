@@ -1,4 +1,4 @@
-module github.com/areqag/gqlc
+module github.com/chibidi-io/gqlc
 
 go 1.27.4
 

@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // TestCorpusResolvingCarriers gates the second carriage class, the one

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
 )
 
 // sessionInitHint is the part of the emitted hint a caller reads first.

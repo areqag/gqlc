@@ -129,7 +129,7 @@ package version
 
 // Version is "dev" unless a release build overrides it:
 //
-//	go build -ldflags "-X github.com/areqag/gqlc/internal/version.Version=$(git describe --tags)"
+//	go build -ldflags "-X github.com/chibidi-io/gqlc/internal/version.Version=$(git describe --tags)"
 //
 // var, not const — -ldflags -X only overrides string variables
 // (C6 §4.1). The codegen golden corpus pins the default: it must
@@ -177,7 +177,7 @@ table is the forward pointer:
 | C6 statement (codegen-stage-c6.md)                                        | superseded by                                                      |
 |---------------------------------------------------------------------------|--------------------------------------------------------------------|
 | §4.1: source of truth is `internal/codegen/version.go`, unexported `version` | `internal/version/version.go`, exported `Version`                  |
-| §1, §4.1: `-X github.com/areqag/gqlc/internal/codegen.version=...`        | `-X github.com/areqag/gqlc/internal/version.Version=...`           |
+| §1, §4.1: `-X github.com/chibidi-io/gqlc/internal/codegen.version=...`        | `-X github.com/chibidi-io/gqlc/internal/version.Version=...`           |
 | §4.1 "Unexported … nothing else touches it"                               | two readers: the generated-file header and `gqlc version`          |
 
 Every other C6 §4 decision (var not const, `-ldflags` over
@@ -249,10 +249,10 @@ Gate: zero golden updates anywhere in the PR (§4.3).
 
 1. Root `main.go` gone; `go build ./...` green.
 2. `go install ./cmd/gqlc` yields a `gqlc` binary (and, once merged,
-   `go install github.com/areqag/gqlc/cmd/gqlc@latest` resolves).
+   `go install github.com/chibidi-io/gqlc/cmd/gqlc@latest` resolves).
 3. `gqlc version` prints `dev\n` on a default build and `v1.2.3\n`
    when built with
-   `-ldflags "-X github.com/areqag/gqlc/internal/version.Version=v1.2.3"`;
+   `-ldflags "-X github.com/chibidi-io/gqlc/internal/version.Version=v1.2.3"`;
    the generated-file header carries the same value from the same
    variable.
 4. `gqlc --help` lists no gqlc-authored command other than `version`
