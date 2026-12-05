@@ -765,8 +765,12 @@ func (s *scope) DemoteNullability() {
 	s.demoteBareReferences()
 	groups := s.optionalGroupMembership()
 	s.demotedGroups = map[int]bool{}
-	s.demoteProvenGroups(groups)
-	s.demoteAcrossEdges(groups)
+	for changed := true; changed; {
+		changed = s.demoteProvenGroups(groups)
+		if s.demoteAcrossEdges(groups) {
+			changed = true
+		}
+	}
 }
 
 // demoteIfPresent writes false into v's nullable-lane entry only when the
@@ -910,22 +914,31 @@ func (s *scope) demoteGroupsOf(groups optionalGroups, v string) bool {
 // nullability followed map order (gqlc-jjot2.20). Collecting first gives the
 // answer the same query gives without the WITH, where proving one member of
 // the first OPTIONAL group does not prove a later one that re-references it.
-func (s *scope) demoteProvenGroups(groups optionalGroups) {
+//
+// One round is not enough. A group proven this round can demote a passive
+// member whose own group it witnesses, and that group is proven too
+// (gqlc-jjot2.48), so DemoteNullability repeats the round until it reports
+// that no group was newly proven.
+func (s *scope) demoteProvenGroups(groups optionalGroups) bool {
 	var proven []string
 	for name := range groups.groupsOf {
 		if nb, present := s.nullableBinding[name]; present && !nb {
 			proven = append(proven, name)
 		}
 	}
+	changed := false
 	for _, name := range proven {
-		for _, g := range groups.groupsOf[name] {
-			s.demoteGroup(groups, g)
+		if s.demoteGroupsOf(groups, name) {
+			changed = true
 		}
 	}
+	return changed
 }
 
-// demoteAcrossEdges runs the edge-driven fixed point (§4.4) to convergence.
-func (s *scope) demoteAcrossEdges(groups optionalGroups) {
+// demoteAcrossEdges runs the edge-driven fixed point (§4.4) to convergence,
+// reporting whether it demoted anything.
+func (s *scope) demoteAcrossEdges(groups optionalGroups) bool {
+	moved := false
 	for changed := true; changed; {
 		changed = false
 		for _, b := range s.bindings {
@@ -957,10 +970,11 @@ func (s *scope) demoteAcrossEdges(groups optionalGroups) {
 				continue
 			}
 			if s.demoteEndpoints(groups, e) {
-				changed = true
+				changed, moved = true, true
 			}
 		}
 	}
+	return moved
 }
 
 // demoteEndpoints demotes both named endpoints of a qualified demoter edge

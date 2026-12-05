@@ -145,6 +145,22 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 WITH n0, n6 MATCH (n6) RETURN n6, n0",
 			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 WITH * MATCH (n6) RETURN n6, n0",
 		}},
+		// Proving the second group demotes n0, its passive member, and n0
+		// witnesses the first group, so n1 is proven as well (gqlc-jjot2.48).
+		{"n0! n1! n6!", []string{
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH n0, n1 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH n0, n1 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n6, n1, n0 MATCH (n6) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n6) RETURN n0, n1, n6",
+		}},
+		// The same cascade started by a required edge rather than a bare
+		// re-reference: the edge fixed point proves n6, and only a further
+		// group round reaches n1.
+		{"n0! n1! n6!", []string{
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n6, n1, n0 MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
+		}},
 	} {
 		for _, src := range row.queries {
 			if got := nullability(src); got != row.want {
