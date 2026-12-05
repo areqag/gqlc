@@ -72,6 +72,12 @@ func TestLexerErrorBeforeABrokenBound(t *testing.T) {
 			require.ErrorIs(t, err, b.err)
 		})
 	}
+	t.Run("another bound broken before the lexer error", func(t *testing.T) {
+		deep := strings.Repeat("[", nesting.MaxDepth+1)
+		path := "RETURN 1" + strings.Repeat("/1", gql.MaxPathRun+1)
+		_, err := gql.New().Parse(strings.NewReader(deep + " # " + path))
+		require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+	})
 }
 
 // TestParseWritesNothingToStderr pins that a lexer error reaches the caller
