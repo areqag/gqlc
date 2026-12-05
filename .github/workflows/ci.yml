@@ -135,6 +135,16 @@ jobs:
       # already set up above. Last of the lint steps because nothing after it
       # depends on it.
       - run: just test-complexity-exit-code
+      # dfacache's concurrency tests fail only under the race detector, and no
+      # other step runs one (bd gqlc-jjot2.58). It sits here rather than in
+      # `test` because this job finishes minutes earlier, so the step adds no
+      # wall time to the run. Measured 2026-12-05 on a runner: 33-52 s with no
+      # race build cached, 3 s on a second run inside the same job. Expected,
+      # not yet measured: about 3 s on PRs once a master run of this job has
+      # saved the race build. If PR runs stay at 30 s or more after that, the
+      # restored cache does not carry it.
+      - name: dfacache under the race detector
+        run: just test-race-dfacache
 
   test:
     runs-on: ubuntu-latest
