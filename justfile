@@ -5452,7 +5452,7 @@ fuzz-run name pkg fuzztime parallel:
         left=$((deadline - SECONDS))
         mkdir -p "$root/pressure/$name"
         mv "$(go list -f '{{{{.Dir}}' "$pkg")/$crasher" "$root/pressure/$name/"
-        echo "fuzz-run: pressure: $name/$hash was slow under fuzzing and within its limit in a fresh process; moved to $root/pressure/$name/, resuming for ${left}s"
+        echo "fuzz-run: pressure: $name/$hash was slow under fuzzing and within its limit in a fresh process; moved to $root/pressure/$name/, $((left > 0 ? left : 0))s of fuzztime left"
         [ "$left" -gt 0 ] || { rc=0; break; }
         budget="${left}s"
     done
