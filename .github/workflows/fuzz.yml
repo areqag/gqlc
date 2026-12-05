@@ -167,7 +167,9 @@ jobs:
 
       # One line per leg, red or green, for fuzz-alert and for a reader of a
       # green night: the last `fuzz: elapsed` line carries execs, rate and
-      # corpus size.
+      # corpus size, and `pressure=N` counts the slow inputs `just fuzz`
+      # replayed within their limit and resumed past. A green night with a
+      # high N is a runner that is too small, not a clean one.
       - name: record the result
         if: always()
         env:
@@ -175,7 +177,8 @@ jobs:
         run: |
           set -euo pipefail
           last="$(grep '^fuzz: elapsed' "$RUNNER_TEMP/fuzz-$NAME.log" 2>/dev/null | tail -n 1 || true)"
-          line="$NAME $OUTCOME ${last:-(no fuzz: line)}"
+          pressure="$(grep -c '^fuzz-run: pressure:' "$RUNNER_TEMP/fuzz-$NAME.log" 2>/dev/null || true)"
+          line="$NAME $OUTCOME pressure=${pressure:-0} ${last:-(no fuzz: line)}"
           mkdir -p "$RUNNER_TEMP/result"
           echo "$line" > "$RUNNER_TEMP/result/$NAME.txt"
           echo "- \`$line\`" >> "$GITHUB_STEP_SUMMARY"
@@ -250,7 +253,7 @@ jobs:
               "- fuzz: \`${FUZZ_RESULT}\`" \
               "- run: ${RUN_URL}" \
               "" \
-              "Per target (\`<name> <outcome> <last fuzz: line>\`):" \
+              "Per target (\`<name> <outcome> pressure=<n> <last fuzz: line>\`):" \
               "" \
               "${lines:-- (no result files)}" \
               "${missing}" \

@@ -5407,11 +5407,54 @@ fuzz-run name pkg fuzztime parallel:
     # dropped without a crasher (gqlc-jjot2.25). Re-minimize a crasher locally
     # with GQLC_FUZZ_MINIMIZETIME=60s when it is unreadable.
     minimize="${GQLC_FUZZ_MINIMIZETIME:-10x}"
-    args=(-run '^$' -fuzz "^${name}\$" -fuzztime {{ quote(fuzztime) }} -fuzzminimizetime "$minimize")
+    fuzztime={{ quote(fuzztime) }}
+    args=(-run '^$' -fuzz "^${name}\$" -fuzzminimizetime "$minimize")
     if [ -n "$parallel" ]; then
         args+=(-parallel "$parallel")
     fi
-    rc=0
-    go test "${args[@]}" "$pkg" -args -test.fuzzcachedir="$root/$pkg" || rc=$?
+    # A fuzzkit.Guard slow input is replayed in a fresh process before it may
+    # end the run (bd gqlc-jjot2.47). After hours of fuzzing a worker can be
+    # twenty times slower than a fresh one (a 0.15 s input took 2.02 s at 1h54m
+    # on the nightly of 2026-12-04), so the replay is the measurement of the
+    # input. Slow there too: red, as before. Within its limit there: the
+    # crasher moves to $root/pressure/<name>/, out of testdata, and fuzzing
+    # resumes with new workers for what is left of fuzztime. Only for a
+    # fuzztime of whole h/m/s units; a count such as 100x runs once.
+    deadline=""
+    if [[ "$fuzztime" =~ ^([0-9]+h)?([0-9]+m)?([0-9]+s)?$ ]] && [ -n "$fuzztime" ]; then
+        secs=0
+        rest="$fuzztime"
+        while [[ "$rest" =~ ^([0-9]+)([hms])(.*)$ ]]; do
+            case "${BASH_REMATCH[2]}" in
+                h) secs=$((secs + 10#${BASH_REMATCH[1]} * 3600)) ;;
+                m) secs=$((secs + 10#${BASH_REMATCH[1]} * 60)) ;;
+                s) secs=$((secs + 10#${BASH_REMATCH[1]})) ;;
+            esac
+            rest="${BASH_REMATCH[3]}"
+        done
+        deadline=$((SECONDS + secs))
+    fi
+    out="$(mktemp)"
+    trap 'rm -f "$out"' EXIT
+    budget="$fuzztime"
+    while :; do
+        rc=0
+        go test "${args[@]}" -fuzztime "$budget" "$pkg" -args -test.fuzzcachedir="$root/$pkg" 2>&1 | tee "$out" || rc=$?
+        [ "$rc" -ne 0 ] && [ -n "$deadline" ] || break
+        command grep -q 'fuzzkit\.Guard: slow input' "$out" || break
+        crasher="$(sed -n 's|^.*Failing input written to \(testdata/fuzz/[^ ]*\)$|\1|p' "$out" | tail -n 1)"
+        [ -n "$crasher" ] || break
+        hash="${crasher##*/}"
+        if ! '{{ just_executable() }}' --justfile '{{ justfile() }}' fuzz-repro "$name" "$hash"; then
+            echo "fuzz-run: $name/$hash is slow in a fresh process too, so it is a slow input" >&2
+            break
+        fi
+        left=$((deadline - SECONDS))
+        mkdir -p "$root/pressure/$name"
+        mv "$(go list -f '{{{{.Dir}}' "$pkg")/$crasher" "$root/pressure/$name/"
+        echo "fuzz-run: pressure: $name/$hash was slow under fuzzing and within its limit in a fresh process; moved to $root/pressure/$name/, resuming for ${left}s"
+        [ "$left" -gt 0 ] || { rc=0; break; }
+        budget="${left}s"
+    done
     echo "corpus: $root/$pkg/$name"
     exit "$rc"

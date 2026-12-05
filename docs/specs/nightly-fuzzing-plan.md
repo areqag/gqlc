@@ -223,6 +223,11 @@ them:
   crasher, because the engine stops workers at `-fuzztime` without reporting
   the input they hold. `-fuzztime` and the job's `timeout-minutes` stay as
   backstops; §10's R3 and R3b rows measure which detector fires.
+  `just fuzz` replays a Guard slow input in a fresh process before letting it
+  end the run (bd gqlc-jjot2.47): slow there too is red; within the limit
+  there, the crasher moves out of testdata and fuzzing resumes for the rest
+  of `-fuzztime`. Under that rule a planted sleep (R3) is still red, and
+  slowness that only a long-running worker shows is not.
 - **Determinism.** The call is made twice on the same input and the two
   results must be `reflect.DeepEqual` (or byte-equal for `[]File`). Pure
   functions that disagree with themselves are findings.
@@ -495,7 +500,7 @@ formatted under the pinned just:
 | recipe | does |
 |---|---|
 | `fuzz-list` | derive `name<TAB>pkg` for every `Fuzz*` in the tree; `--json` prints the matrix; refuses empty and duplicates |
-| `fuzz name fuzztime="1m" parallel=""` | resolve `name` through `fuzz-list`; `go test -run '^$' -fuzz "^<name>$" -fuzztime <d> [-parallel n] <pkg>`; exit status passed through; prints the corpus path at the end |
+| `fuzz name fuzztime="1m" parallel=""` | resolve `name` through `fuzz-list`; `go test -run '^$' -fuzz "^<name>$" -fuzztime <d> [-parallel n] <pkg>`; exit status passed through, except a Guard slow input that `fuzz-repro` replays within its limit, which resumes fuzzing (§5); prints the corpus path at the end |
 | `fuzz-smoke fuzztime="20s"` | every target, sequentially, for `fuzztime` each — the pre-PR check for a new target |
 | `fuzz-seeds` | `go test -run '^Fuzz' <every fuzz pkg>` — the seed-only pass PR CI already performs through `just test`, isolated so a slow seed set is visible |
 | `fuzz-repro name hash` | `go test -run "^<name>$/^<hash>$" <pkg>` — replay one crasher |

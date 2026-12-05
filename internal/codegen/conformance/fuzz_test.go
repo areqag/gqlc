@@ -8,6 +8,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -462,7 +463,15 @@ func FuzzGeneratedBuilds(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	warmBuild(f, module)
+	// The fuzzing engine starts its workers inside f.Fuzz with this process's
+	// environment, so they inherit the coordinator's base cache and warm
+	// nothing themselves.
+	base := os.Getenv(buildCacheEnv)
+	if base == "" {
+		base = filepath.Join(f.TempDir(), "gocache")
+		f.Setenv(buildCacheEnv, base)
+	}
+	warmBuild(f, module, base)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		fuzzkit.Skip(t, b)
 		var emitted map[string]emission
@@ -481,18 +490,31 @@ func FuzzGeneratedBuilds(f *testing.F) {
 		}
 		var out []byte
 		var err error
-		fuzzkit.Guard(t, compileLimit, func() { out, err = buildEmitted(t, module, emitted) })
+		fuzzkit.Guard(t, compileLimit, func() { out, err = buildEmitted(t, module, base, emitted) })
 		if err != nil {
 			t.Fatalf("property builds: the emitted packages do not compile (%v):\n%s", err, out)
 		}
 	})
 }
 
-// warmBuild compiles the seed fixtures' committed goldens, so that the driver
-// packages they import are in the build cache before the first guarded exec.
-// On a cold cache that compile is seconds of work no input is responsible
-// for (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
-func warmBuild(f *testing.F, module string) {
+// buildCacheEnv names the base GOCACHE every build of an emission starts from:
+// the driver packages warmBuild compiled, and nothing else. Each build runs
+// over a hard-linked copy of it that is deleted with the build.
+//
+// A shared, growing GOCACHE is what filled the runner's disk at 4h18m in the
+// nightly of 2026-12-04 (bd gqlc-jjot2.47). Every novel emission compiles to
+// new entries no later build reuses: measured 2026-12-05 at a6086e32, one
+// 6-minute `-parallel 4` run on 24 cores grew a fresh GOCACHE from 1.5 GB to
+// 5.2 GB (~10 MB/s, 12.9k package archives of median 270 KB), while TMPDIR
+// stayed at 420 MB. The base is 147 MB in 1760 files, and linking it took
+// 14 ms.
+const buildCacheEnv = "GQLC_FUZZBUILD_GOCACHE"
+
+// warmBuild compiles the seed fixtures' committed goldens into the GOCACHE at
+// cache, so that the driver packages they import are there before the first
+// guarded exec. On a cold cache that compile is seconds of work no input is
+// responsible for (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
+func warmBuild(f *testing.F, module, cache string) {
 	f.Helper()
 	args := []string{"build"}
 	for _, name := range buildSeeds {
@@ -500,24 +522,35 @@ func warmBuild(f *testing.F, module string) {
 	}
 	cmd := exec.CommandContext(f.Context(), "go", args...)
 	cmd.Dir = module
+	cmd.Env = append(os.Environ(), "GOCACHE="+cache)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		f.Fatalf("the seed fixtures' goldens do not compile (%v):\n%s", err, out)
 	}
 }
 
 // buildEmitted writes each backend's files into its own package under a new
-// _fuzzbuild-* directory in module and runs `go build` over the packages.
-func buildEmitted(t *testing.T, module string, emitted map[string]emission) ([]byte, error) {
+// _fuzzbuild-* directory in module and runs `go build` over the packages,
+// with a GOCACHE linked from base beside it, on base's file system.
+func buildEmitted(t *testing.T, module, base string, emitted map[string]emission) ([]byte, error) {
 	t.Helper()
 	dir, err := os.MkdirTemp(module, "_fuzzbuild-")
 	if err != nil {
 		t.Fatal(err)
 	}
+	cache, err := os.MkdirTemp(filepath.Dir(base), "build-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
-		if err := os.RemoveAll(dir); err != nil {
-			t.Error(err)
+		for _, d := range []string{dir, cache} {
+			if err := os.RemoveAll(d); err != nil {
+				t.Error(err)
+			}
 		}
 	})
+	if err := linkTree(base, cache); err != nil {
+		t.Fatal(err)
+	}
 	args := []string{"build"}
 	for key, e := range emitted {
 		pkg := filepath.Join(dir, key)
@@ -533,5 +566,25 @@ func buildEmitted(t *testing.T, module string, emitted map[string]emission) ([]b
 	}
 	cmd := exec.CommandContext(t.Context(), "go", args...)
 	cmd.Dir = module
+	cmd.Env = append(os.Environ(), "GOCACHE="+cache)
 	return cmd.CombinedOutput()
+}
+
+// linkTree recreates src's directories under dst and hard-links its files.
+// The go command writes a new cache entry to a new file name, so a build
+// adds files to the copy without writing through to base's.
+func linkTree(src, dst string) error {
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+		}
+		return os.Link(p, filepath.Join(dst, rel))
+	})
 }
