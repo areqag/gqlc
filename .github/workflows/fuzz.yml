@@ -125,7 +125,29 @@ jobs:
         env:
           FUZZTIME: ${{ inputs.fuzztime || '4h30m' }}
           PARALLEL: ${{ inputs.parallel }}
-        run: just fuzz "$NAME" "$FUZZTIME" "$PARALLEL" 2>&1 | tee "$RUNNER_TEMP/fuzz-$NAME.log"
+        run: |
+          # gqlc-jjot2.52, branch only: every 60 s, the fuzz processes' RSS and
+          # the runner's free memory and disk, to the job log and to a file.
+          rss="$RUNNER_TEMP/rss-$NAME.log"
+          sample() {
+            ps -eo rss=,args= | awk '$2 ~ /[.]test$/ {
+                if ($0 ~ /fuzzworker/) { w++; wt += $1; if ($1 > wm) wm = $1 } else { c += $1 } }
+              END { printf "coord_mb=%d workers=%d workers_total_mb=%d worker_max_mb=%d", c/1024, w, wt/1024, wm/1024 }'
+            free -m | awk '/^Mem:/ { printf " mem_used_mb=%d mem_avail_mb=%d", $3, $7 } /^Swap:/ { printf " swap_used_mb=%d", $3 }'
+            df -m . | awk 'NR == 2 { printf " disk_avail_mb=%d", $4 }'
+          }
+          ( while sleep "${RSS_EVERY:-60}"; do
+              line="$(date -u +%H:%M:%S) $(sample)"
+              echo "$line" >> "$rss"
+              echo "rss: $line"
+            done ) &
+          sampler=$!
+          rc=0
+          just fuzz "$NAME" "$FUZZTIME" "$PARALLEL" 2>&1 | tee "$RUNNER_TEMP/fuzz-$NAME.log" || rc=$?
+          # Killing the sleep ends the loop; nothing is left holding the log.
+          pkill -P "$sampler" sleep || true
+          wait "$sampler" || true
+          exit "$rc"
 
       # Gated on the import having succeeded, not on always() alone: an export
       # that ran without it would save an empty corpus under a newer key, and
@@ -179,6 +201,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/result"
           echo "$line" > "$RUNNER_TEMP/result/$NAME.txt"
           echo "- \`$line\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: upload the RSS samples
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-rss-${{ matrix.name }}
+          path: ${{ runner.temp }}/rss-${{ matrix.name }}.log
+          if-no-files-found: warn
+          retention-days: 14
       - name: upload the result
         if: always()
         uses: actions/upload-artifact@v4
