@@ -76,8 +76,12 @@ jobs:
   fuzz:
     needs: discover
     runs-on: ubuntu-latest
+    # actions: read is for finding and downloading last night's corpus artifact.
+    permissions:
+      contents: read
+      actions: read
     # -fuzztime 4h30m under 5h30m: the 45 minutes between are for the restore,
-    # the seed baseline, the export, the cache save and the uploads (§8.3). A
+    # the seed baseline, the export and the uploads (§8.3). A
     # job killed by this limit loses its always() steps, so do not raise the
     # fuzztime default without moving this too.
     timeout-minutes: 330
@@ -90,10 +94,9 @@ jobs:
       # The engine's corpus root for every fuzz recipe. Kept out of GOCACHE,
       # which setup-go caches under one key per job id that every leg shares:
       # were that cache ever saved from here, the first leg to save would
-      # carry its corpus into every other leg's next restore, and a "Cache
-      # restored" line below would no longer be the only way a corpus
-      # arrives. Go skips dot directories in ./..., so fuzz-list does not
-      # walk it.
+      # carry its corpus into every other leg's next restore, and the restore
+      # step below would no longer be the only way a corpus arrives. Go skips
+      # dot directories in ./..., so fuzz-list does not walk it.
       GQLC_FUZZ_CACHEDIR: ${{ github.workspace }}/.fuzz-engine
     steps:
       - uses: actions/checkout@v4
@@ -105,17 +108,49 @@ jobs:
           save: "false"
       - uses: ./.github/actions/setup-just
 
-      # Per target, rolling key (§8.4). actions/cache saves only on a primary
-      # miss, so a fixed key would freeze the first night's corpus; run_attempt
-      # is in it so a re-run can save too. The first run on a branch with no
-      # master entry is cold by construction: judge restore on the second.
+      # The corpus is an artifact, not an actions/cache entry (§8.4, bd
+      # gqlc-jjot2.59): the repo cache sits at its 10 GB limit, and a corpus
+      # read once a night was always its least recently used entry, so LRU
+      # evicted it within hours of the save and every night started cold.
+      # This takes the newest unexpired fuzz-corpus-<name> uploaded by a run
+      # on this run's branch, so the nightly reads master's and a dispatch on
+      # a branch reads its own. A failed lookup or download is a warning and a
+      # cold start, not a red leg.
       - name: restore the grown corpus
-        uses: actions/cache/restore@v4
-        with:
-          path: .fuzz-corpus/${{ matrix.name }}
-          key: fuzz-corpus-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            fuzz-corpus-${{ matrix.name }}-
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # Writes corpus=restored, none (no artifact exists) or failed (the
+        # lookup or the download errored), and files=<count>. The save step
+        # uploads only after restored or none: a cold corpus uploaded after a
+        # failed restore would become the newest artifact, and every night's
+        # growth before it would never be read again.
+        run: |
+          set -uo pipefail
+          # $ENV below is jq's, not the shell's.
+          # shellcheck disable=SC2016
+          if ! run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fuzz-corpus-$NAME&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == $ENV.GITHUB_REF_NAME)]
+                  | sort_by(.created_at) | last | .workflow_run.id // empty')"; then
+            echo "::warning title=fuzz corpus not restored::the artifact lookup for fuzz-corpus-$NAME failed, so $NAME starts cold and will not upload"
+            printf 'corpus=failed\nfiles=0\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$run_id" ]; then
+            echo "::warning title=fuzz corpus not restored::no unexpired fuzz-corpus-$NAME artifact from $GITHUB_REF_NAME, so $NAME starts cold"
+            printf 'corpus=none\nfiles=0\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! gh run download "$run_id" -n "fuzz-corpus-$NAME" -D ".fuzz-corpus/$NAME"; then
+            rm -rf ".fuzz-corpus/$NAME"
+            echo "::warning title=fuzz corpus not restored::downloading fuzz-corpus-$NAME from run $run_id failed, so $NAME starts cold and will not upload"
+            printf 'corpus=failed\nfiles=0\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(find ".fuzz-corpus/$NAME" -type f | wc -l)"
+          echo "restored fuzz-corpus-$NAME from run $run_id: $files file(s)"
+          printf 'corpus=restored\nfiles=%s\n' "$files" >> "$GITHUB_OUTPUT"
       - name: import the corpus
         id: import
         run: just fuzz-corpus-import "$NAME"
@@ -128,20 +163,27 @@ jobs:
         run: just fuzz "$NAME" "$FUZZTIME" "$PARALLEL" 2>&1 | tee "$RUNNER_TEMP/fuzz-$NAME.log"
 
       # Gated on the import having succeeded, not on always() alone: an export
-      # that ran without it would save an empty corpus under a newer key, and
-      # the next night would restore that instead of the real one. A red or
+      # that ran without it would upload an empty corpus as the newest one,
+      # and the next night would restore that instead of the real one. A red or
       # cancelled fuzz step still exports, because the inputs that led to a
       # finding are the ones worth keeping.
       - name: export the corpus
         id: export
         if: always() && steps.import.outcome == 'success'
         run: just fuzz-corpus-export "$NAME"
+      # overwrite: a re-run attempt keeps the run id, and its upload replaces
+      # the first attempt's artifact of the same name instead of failing.
       - name: save the grown corpus
-        if: always() && steps.export.outcome == 'success'
-        uses: actions/cache/save@v4
+        if: >-
+          always() && steps.export.outcome == 'success'
+          && (steps.restore.outputs.corpus == 'restored' || steps.restore.outputs.corpus == 'none')
+        uses: actions/upload-artifact@v4
         with:
+          name: fuzz-corpus-${{ matrix.name }}
           path: .fuzz-corpus/${{ matrix.name }}
-          key: fuzz-corpus-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
 
       # The engine writes a crasher into the package's testdata/fuzz/<name>/,
       # beside the committed seeds; only the untracked files are new. A red leg
@@ -167,15 +209,19 @@ jobs:
 
       # One line per leg, red or green, for fuzz-alert and for a reader of a
       # green night: the last `fuzz: elapsed` line carries execs, rate and
-      # corpus size.
+      # corpus size, and corpus=<state>(<files>) says whether the night
+      # started from the last one's corpus, so a restore that fails every
+      # night is on the line and not only in a warning annotation.
       - name: record the result
         if: always()
         env:
           OUTCOME: ${{ steps.fuzz.outcome }}
+          CORPUS: ${{ steps.restore.outputs.corpus || 'unknown' }}
+          FILES: ${{ steps.restore.outputs.files || '0' }}
         run: |
           set -euo pipefail
           last="$(grep '^fuzz: elapsed' "$RUNNER_TEMP/fuzz-$NAME.log" 2>/dev/null | tail -n 1 || true)"
-          line="$NAME $OUTCOME ${last:-(no fuzz: line)}"
+          line="$NAME $OUTCOME corpus=$CORPUS($FILES) ${last:-(no fuzz: line)}"
           mkdir -p "$RUNNER_TEMP/result"
           echo "$line" > "$RUNNER_TEMP/result/$NAME.txt"
           echo "- \`$line\`" >> "$GITHUB_STEP_SUMMARY"
@@ -250,7 +296,7 @@ jobs:
               "- fuzz: \`${FUZZ_RESULT}\`" \
               "- run: ${RUN_URL}" \
               "" \
-              "Per target (\`<name> <outcome> <last fuzz: line>\`):" \
+              "Per target (\`<name> <outcome> corpus=<restored|none|failed>(<files>) <last fuzz: line>\`):" \
               "" \
               "${lines:-- (no result files)}" \
               "${missing}" \
