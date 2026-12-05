@@ -904,31 +904,18 @@ func (s *scope) demoteGroupsOf(groups optionalGroups, v string) bool {
 // SeedLocalNullability's re-MATCH override or from the 5xg pre-pass) is a
 // proven witness for its carried group. Fire that closure before the
 // edge-driven fixed point so a carried group without a local edge witness
-// still demotes.
+// still demotes. It reports whether any group was newly proven.
 //
-// "Already false" means before this pass: the witnesses are collected first
-// and only then fired. Firing while ranging the map let a name this pass had
-// just demoted fire its own groups too, or not, depending on whether the map
-// reached it before or after the demotion. A carried name re-referenced by a
-// later OPTIONAL MATCH is a member of that group as well, so the later group's
-// nullability followed map order (gqlc-jjot2.20). Collecting first gives the
-// answer the same query gives without the WITH, where proving one member of
-// the first OPTIONAL group does not prove a later one that re-references it.
-//
-// One round is not enough. A group proven this round can demote a passive
-// member whose own group it witnesses, and that group is proven too
-// (gqlc-jjot2.48), so DemoteNullability repeats the round until it reports
-// that no group was newly proven.
+// DemoteNullability repeats it to a fixed point, and that is what keeps the
+// answer independent of map order. A single round could see a name this round
+// demoted or not, depending on whether the map reached it before or after
+// (gqlc-jjot2.20), and a single collect-first round instead missed a group
+// whose witness a group proven in that round had just demoted (gqlc-jjot2.48).
+// The fixed point is the least one, whatever order each round ranges in.
 func (s *scope) demoteProvenGroups(groups optionalGroups) bool {
-	var proven []string
-	for name := range groups.groupsOf {
-		if nb, present := s.nullableBinding[name]; present && !nb {
-			proven = append(proven, name)
-		}
-	}
 	changed := false
-	for _, name := range proven {
-		if s.demoteGroupsOf(groups, name) {
+	for name := range groups.groupsOf {
+		if nb, present := s.nullableBinding[name]; present && !nb && s.demoteGroupsOf(groups, name) {
 			changed = true
 		}
 	}
