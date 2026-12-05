@@ -189,9 +189,10 @@ var (
 	// superlinear time in bracket depth, so a few thousand unclosed brackets
 	// took seconds. Wrapped message names the line and column of the first
 	// bracket past the limit. Fail-site: Parse, on the lexed tokens before the
-	// parser runs. bd gqlc-jjot2.31. A lexer error earlier in the query is
-	// reported instead: lexing stops at it, so the brackets after it are never
-	// counted (bd gqlc-jjot2.44).
+	// parser runs. bd gqlc-jjot2.31. Brackets after a lexer error are never
+	// counted, since lexing stops at that error (bd gqlc-jjot2.44): Parse
+	// reports the first error before them instead, that lexer error or a
+	// parser error earlier still.
 	ErrNestingTooDeep = errors.New("brackets nested too deep")
 )
 

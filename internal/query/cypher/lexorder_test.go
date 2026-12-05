@@ -43,11 +43,15 @@ func TestLexerErrorOrder(t *testing.T) {
 // nesting bound, which is checked before the parse: the earlier of the two in
 // the query is reported. Lex stops at the first lexer error, so brackets after
 // it are never counted; brackets too deep before it are refused as before (bd
-// gqlc-jjot2.44).
+// gqlc-jjot2.44), and a parser error before the lexer error comes first.
 func TestLexerErrorBeforeTooDeep(t *testing.T) {
 	deep := "RETURN " + strings.Repeat("[", nesting.MaxDepth+1)
 	_, err := cypher.New().Parse(strings.NewReader("# " + deep))
 	require.ErrorContains(t, err, "syntax error at 1:0: token recognition error")
+	require.NotErrorIs(t, err, cypher.ErrNestingTooDeep)
+
+	_, err = cypher.New().Parse(strings.NewReader("RETURN 1 ) # " + deep))
+	require.ErrorContains(t, err, "syntax error at 1:9", "a parser error before the lexer error comes first")
 	require.NotErrorIs(t, err, cypher.ErrNestingTooDeep)
 
 	_, err = cypher.New().Parse(strings.NewReader(deep + " #"))

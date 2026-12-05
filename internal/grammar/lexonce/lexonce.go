@@ -30,10 +30,10 @@ type Lexed struct {
 	err *lexError // the first lexer error, if any
 }
 
-// lexError is the recorded lexer syntax error, and the index in Tokens of the
-// token the lexer returned from the NextToken call that raised it.
+// lexError is the recorded lexer syntax error. The NextToken call that raised
+// it returned the EOF token that ends Tokens, so Source reports it just before
+// handing that EOF out.
 type lexError struct {
-	before          int
 	offendingSymbol any
 	line, column    int
 	msg             string
@@ -60,7 +60,7 @@ type recorder struct {
 // Nothing reports that EOF's position today: the sink has already failed on
 // the lexer error when the parser pulls it, and the bounds checks skip EOF.
 func (r recorder) SyntaxError(_ antlr.Recognizer, offendingSymbol any, line, column int, msg string, e antlr.RecognitionException) {
-	r.x.err = &lexError{len(r.x.Tokens), offendingSymbol, line, column, msg, e}
+	r.x.err = &lexError{offendingSymbol, line, column, msg, e}
 	in := r.x.lex.GetInputStream()
 	in.Seek(in.Size())
 }
@@ -84,8 +84,8 @@ func Lex(lex antlr.Lexer) *Lexed {
 // Tokens in order, reporting the recorded lexer error to sink before the token
 // it precedes. Once failed reports true it hands out the EOF token instead:
 // the sinks here keep only the first error, and without that cut a parser
-// recovers from every later parser error, each recovery computing a follow set over the
-// whole rule stack — 2 KiB of commas after one stray token took over 2 s on a
+// recovers from every later parser error, each recovery computing a follow set
+// over the whole rule stack — 2 KiB of commas after one stray token took over 2 s on a
 // runner (bd gqlc-jjot2.38). The first error is reported with the tokens the
 // parser had already pulled, so the cut cannot change it.
 //
@@ -110,7 +110,7 @@ func (s *source) NextToken() antlr.Token {
 	if s.next == len(s.x.Tokens) {
 		return eof
 	}
-	if e := s.x.err; e != nil && e.before == s.next {
+	if e := s.x.err; e != nil && s.next == len(s.x.Tokens)-1 {
 		s.sink.SyntaxError(s.x.lex, e.offendingSymbol, e.line, e.column, e.msg, e.e)
 	}
 	if s.failed() {

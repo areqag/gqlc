@@ -47,7 +47,7 @@ func TestLexerErrorOrder(t *testing.T) {
 // the bounds checks that run before the parse: the earlier of the two in the
 // source is reported. Lex stops at the first lexer error, so a bound broken
 // after it is never counted; a bound broken before it is refused as before (bd
-// gqlc-jjot2.44).
+// gqlc-jjot2.44), and a parser error before the lexer error comes first.
 func TestLexerErrorBeforeABrokenBound(t *testing.T) {
 	for _, b := range []struct {
 		name, src string
@@ -60,6 +60,11 @@ func TestLexerErrorBeforeABrokenBound(t *testing.T) {
 		t.Run(b.name+"/lexer error first", func(t *testing.T) {
 			_, err := gql.New().Parse(strings.NewReader("# " + b.src))
 			require.ErrorContains(t, err, "syntax error at 1:0: token recognition error")
+			require.NotErrorIs(t, err, b.err)
+		})
+		t.Run(b.name+"/parser error before the lexer error", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader("CREATE PERTY # " + b.src))
+			require.ErrorContains(t, err, `syntax error at 1:7 near "PERTY"`)
 			require.NotErrorIs(t, err, b.err)
 		})
 		t.Run(b.name+"/bound broken first", func(t *testing.T) {

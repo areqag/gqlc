@@ -66,16 +66,18 @@ var ErrDuplicateFieldName = errors.New("field name declared more than once in on
 // prefix operators (+ - NOT !) in a row. It is a refusal for time, not a
 // reading of ISO 39075, which sets no such limit: see prefixRunTooLong. The
 // wrapped message names the line and column of the operator past the limit.
-// A lexer error earlier in the source is reported instead: lexing stops at it,
-// so the run after it is never counted (bd gqlc-jjot2.44).
+// A run after a lexer error is never counted, since lexing stops at that error
+// (bd gqlc-jjot2.44): Parse reports the first error before it instead, that
+// lexer error or a parser error earlier still.
 var ErrPrefixRunTooLong = errors.New("too many prefix operators in a row")
 
 // ErrPathTooLong is returned for a source with a path of names joined by more
 // than maxPathRun separators (/ . ..). It is a refusal for time, not a reading
 // of ISO 39075, which sets no such limit: see pathRunTooLong. The wrapped
-// message names the line and column of the separator past the limit. A lexer
-// error earlier in the source is reported instead: lexing stops at it, so the
-// path after it is never counted (bd gqlc-jjot2.44).
+// message names the line and column of the separator past the limit. A path
+// after a lexer error is never counted, since lexing stops at that error (bd
+// gqlc-jjot2.44): Parse reports the first error before it instead, that lexer
+// error or a parser error earlier still.
 var ErrPathTooLong = errors.New("path has too many segments")
 
 // The three ways a delimited identifier names nothing this parser can carry.
@@ -213,6 +215,7 @@ var ErrVectorElementType = fmt.Errorf("%w: a vector's element must be INT8, INT1
 // bracket depth, so a few thousand unclosed braces took seconds. The wrapped
 // message names the line and column of the first bracket past the limit. The
 // check runs on the lexed tokens before the parser does. bd gqlc-jjot2.31.
-// A lexer error earlier in the source is reported instead: lexing stops at it,
-// so the brackets after it are never counted (bd gqlc-jjot2.44).
+// Brackets after a lexer error are never counted, since lexing stops at that
+// error (bd gqlc-jjot2.44): Parse reports the first error before them instead,
+// that lexer error or a parser error earlier still.
 var ErrNestingTooDeep = errors.New("brackets nested too deep")
