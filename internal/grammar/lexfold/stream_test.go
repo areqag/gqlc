@@ -20,8 +20,8 @@ var pieces = []string{
 	"a", "Z", "_", "1", " ", "\n", "\"", "'", "`", "\\", "@", "$", "-", "<", ">", "/", "*",
 	"//", "/*", "*/", "--", "MATCH ", "NODE ", "x'", "\\u00e9",
 	"\u00e9", "\u00ff", "\u00aa", "\u00b7", "\u00a0", "\u00a2", "\u00ad", "\u0080", // Latin-1, unfolded
-	"\u6f22", "\u0300", "\u203f", "\ufe4d", "\u1680", "\u3000", "\u20ac", // folded
-	"\u2014", "\u2212", "\u27e8", "\uff1e", // kept (Cypher)
+	"\u6f22", "\u0300", "\u203f", "\ufe4d", "\u1680", "\u3000", "\u20ac", "\u2014", "\u2212", // folded
+	"\u27e8", "\uff1e", // kept (Cypher)
 	"\U0001f600", "\U00016800", "\ufffd", "\x9f", "\xff",
 }
 
@@ -115,4 +115,28 @@ func TestStreamFoldsEveryClass(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestKeptRunes names every rune each table leaves on the lexer's slow path,
+// at 4 to 9 us a rune where a folded one costs what ASCII does. Cypher's
+// arrowheads are kept because no Latin-1 code point lexes as one; its dashes
+// were kept too, one literal token each, until Cypher.g4 made them one lexer
+// set that U+00AD belongs to (bd gqlc-jjot2.22).
+func TestKeptRunes(t *testing.T) {
+	kept := func(table lexfold.Table) []rune {
+		out := []rune{}
+		for _, rg := range lexfold.Ranges {
+			if table[rg.Class] == lexfold.Keep {
+				for r := rg.Lo; r <= rg.Hi; r++ {
+					out = append(out, r)
+				}
+			}
+		}
+		return out
+	}
+	require.Empty(t, kept(lexfold.GQL), "gql")
+	require.Equal(t, []rune{0x27e8, 0x27e9, 0x3008, 0x3009, 0xfe64, 0xfe65, 0xff1c, 0xff1e}, kept(lexfold.Cypher), "cypher")
+	// Class 0 is every rune no range covers, so kept cannot list it.
+	require.NotEqual(t, lexfold.Keep, lexfold.GQL[0])
+	require.NotEqual(t, lexfold.Keep, lexfold.Cypher[0])
 }
