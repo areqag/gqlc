@@ -292,6 +292,22 @@ jobs:
       # them.
       - name: the gates justfile-format arm's own rows
         run: just test-gates-justfile-format
+      - name: the PR-title check's own rows
+        run: just test-pr-title
+      # bd gqlc-23e: squash merges take the PR title as the commit subject, and
+      # release.yml's release-please reads those subjects to choose the version.
+      # The title is fetched live rather than read from the event payload, for
+      # the reason the Closes step below gives (bd gqlc-w4al): re-running an old
+      # run would otherwise re-assert a title the PR no longer has. A title edit
+      # fires `edited`, so fixing the title re-runs this.
+      - name: PR title is a Conventional Commit header
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          title="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.title')"
+          just check-pr-title "$title"
       # bd gqlc-v2p: fails when a PR's `.beads/issues.jsonl` drops or reopens
       # an issue vs its base. Fetch only the base commit (depth 1) so cost is
       # O(1) in history size, not O(N). Skip on master push — the tip IS the

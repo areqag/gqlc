@@ -1280,6 +1280,19 @@ test-hooks-drift-tripwire:
 test-gates-justfile-format:
     @.github/scripts/gates-justfile-format.rows justfile
 
+# Refuses a PR title that is not a Conventional Commit header; release-please
+# reads the squash subjects it becomes (bd gqlc-23e). `$title` is exported to
+# the recipe rather than interpolated, so a title carrying quotes or `$(...)`
+# reaches the script as one inert argument. ci.yml's tidy job passes the live
+# title of the PR.
+check-pr-title $title:
+    @.github/scripts/check-pr-title.sh "$title"
+
+# The rows for check-pr-title (bd gqlc-23e). <1s. Enrolled under `tidy`, in
+# ci.yml and in the `gates` recipe, beside test-gates-justfile-format above.
+test-pr-title:
+    @.github/scripts/check-pr-title.rows
+
 # The rows for `just complexity`'s EXIT CODE, which is the only thing
 # .githooks/pre-commit has to tell "a function is over the gate" from "nothing
 # was graded" (bd gqlc-f0x1, gqlc-i8j9, gqlc-9nj3). ~4s: each row is a real
@@ -2843,6 +2856,9 @@ gates:
     # The rows for the justfile-format arm above (bd gqlc-i2lw). ci.yml's tidy
     # job runs the same command.
     run tidy           just test-gates-justfile-format
+    # The rows for the PR-title check (bd gqlc-23e). ci.yml's tidy job runs the
+    # same command; the check itself needs a PR and runs only there.
+    run tidy           just test-pr-title
     run govulncheck    just vuln
 
     # Refuse BEFORE the summary, not after: the summary is a coverage claim, and
@@ -2863,9 +2879,10 @@ gates:
     echo "       live-smoke-age    entirely. It is PR-blocking too (bd gqlc-ezwae) and"
     echo "                         has no Docker-free half here; all of it needs"
     echo "                         Docker: just test-codegen-live-age"
-    echo "       tidy (part)       check-pr-closes.py, check-pr-authors.sh and"
-    echo "                         check-cron-freshness.sh read a PR body, a PR's"
-    echo "                         commit list and the Actions API. None exist here."
+    echo "       tidy (part)       check-pr-closes.py, check-pr-authors.sh,"
+    echo "                         check-pr-title.sh and check-cron-freshness.sh read"
+    echo "                         a PR body, a PR's commit list, a PR title and the"
+    echo "                         Actions API. None exist here."
     # Guarded: before bash 4.4 an EMPTY array expanded bare under `set -u` is
     # an unbound variable, and empty is this array on every run that skips
     # nothing (measured on bash 4.3.48, bd gqlc-07di).

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Rows for .github/scripts/check-pr-title.sh, run by `just test-pr-title`
+# (bd gqlc-23e).
+#
+# $1 is the script under test, defaulting to the one beside this file, so a
+# mutation run can point these rows at a mutated copy.
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script="${1:-${here}/check-pr-title.sh}"
+[ -f "${script}" ] || { echo "error: ${script} is not a file" >&2; exit 1; }
+
+pass=0
+fail=0
+row() {
+    local want="$1" title="$2" got
+    if bash "${script}" "${title}" >/dev/null 2>&1; then got=accept; else got=reject; fi
+    if [ "${got}" = "${want}" ]; then
+        pass=$((pass + 1))
+        printf '  PASS  %-7s %s\n' "${want}" "${title}"
+    else
+        fail=$((fail + 1))
+        printf '  FAIL  want %s, got %s: %s\n' "${want}" "${got}" "${title}" >&2
+    fi
+}
+
+row accept 'fix: bound the reference path'
+row accept 'fix(fuzz): bound the reference path'
+row accept 'feat!: drop the v0 flags'
+row accept 'feat(cli)!: drop the v0 flags'
+row accept 'ci(gqlc-23e): release-please'
+# The title release-please gives its own release PR; refusing it would block
+# every release.
+row accept 'chore(master): release 0.1.0'
+
+row reject 'fuzz: a type outside the list'
+row reject 'Fix: capitalised type'
+row reject 'fix:no space after the colon'
+row reject 'fix: '
+row reject 'fix(): empty scope'
+row reject 'fix(Fuzz): capitalised scope'
+row reject 'fix!(fuzz): bang before the scope'
+row reject 'bound the reference path'
+row reject 'WIP fix: text before the type'
+row reject ''
+
+echo "check-pr-title rows: ${pass} passed, ${fail} failed"
+[ "${fail}" -eq 0 ] && [ "${pass}" -gt 0 ]

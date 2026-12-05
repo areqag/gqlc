@@ -80,6 +80,17 @@ That is one usable key among several rather than the only door — `$#`, stdin,
 runs from `pre-push`. Executing the hooks removes the accidental shapes — a
 stub, a `cp` truncation — and raises the price of a deliberate one.
 
+## Pull request titles drive releases
+
+PRs are squash-merged with the PR title as the commit subject, so the title
+must be a Conventional Commit header: `<type>[(scope)][!]: <subject>`, type one
+of `feat`, `fix`, `docs`, `test`, `ci`, `chore`, `refactor`, `perf`, `build`,
+`revert` — e.g. `fix(fuzz): bound the reference path`. CI's `tidy` job refuses
+any other title (`just check-pr-title`), and editing the title re-runs it.
+release-please reads these subjects to open the release PR and choose the next
+version: while below 1.0, `feat` bumps the patch and a breaking `!` bumps the
+minor; `fix`, `perf` and `revert` also release, the other types do not.
+
 ## Development
 
 Everything runs through `just`, locally and in CI — same recipes, same pinned

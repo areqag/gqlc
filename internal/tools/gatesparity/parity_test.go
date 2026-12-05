@@ -179,6 +179,12 @@ var notArms = []notArm{
 			"number; .githooks/commit-msg is the half that runs before one exists",
 	},
 	{
+		Step: "PR title is a Conventional Commit header",
+		Says: "check-pr-title.sh",
+		Why: "the step fetches the PR's title from the pulls API by PR number; before the PR " +
+			"there is no title. The `just test-pr-title` arm runs the check's rows",
+	},
+	{
 		Step: "the nightly cron is still firing",
 		Says: "check-cron-freshness.sh",
 		Why: "check-cron-freshness.sh asks the Actions API when codegen-live.yml last ran on " +
