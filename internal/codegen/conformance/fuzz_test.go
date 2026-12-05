@@ -468,14 +468,17 @@ func FuzzGeneratedBuilds(f *testing.F) {
 	// builds three emissions, and a cold base would cost it the driver and
 	// standard-library compile on every run (measured 2026-12-05 at 4188cc2b,
 	// which always used one: 5.2 s against 0.4 s locally, and 220-240 s
-	// against 116-122 s for this package in CI's test job). The fuzzing engine starts its workers inside f.Fuzz with
-	// this process's environment, so they inherit the coordinator's base.
-	base := os.Getenv(buildCacheEnv)
-	if fuzzing := flag.Lookup("test.fuzz"); base == "" && fuzzing != nil && fuzzing.Value.String() != "" {
-		base = filepath.Join(f.TempDir(), "gocache")
-		f.Setenv(buildCacheEnv, base)
+	// against 116-122 s for this package in CI's test job). The fuzzing
+	// engine starts its workers inside f.Fuzz with this process's environment,
+	// so they inherit the coordinator's base. The variable is the only place
+	// the choice is kept: warmBuild and buildEmitted read it themselves.
+	if fuzzing := flag.Lookup("test.fuzz"); os.Getenv(buildCacheEnv) == "" && fuzzing != nil && fuzzing.Value.String() != "" {
+		f.Setenv(buildCacheEnv, filepath.Join(f.TempDir(), "gocache"))
 	}
-	warmBuild(f, module, base)
+	if os.Getenv(cacheProbeEnv) != "" {
+		f.Fatalf("build cache base: %q", os.Getenv(buildCacheEnv))
+	}
+	warmBuild(f, module)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		fuzzkit.Skip(t, b)
 		var emitted map[string]emission
@@ -494,7 +497,7 @@ func FuzzGeneratedBuilds(f *testing.F) {
 		}
 		var out []byte
 		var err error
-		fuzzkit.Guard(t, compileLimit, func() { out, err = buildEmitted(t, module, base, emitted) })
+		fuzzkit.Guard(t, compileLimit, func() { out, err = buildEmitted(t, module, emitted) })
 		if err != nil {
 			t.Fatalf("property builds: the emitted packages do not compile (%v):\n%s", err, out)
 		}
@@ -506,6 +509,11 @@ func FuzzGeneratedBuilds(f *testing.F) {
 // Each build runs over a hard-linked copy of it that is deleted with the
 // build. Unset, builds use the default GOCACHE, as the seed pass does.
 //
+// The fuzzing coordinator sets it for its workers. A value set from outside
+// the test is honoured as is, with or without -test.fuzz: that directory is
+// then the base, nothing removes it, and the per-build copies are made beside
+// it in its parent directory.
+//
 // A shared, growing GOCACHE is what filled the runner's disk at 4h18m in the
 // nightly of 2026-12-04 (bd gqlc-jjot2.47). Every novel emission compiles to
 // new entries no later build reuses: measured 2026-12-05 at a6086e32, one
@@ -515,11 +523,19 @@ func FuzzGeneratedBuilds(f *testing.F) {
 // 14 ms.
 const buildCacheEnv = "GQLC_FUZZBUILD_GOCACHE"
 
-// warmBuild compiles the seed fixtures' committed goldens into the GOCACHE at
-// cache (the default one when cache is ""), so that the driver packages they import are there before the first
-// guarded exec. On a cold cache that compile is seconds of work no input is
-// responsible for (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
-func warmBuild(f *testing.F, module, cache string) {
+// cacheProbeEnv, when set, makes FuzzGeneratedBuilds fail right after it has
+// chosen its base, naming the choice in the failure, so that
+// TestFuzzGeneratedBuildsCacheChoice can read it without a warm build. A
+// failure rather than a skip: a value leaked into a real run must turn it
+// red, not pass it having fuzzed and built nothing.
+const cacheProbeEnv = "GQLC_FUZZBUILD_CACHE_PROBE"
+
+// warmBuild compiles the seed fixtures' committed goldens into the base
+// buildCacheEnv names (the default GOCACHE when it is unset), so that the
+// driver packages they import are there before the first guarded exec. On a
+// cold cache that compile is seconds of work no input is responsible for
+// (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
+func warmBuild(f *testing.F, module string) {
 	f.Helper()
 	args := []string{"build"}
 	for _, name := range buildSeeds {
@@ -527,8 +543,8 @@ func warmBuild(f *testing.F, module, cache string) {
 	}
 	cmd := exec.CommandContext(f.Context(), "go", args...)
 	cmd.Dir = module
-	if cache != "" {
-		cmd.Env = append(os.Environ(), "GOCACHE="+cache)
+	if base := os.Getenv(buildCacheEnv); base != "" {
+		cmd.Env = append(os.Environ(), "GOCACHE="+base)
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		f.Fatalf("the seed fixtures' goldens do not compile (%v):\n%s", err, out)
@@ -537,9 +553,9 @@ func warmBuild(f *testing.F, module, cache string) {
 
 // buildEmitted writes each backend's files into its own package under a new
 // _fuzzbuild-* directory in module and runs `go build` over the packages.
-// With a base, the GOCACHE is a copy linked from it, beside it on base's file
-// system, and is deleted with the build.
-func buildEmitted(t *testing.T, module, base string, emitted map[string]emission) ([]byte, error) {
+// With a base (buildCacheEnv), the GOCACHE is a copy linked from it, beside
+// it on base's file system, and is deleted with the build.
+func buildEmitted(t *testing.T, module string, emitted map[string]emission) ([]byte, error) {
 	t.Helper()
 	dir, err := os.MkdirTemp(module, "_fuzzbuild-")
 	if err != nil {
@@ -552,7 +568,7 @@ func buildEmitted(t *testing.T, module, base string, emitted map[string]emission
 	})
 	cmd := exec.CommandContext(t.Context(), "go")
 	cmd.Dir = module
-	if base != "" {
+	if base := os.Getenv(buildCacheEnv); base != "" {
 		cache, err := os.MkdirTemp(filepath.Dir(base), "build-")
 		if err != nil {
 			t.Fatal(err)
