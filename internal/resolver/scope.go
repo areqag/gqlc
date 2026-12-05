@@ -3,6 +3,7 @@ package resolver
 import (
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/areqag/gqlc/internal/graph"
 	"github.com/areqag/gqlc/internal/procsig"
@@ -98,6 +99,7 @@ type scope struct {
 	carriedResolvedTypes map[string]ResolvedType
 	carriedOrder         []string
 	carriedGroups        map[string]int
+	carriedPassiveGroups map[string][]int
 
 	// ingested guards Ingest's single-shot contract (§4.1 test #10).
 	ingested bool
@@ -122,6 +124,7 @@ func newScope(carry branchState) *scope {
 		callTypes:            make(map[string]callBindingSlot),
 		carriedResolvedTypes: make(map[string]ResolvedType),
 		carriedGroups:        make(map[string]int),
+		carriedPassiveGroups: make(map[string][]int),
 	}
 	// Carry seed. §4.2.3: carried bindings land in the live lanes so
 	// local Phase A1 shadowing (Bind*'s delete cascade) works
@@ -150,6 +153,7 @@ func newScope(carry branchState) *scope {
 		s.carriedResolvedTypes[name] = rt
 	}
 	maps.Copy(s.carriedGroups, carry.exportedOptionalGroup)
+	maps.Copy(s.carriedPassiveGroups, carry.exportedPassiveGroups)
 	s.carriedOrder = carry.exportedOrder
 	return s
 }
@@ -718,10 +722,16 @@ func (s *scope) carriedNames() map[string]struct{} {
 // bindings (v == "") skip. Runs before DemoteNullability so the fixed
 // point sees the local-authoritative baseline.
 func (s *scope) SeedLocalNullability() {
+	carried := s.carriedNames()
 	for _, b := range s.bindings {
 		v, ok := bindingVariable(b)
 		if !ok || v == "" {
 			continue
+		}
+		if _, isCarried := carried[v]; isCarried && b.Nullable() {
+			if _, seeded := s.nullableBinding[v]; seeded {
+				continue
+			}
 		}
 		s.nullableBinding[v] = b.Nullable()
 	}
@@ -798,24 +808,32 @@ func (s *scope) demoteBareReferences() {
 
 // optionalGroups is the ay9 pre-pass's membership index, held in both
 // directions so a proof about one name reaches every co-introduced sibling.
+//
+// The two directions are not symmetric. members lists every name a proven
+// group demotes; groupsOf lists only the groups a name proves. A carried name
+// re-declared under a later OPTIONAL MATCH is a passive member of that group:
+// the group matching proves the name, but the name being bound does not prove
+// the group matched (gqlc-jjot2.27).
 type optionalGroups struct {
-	members  map[int][]string // group id → named members
-	groupsOf map[string][]int // named member → group ids (may span carry + local)
+	members  map[int][]string // group id → named members, passive ones included
+	groupsOf map[string][]int // named member → group ids it witnesses
 }
 
-// add records v as a member of group g, ignoring anonymous names and the
-// non-group id 0, and keeping groupsOf[v] duplicate-free.
+// add records v as a witness and member of group id.
 func (g optionalGroups) add(v string, id int) {
-	if v == "" || id <= 0 {
-		return
+	if g.addMember(v, id) {
+		g.groupsOf[v] = append(g.groupsOf[v], id)
 	}
-	for _, existing := range g.groupsOf[v] {
-		if existing == id {
-			return
-		}
+}
+
+// addMember records v as a member of group id, ignoring anonymous names and
+// the non-group id 0, and reports whether v was not already a member.
+func (g optionalGroups) addMember(v string, id int) bool {
+	if v == "" || id <= 0 || slices.Contains(g.members[id], v) {
+		return false
 	}
-	g.groupsOf[v] = append(g.groupsOf[v], id)
 	g.members[id] = append(g.members[id], v)
+	return true
 }
 
 // optionalGroupMembership is the ay9 pre-pass: OPTIONAL-group membership
@@ -832,13 +850,22 @@ func (s *scope) optionalGroupMembership() optionalGroups {
 	for name, g := range s.carriedGroups {
 		groups.add(name, g)
 	}
-	for _, b := range s.bindings {
-		switch bb := b.(type) {
-		case query.NodeBinding:
-			groups.add(bb.Variable(), bb.OptionalGroup())
-		case query.EdgeBinding:
-			groups.add(bb.Variable(), bb.OptionalGroup())
+	for name, gs := range s.carriedPassiveGroups {
+		for _, g := range gs {
+			groups.addMember(name, g)
 		}
+	}
+	rejoined := s.carriedRejoins()
+	for _, b := range s.bindings {
+		v, g, ok := bindingGroup(b)
+		if !ok {
+			continue
+		}
+		if _, isRejoin := rejoined[v]; isRejoin {
+			groups.addMember(v, g)
+			continue
+		}
+		groups.add(v, g)
 	}
 	return groups
 }
@@ -1523,10 +1550,12 @@ func (s *scope) Export() branchState {
 		exportedEdgeBindings:      make(map[string]query.EdgeBinding),
 		exportedNullableBinding:   make(map[string]bool),
 		exportedOptionalGroup:     make(map[string]int),
+		exportedPassiveGroups:     make(map[string][]int),
 		exportedResolvedTypes:     make(map[string]ResolvedType),
 		exportedCallTypes:         make(map[string]callBindingSlot),
 	}
 	localGroup := s.localGroupIDs()
+	rejoined := s.carriedRejoins()
 
 	// Names that leave via WITH — for WITH * that's every scopeOrder name;
 	// for an explicit WITH item that's item.Name (which for a bare `WITH v`
@@ -1554,7 +1583,7 @@ func (s *scope) Export() branchState {
 		iter = s.items
 	}
 	for _, item := range iter {
-		s.exportBindingLanes(&out, item, localGroup)
+		s.exportBindingLanes(&out, item, localGroup, rejoined)
 	}
 	return out
 }
@@ -1567,20 +1596,13 @@ func (s *scope) Export() branchState {
 // carry.
 func (s *scope) localGroupIDs() map[string]int {
 	localGroup := map[string]int{}
+	rejoined := s.carriedRejoins()
 	for _, b := range s.bindings {
-		var v string
-		var g int
-		switch bb := b.(type) {
-		case query.NodeBinding:
-			v = bb.Variable()
-			g = bb.OptionalGroup()
-		case query.EdgeBinding:
-			v = bb.Variable()
-			g = bb.OptionalGroup()
-		default:
+		v, g, ok := bindingGroup(b)
+		if !ok || v == "" {
 			continue
 		}
-		if v == "" {
+		if _, isRejoin := rejoined[v]; isRejoin {
 			continue
 		}
 		localGroup[v] = g
@@ -1588,12 +1610,41 @@ func (s *scope) localGroupIDs() map[string]int {
 	return localGroup
 }
 
+// carriedRejoins maps each carried name this Part re-declares under an
+// OPTIONAL MATCH to that clause's group. The parser dedups bindings per Part,
+// so the re-declaration is a fresh binding carrying the clause's group and
+// Nullable() == true, although the name was bound before the clause ran. It
+// joins that group as a passive member only, and keeps its carried group and
+// nullability.
+func (s *scope) carriedRejoins() map[string]int {
+	carried := s.carriedNames()
+	out := map[string]int{}
+	for _, b := range s.bindings {
+		v, g, ok := bindingGroup(b)
+		if _, isCarried := carried[v]; ok && isCarried && g > 0 {
+			out[v] = g
+		}
+	}
+	return out
+}
+
+// bindingGroup returns a node or edge binding's variable and OPTIONAL group.
+func bindingGroup(b query.Binding) (string, int, bool) {
+	switch bb := b.(type) {
+	case query.NodeBinding:
+		return bb.Variable(), bb.OptionalGroup(), true
+	case query.EdgeBinding:
+		return bb.Variable(), bb.OptionalGroup(), true
+	}
+	return "", 0, false
+}
+
 // exportBindingLanes populates the binding maps for an export whose Name
 // corresponds to an in-scope binding-name (bare RefProjection{Ref{v, ""}}).
 // An aliased export like `WITH e.p AS x` puts `x` only in
 // exportedResolvedTypes, not in any binding map — downstream refs to `x`
 // bypass via §4.5.4.
-func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, localGroup map[string]int) {
+func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, localGroup, rejoined map[string]int) {
 	alias := item.Name
 	rp, ok := item.Value.(query.RefProjection)
 	if !ok {
@@ -1616,6 +1667,11 @@ func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, loca
 	if slot, ok := s.callTypes[v]; ok {
 		out.exportedCallTypes[v] = slot
 	}
+	s.exportGroups(out, v, localGroup, rejoined)
+}
+
+// exportGroups copies v's witnessed and passive OPTIONAL groups into out.
+func (s *scope) exportGroups(out *branchState, v string, localGroup, rejoined map[string]int) {
 	// Group id: local wins over carry. A local binding with
 	// OptionalGroup == 0 (e.g. a re-MATCH of a carried OPTIONAL name
 	// in a required MATCH) drops the carried group id — the name is
@@ -1628,6 +1684,13 @@ func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, loca
 		}
 	} else if g, ok := s.carriedGroups[v]; ok && g > 0 {
 		out.exportedOptionalGroup[v] = g
+	}
+	passive := slices.Clone(s.carriedPassiveGroups[v])
+	if g, ok := rejoined[v]; ok {
+		passive = append(passive, g)
+	}
+	if len(passive) > 0 {
+		out.exportedPassiveGroups[v] = passive
 	}
 }
 
