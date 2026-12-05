@@ -13,16 +13,17 @@ which executes `.github/scripts/fuzz-liveness/FuzzConfigDecode.rows` through
 
 ## The run
 
-Measured 2026-12-04 at `6e7fae1e` (branch
-`fix/gqlc-jjot2.24-fuzz-liveness-crashers`, on master `d88656cf`), go1.27.4,
+Measured 2026-12-04 on master `d88656cf` with #3121's `driver.sh` change
+applied (the run's own commit was never pushed), go1.27.4,
 24 CPUs shared with other agents (load ~7.0 when it started), budget
 `LIVENESS_BUDGET=5m`, from 04:15:43Z to 04:21:46Z. Every row and control
 started from an empty grown corpus (`GQLC_FUZZ_CACHEDIR` set per row). This
 is the first recorded run of these rows: the rows file cited this document
 before it existed (bd gqlc-jjot2.45). The six targets recorded that day ran
-one after another in one job, not concurrently. `6e7fae1e` was later
-rebased onto a newer master; `internal/config`, the rows files and
-`driver.sh` are byte-identical between the two (`git diff` empty).
+one after another in one job, not concurrently. The change was later
+rebased and merged as `e2afce05` (#3121). No file in `internal/config`'s
+dependency closure (`go list -deps -test`) and no rows file changed between
+`d88656cf` and `e2afce05`.
 
 The md5 columns pin **movement, not identity** (see
 [README](README.md)): they are the first 8 hex digits of the file before and

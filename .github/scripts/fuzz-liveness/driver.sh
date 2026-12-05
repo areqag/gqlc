@@ -29,7 +29,9 @@
 #   - A red control or a row that is not KILLED is a finding, not only a
 #     verdict, so before the restore (or the EXIT trap) deletes them, the
 #     corpus files it wrote are copied to a directory outside the scratch,
-#     which the log names and nothing removes.
+#     which the log names and nothing removes. A red that writes no corpus
+#     file (an OOM kill, a test timeout) keeps nothing: its grown corpus is
+#     under the scratch and goes with it.
 #
 # It runs against HEAD, not the working tree: uncommitted edits are not in the
 # copy, and liveness_begin says so when the package has any.
@@ -216,7 +218,7 @@ liveness_end() {
     for r in "${lv_table[@]}"; do
         echo "| ${r//|/ | } |"
     done
-    [ -z "$lv_kept" ] || echo "fuzz-liveness: $lv_name: corpus files from red rows are kept in $lv_kept"
+    [ -z "$lv_kept" ] || echo "fuzz-liveness: $lv_name: corpus files from red controls and unkilled rows are kept in $lv_kept"
     if [ "$lv_failed" -ne 0 ]; then
         echo "error: fuzz-liveness: $lv_name: a control was red or a row was not KILLED" >&2
         exit 1
