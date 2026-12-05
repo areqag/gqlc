@@ -100,6 +100,11 @@ type scope struct {
 	carriedOrder         []string
 	carriedGroups        map[string]int
 	carriedPassiveGroups map[string][]int
+	carriedImplies       map[int][]int
+
+	// groupImplies is DemoteNullability's group implication index, kept for
+	// Export to carry.
+	groupImplies map[int][]int
 
 	// ingested guards Ingest's single-shot contract (§4.1 test #10).
 	ingested bool
@@ -125,6 +130,7 @@ func newScope(carry branchState) *scope {
 		carriedResolvedTypes: make(map[string]ResolvedType),
 		carriedGroups:        make(map[string]int),
 		carriedPassiveGroups: make(map[string][]int),
+		carriedImplies:       make(map[int][]int),
 	}
 	// Carry seed. §4.2.3: carried bindings land in the live lanes so
 	// local Phase A1 shadowing (Bind*'s delete cascade) works
@@ -154,6 +160,7 @@ func newScope(carry branchState) *scope {
 	}
 	maps.Copy(s.carriedGroups, carry.exportedOptionalGroup)
 	maps.Copy(s.carriedPassiveGroups, carry.exportedPassiveGroups)
+	maps.Copy(s.carriedImplies, carry.exportedGroupImplies)
 	s.carriedOrder = carry.exportedOrder
 	return s
 }
@@ -765,6 +772,7 @@ func (s *scope) SeedLocalNullability() {
 func (s *scope) DemoteNullability() {
 	s.demoteBareReferences()
 	groups := s.optionalGroupMembership()
+	s.groupImplies = groups.implies
 	s.demotedGroups = map[int]bool{}
 	for changed := true; changed; {
 		changed = s.demoteProvenGroups(groups)
@@ -819,9 +827,24 @@ func (s *scope) demoteBareReferences() {
 // re-declared under a later OPTIONAL MATCH is a passive member of that group:
 // the group matching proves the name, but the name being bound does not prove
 // the group matched (gqlc-jjot2.27).
+//
+// implies records what an edge proves about its ends. A qualified demoter edge
+// in group g exists on every row where g matched, so both its endpoints are
+// bound there, and so is every group either endpoint witnesses. The relation is
+// between group ids and not names, so it survives a WITH that drops the
+// endpoint (gqlc-jjot2.50).
 type optionalGroups struct {
 	members  map[int][]string // group id → named members, passive ones included
 	groupsOf map[string][]int // named member → group ids it witnesses
+	implies  map[int][]int    // group id → groups its being proven proves
+}
+
+// imply records that proving group g proves group h.
+func (g optionalGroups) imply(from, to int) {
+	if from <= 0 || to <= 0 || from == to || slices.Contains(g.implies[from], to) {
+		return
+	}
+	g.implies[from] = append(g.implies[from], to)
 }
 
 // add records v as a witness and member of group id.
@@ -851,6 +874,7 @@ func (s *scope) optionalGroupMembership() optionalGroups {
 	groups := optionalGroups{
 		members:  map[int][]string{},
 		groupsOf: map[string][]int{},
+		implies:  map[int][]int{},
 	}
 	for name, g := range s.carriedGroups {
 		groups.add(name, g)
@@ -872,7 +896,40 @@ func (s *scope) optionalGroupMembership() optionalGroups {
 		}
 		groups.add(v, g)
 	}
+	s.addImplications(groups)
 	return groups
+}
+
+// addImplications fills groups.implies from the carry and from this Part's
+// edges. It reads groupsOf, so it runs after membership is complete.
+func (s *scope) addImplications(groups optionalGroups) {
+	for from, tos := range s.carriedImplies {
+		for _, to := range tos {
+			groups.imply(from, to)
+		}
+	}
+	for _, b := range s.bindings {
+		e, ok := b.(query.EdgeBinding)
+		if !ok || !qualifiedDemoter(e) {
+			continue
+		}
+		for _, v := range endpointVariables(e) {
+			for _, h := range groups.groupsOf[v] {
+				groups.imply(e.OptionalGroup(), h)
+			}
+		}
+	}
+}
+
+// endpointVariables returns the named endpoints of e.
+func endpointVariables(e query.EdgeBinding) []string {
+	var out []string
+	for _, side := range [2]query.Endpoint{e.Source(), e.Target()} {
+		if ve, ok := side.(query.VarEndpoint); ok && ve.Variable() != "" {
+			out = append(out, ve.Variable())
+		}
+	}
+	return out
 }
 
 // demoteGroup demotes every member of group g, reporting whether this call
@@ -884,6 +941,9 @@ func (s *scope) demoteGroup(groups optionalGroups, g int) bool {
 	s.demotedGroups[g] = true
 	for _, m := range groups.members[g] {
 		s.demoteIfPresent(m)
+	}
+	for _, h := range groups.implies[g] {
+		s.demoteGroup(groups, h)
 	}
 	return true
 }
@@ -1553,6 +1613,7 @@ func (s *scope) Export() branchState {
 		exportedNullableBinding:   make(map[string]bool),
 		exportedOptionalGroup:     make(map[string]int),
 		exportedPassiveGroups:     make(map[string][]int),
+		exportedGroupImplies:      maps.Clone(s.groupImplies),
 		exportedResolvedTypes:     make(map[string]ResolvedType),
 		exportedCallTypes:         make(map[string]callBindingSlot),
 	}

@@ -135,6 +135,10 @@ type branchState struct {
 	// a passive member (optionalGroups): proving the group proves the name,
 	// not the reverse.
 	exportedPassiveGroups map[string][]int
+	// exportedGroupImplies carries optionalGroups.implies: which groups
+	// being proven proves which others, whether or not any name that
+	// established it survives the WITH.
+	exportedGroupImplies  map[int][]int
 	exportedResolvedTypes map[string]ResolvedType
 	exportedCallTypes     map[string]callBindingSlot
 	exportedOrder         []string

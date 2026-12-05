@@ -170,6 +170,37 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0), (n6:Post) MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
 			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0), (n6:Post) WITH * MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
 		}},
+		// Proving c proves the second group, whose edge r2 proves a and so the first
+		// group. That holds after a WITH that drops a and r2: the implication
+		// between the two groups is carried by group id (gqlc-jjot2.50).
+		{"b! c!", []string{
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) MATCH (c) RETURN b, c",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (c) RETURN b, c",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH * MATCH (c) RETURN b, c",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) WITH a, b OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (c) RETURN b, c",
+		}},
+		// The implication runs one way: the first group matching says nothing about the second.
+		{"b! c?", []string{
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) MATCH (b) RETURN b, c",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (b) RETURN b, c",
+		}},
+		// A zero-hop lower bound means r2 need not exist where its group matched, so it proves nothing about a.
+		{"b? c!", []string{
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED*0..2]-(c:Post) MATCH (c) RETURN b, c",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED*0..2]-(c:Post) WITH c, b MATCH (c) RETURN b, c",
+		}},
+		// No edge links b's group to c's, so there is nothing to carry.
+		{"b? c!", []string{
+			"MATCH (a:Post) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) OPTIONAL MATCH (b:Person) MATCH (c) RETURN b, c",
+			"MATCH (a:Post) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) OPTIONAL MATCH (b:Person) WITH b, c MATCH (c) RETURN b, c",
+		}},
+		// A chain of three groups, each Part dropping the link before it. In the last
+		// spelling the implication crosses a Part that declares no edge at all.
+		{"b! d!", []string{
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) OPTIONAL MATCH (c)<-[r3:AUTHORED]-(d:Post) MATCH (d) RETURN b, d",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH b, c OPTIONAL MATCH (c)<-[r3:AUTHORED]-(d:Post) WITH b, d MATCH (d) RETURN b, d",
+			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH b, c OPTIONAL MATCH (c)<-[r3:AUTHORED]-(d:Post) WITH b, d WITH b, d MATCH (d) RETURN b, d",
+		}},
 	} {
 		for _, src := range row.queries {
 			if got := nullability(src); got != row.want {
