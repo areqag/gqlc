@@ -8,11 +8,11 @@
 // about 0.5 µs a rune a pass, and 256 KiB of it took 2.1 to 3.0 s on CI
 // runners in four passes (bd gqlc-jjot2.38).
 //
-// Lex reads the lexer once, up to its first syntax error, recording its
-// errors instead of reporting them. The checks read Tokens; the parser reads
-// Source, which hands the same tokens out one at a time and reports each
+// Lex reads the lexer once, up to its first syntax error, recording that
+// error instead of reporting it. The checks read Tokens; the parser reads
+// Source, which hands the same tokens out one at a time and reports the
 // recorded error just before the token whose NextToken call raised it. The
-// parser pulls tokens lazily, so it may report its own error before a lexer
+// parser pulls tokens lazily, so it may report its own error before the lexer
 // error further on; the replay keeps that interleaving exactly as a live lexer
 // would have.
 package lexonce
@@ -23,14 +23,14 @@ import "github.com/antlr4-go/antlr/v4"
 type Lexed struct {
 	lex antlr.Lexer
 
-	// Tokens is every token the lexer produced, on every channel, ending with
-	// its EOF token.
+	// Tokens is every token the lexer produced up to EOF or its first error,
+	// on every channel, ending with an EOF token.
 	Tokens []antlr.Token
 
-	errs []lexError
+	err *lexError // the first lexer error, if any
 }
 
-// lexError is one recorded lexer syntax error, and the index in Tokens of the
+// lexError is the recorded lexer syntax error, and the index in Tokens of the
 // token the lexer returned from the NextToken call that raised it.
 type lexError struct {
 	before          int
@@ -46,24 +46,27 @@ type recorder struct {
 	x *Lexed
 }
 
-// SyntaxError records the error and, on the first, moves the lexer's input to
-// its end, so the NextToken call that raised it returns EOF. Source never
+// SyntaxError records the error and moves the lexer's input to its end, so the
+// NextToken call that raised it returns EOF and no second error is raised. Source never
 // hands out a token past the first lexer error, since every sink here fails on
 // its first error, so the parse cannot change. What the cut saves is lexing
 // the rest: the lexer recovers from each refused rune inside one NextToken
 // call, so 256 KiB of invalid UTF-8 was one call of 262 144 errors (bd
 // gqlc-jjot2.44). The bounds checks over Tokens then see nothing past the
 // first lexer error, so that error wins over a bound broken further on.
+//
+// The seek leaves the lexer's line and column where the error was, so the EOF
+// token after it carries the error's line:col rather than the source's end.
+// Nothing reports that EOF's position today: the sink has already failed on
+// the lexer error when the parser pulls it, and the bounds checks skip EOF.
 func (r recorder) SyntaxError(_ antlr.Recognizer, offendingSymbol any, line, column int, msg string, e antlr.RecognitionException) {
-	r.x.errs = append(r.x.errs, lexError{len(r.x.Tokens), offendingSymbol, line, column, msg, e})
-	if len(r.x.errs) == 1 {
-		in := r.x.lex.GetInputStream()
-		in.Seek(in.Size())
-	}
+	r.x.err = &lexError{len(r.x.Tokens), offendingSymbol, line, column, msg, e}
+	in := r.x.lex.GetInputStream()
+	in.Seek(in.Size())
 }
 
 // Lex reads lex up to EOF or its first error. lex's error listeners are
-// replaced: its errors are recorded, for Source to report.
+// replaced: its first error is recorded, for Source to report.
 func Lex(lex antlr.Lexer) *Lexed {
 	x := &Lexed{lex: lex}
 	lex.RemoveErrorListeners()
@@ -78,10 +81,10 @@ func Lex(lex antlr.Lexer) *Lexed {
 }
 
 // Source returns a token source for a parser's token stream that hands out
-// Tokens in order, reporting each recorded lexer error to sink before the token
+// Tokens in order, reporting the recorded lexer error to sink before the token
 // it precedes. Once failed reports true it hands out the EOF token instead:
 // the sinks here keep only the first error, and without that cut a parser
-// recovers from every later one, each recovery computing a follow set over the
+// recovers from every later parser error, each recovery computing a follow set over the
 // whole rule stack — 2 KiB of commas after one stray token took over 2 s on a
 // runner (bd gqlc-jjot2.38). The first error is reported with the tokens the
 // parser had already pulled, so the cut cannot change it.
@@ -100,7 +103,6 @@ type source struct {
 	sink   antlr.ErrorListener
 	failed func() bool
 	next   int // index in x.Tokens of the next token to hand out
-	err    int // index in x.errs of the next error to report
 }
 
 func (s *source) NextToken() antlr.Token {
@@ -108,8 +110,7 @@ func (s *source) NextToken() antlr.Token {
 	if s.next == len(s.x.Tokens) {
 		return eof
 	}
-	for ; s.err < len(s.x.errs) && s.x.errs[s.err].before == s.next; s.err++ {
-		e := s.x.errs[s.err]
+	if e := s.x.err; e != nil && e.before == s.next {
 		s.sink.SyntaxError(s.x.lex, e.offendingSymbol, e.line, e.column, e.msg, e.e)
 	}
 	if s.failed() {

@@ -69,10 +69,11 @@ func TestLexStopsAtTheFirstError(t *testing.T) {
 	require.Equal(t, []string{"error 1:2"}, l.events)
 }
 
-// TestSourceStopsOnceFailed pins the cut: once failed reports true the source
-// hands out EOF, so a parser does not recover from every later error.
+// TestSourceStopsOnceFailed pins the source's cut: once failed reports true
+// it hands out EOF, so a parser does not recover from every later error. The
+// source has no lexer error, so Lex's own cut plays no part.
 func TestSourceStopsOnceFailed(t *testing.T) {
-	x := lex("a b # c d")
+	x := lex("a b c")
 	failed := false
 	src := x.Source(&log{DefaultErrorListener: antlr.NewDefaultErrorListener()}, func() bool { return failed })
 	require.Equal(t, "a", src.NextToken().GetText())
@@ -82,8 +83,9 @@ func TestSourceStopsOnceFailed(t *testing.T) {
 	}
 }
 
-// TestLexKeepsEveryChannel pins that Tokens is the lexer's whole output,
-// hidden channel included, ending in EOF: the bounds checks read it.
+// TestLexKeepsEveryChannel pins that Tokens is the lexer's whole output on a
+// source with no lexer error, hidden channel included, ending in EOF: the
+// bounds checks read it.
 func TestLexKeepsEveryChannel(t *testing.T) {
 	x := lex("a /* c */ b")
 	var got []string

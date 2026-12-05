@@ -96,6 +96,11 @@ func stderrOf(t *testing.T, fn func()) string {
 // measured 2026-12-04 at 7db8677d, its own allocations went from about 400 at
 // 10 trailing ", a" to about 6400 at 1000, against a flat 403 with it (bd
 // gqlc-jjot2.42, mutation M9 of the gqlc-jjot2.38 review).
+//
+// Since bd gqlc-jjot2.44 Lex stops at a lexer error, so no token after one
+// exists: a subcase whose first error is a lexer error now fails only with
+// both Lex's cut and the source's removed. The source's cut is pinned by the
+// parser-error-first subcase and by lexonce's TestSourceStopsOnceFailed.
 func TestParseStopsAtTheFirstError(t *testing.T) {
 	for _, tc := range []struct{ name, head string }{
 		{"a parser error first", "RETURN 1 ) "},

@@ -110,6 +110,11 @@ func stderrOf(t *testing.T, fn func()) string {
 // first error. Measured 2026-12-04 at 217a03ea on the two heads below: flat at
 // 420 and 336-337 with the cut, 460 to 4434 and 705 to 37288 without it, from
 // 10 to 1000 trailing ", a" (bd gqlc-jjot2.42).
+//
+// Since bd gqlc-jjot2.44 Lex stops at a lexer error, so no token after one
+// exists: a subcase whose first error is a lexer error now fails only with
+// both Lex's cut and the source's removed. The source's cut is pinned by the
+// parser-error-first subcase and by lexonce's TestSourceStopsOnceFailed.
 func TestParseStopsAtTheFirstError(t *testing.T) {
 	for _, tc := range []struct{ name, head string }{
 		{"a parser error first", "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: INT }) ) "},
