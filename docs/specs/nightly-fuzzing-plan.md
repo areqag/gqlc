@@ -449,16 +449,22 @@ corpus does not ride that cache. Instead:
 - `just fuzz-corpus-export <name>` copies the target's corpus directory to
   `.fuzz-corpus/<name>` (gitignored); `just fuzz-corpus-import <name>` copies
   it back before fuzzing.
-- `actions/cache/restore` with `key: fuzz-corpus-<name>-${{ github.run_id }}`
-  and `restore-keys: fuzz-corpus-<name>-`, and an explicit
-  `actions/cache/save` under `if: always()` with the same primary key. The
-  rolling key is for the same reason `setup-go` rolls its key — `actions/cache`
-  saves only on a primary miss — and the explicit save is so that a night
-  that *found* something still carries its corpus forward; a failing step
-  must not cost the inputs that led to it.
+- `.fuzz-corpus/<name>` is uploaded as the artifact `fuzz-corpus-<name>`
+  (14-day retention) under `if: always()`, so that a night that *found*
+  something still carries its corpus forward; a failing step must not cost
+  the inputs that led to it. The next run on the same branch downloads the
+  newest unexpired artifact of that name (`gh api .../actions/artifacts`,
+  then `gh run download`; the job holds `actions: read` for it). A lookup or
+  download that fails is a warning and a cold start, not a red leg.
+- It was an `actions/cache` entry until gqlc-jjot2.59, and it never
+  persisted: the repo cache sits at its 10 GB limit, and an entry read once
+  a night is always the least recently used one, so LRU evicted it within
+  hours (measured 2026-12-05: the 12:55 UTC saves were gone by 19:47, and
+  both scheduled nights checked started every leg cold). An artifact is not
+  subject to that eviction.
 - The first night is cold by construction, and so is the first night after
-  any change to the export path (memory: a cache `path:` change costs one
-  cold run per scope). Judge steady state on the second run.
+  any change to the artifact's name or layout. Judge steady state on the
+  second run.
 - The corpus is every coverage-expanding input the engine kept, unminimised
   since gqlc-jjot2.54 (`just fuzz` passes `-fuzzminimizetime 0x`). Go never
   re-minimises or deletes an entry once it is in the corpus: minimisation
