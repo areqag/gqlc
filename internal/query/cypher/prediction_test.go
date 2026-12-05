@@ -65,13 +65,25 @@ func TestParseDropsThePredictionCacheAtItsBound(t *testing.T) {
 	t.Fatalf("100 distinct nested queries never carried the cache past %d states; it holds %d", cypher.MaxDFAStates, prev)
 }
 
-// TestEveryCypherParserIsBuiltHere holds parseCypher's rule: no non-test Go
-// file but parser.go names gen.NewCypherParser, so a new reading of a Cypher
-// text cannot predict around the bounded cache. It reads syntax trees, so
-// comments are not read; generated code, testdata and dot-directories are
-// skipped.
+// TestEveryCypherParserIsBuiltHere holds parseCypher's rule: no Go file in the
+// module names NewCypherParser as a qualified identifier except parser.go and
+// the test files in builtElsewhere, and none dot-imports the generated Cypher
+// package, which would make the call an unqualified name this walk does not
+// look for. Test files are read too, because fuzz targets live in them and run
+// for hours. It reads syntax trees, so comments are not read; testdata and
+// dot-directories are skipped. The generated package itself declares
+// NewCypherParser and never calls it qualified, so it needs no exemption.
 func TestEveryCypherParserIsBuiltHere(t *testing.T) {
-	const root = "../../.."
+	const (
+		root    = "../../.."
+		genPath = "github.com/areqag/gqlc/internal/grammar/cypher/gen"
+	)
+	// builtElsewhere are tests that need a parser of their own: one reads the
+	// raw tree with no listener, the other is the bounded cache's own test.
+	builtElsewhere := []string{
+		"internal/grammar/dfacache/dfacache_test.go",
+		"internal/query/cypher/certificate_test.go",
+	}
 	fset := token.NewFileSet()
 	var sites []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -79,26 +91,32 @@ func TestEveryCypherParserIsBuiltHere(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "gen") {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata") {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
 		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
+		rel := filepath.ToSlash(strings.TrimPrefix(path, root+"/"))
+		for _, spec := range f.Imports {
+			if spec.Name != nil && spec.Name.Name == "." && strings.Trim(spec.Path.Value, `"`) == genPath {
+				t.Errorf("%s: dot-import of %s", rel, genPath)
+			}
+		}
 		ast.Inspect(f, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "NewCypherParser" {
-				sites = append(sites, filepath.ToSlash(strings.TrimPrefix(path, root+"/")))
+				sites = append(sites, rel)
 			}
 			return true
 		})
 		return nil
 	})
 	require.NoError(t, err)
-	require.Equal(t, []string{"internal/query/cypher/parser.go"}, sites)
+	require.ElementsMatch(t, append([]string{"internal/query/cypher/parser.go"}, builtElsewhere...), sites)
 }
