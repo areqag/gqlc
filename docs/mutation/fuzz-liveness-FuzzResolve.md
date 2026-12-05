@@ -233,7 +233,7 @@ committed under `internal/resolver/testdata/fuzz/FuzzResolve/<bead id>`.
 | bead | property | outcome |
 |---|---|---|
 | gqlc-jjot2.20 | `determinism` | Fixed on this branch: OPTIONAL group demotion depended on map order. No tolerance. |
-| gqlc-jjot2.19 | `well-formed`: column names unique | Tolerated by `openFinding`. Duplicate result column names (`RETURN 0,0`) are accepted on purpose: ADR 0007 keeps openCypher's ColumnNameConflict "accept-and-ignore", and codegen refuses the RETURN form with `ErrRowFieldCollision`. Open for a ruling on whether T7 keeps the property. |
+| gqlc-jjot2.19 | `well-formed`: column names unique | Not a defect. Duplicate result column names (`RETURN 0,0`) are accepted on purpose: ADR 0007 keeps openCypher's ColumnNameConflict "accept-and-ignore", and codegen refuses the RETURN form with `ErrRowFieldCollision`. First tolerated by an `openFinding` arm; on 2026-12-03 the property itself was dropped from T7 and the arm deleted. The seed stays. |
 
 ## Limits
 
@@ -243,7 +243,8 @@ committed under `internal/resolver/testdata/fuzz/FuzzResolve/<bead id>`.
 - The rows run against `HEAD`, not the working tree.
 - No row plants a defect in the CALL-registry plain arm. A query that reaches
   it is logged, not failed (`callRegistryArm`), and the generated arm writes no
-  CALL. No row mutates the gqlc-jjot2.19 tolerance arm.
+  CALL. No row mutated the gqlc-jjot2.19 tolerance arm, which was deleted
+  on 2026-12-03 together with the property it tolerated.
 - The R2 condition counts only queries that resolve that far. It sits after
   every branch has resolved, so a query refused inside a branch never meets
   it.
