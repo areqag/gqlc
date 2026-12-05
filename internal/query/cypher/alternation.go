@@ -82,12 +82,11 @@ type Alternation struct {
 // resolves against a registry is read the same way with or without one.
 func RelationshipTypeAlternations(src string) []Alternation {
 	lex := lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader(src), lexfold.Cypher))
-	cp := gen.NewCypherParser(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel))
 	lex.RemoveErrorListeners()
-	cp.RemoveErrorListeners()
+	tree := parseCypher(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel), nil)
 
 	scan := &alternationScan{BaseCypherListener: &gen.BaseCypherListener{}}
-	antlr.NewParseTreeWalker().Walk(scan, cp.OC_Cypher())
+	antlr.NewParseTreeWalker().Walk(scan, tree)
 	return scan.found
 }
 

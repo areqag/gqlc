@@ -65,12 +65,11 @@ type Call struct {
 // TestUnqualifiedFunctionCallsWritesNothingToStderr.
 func UnqualifiedFunctionCalls(src string) []Call {
 	lex := lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader(src), lexfold.Cypher))
-	cp := gen.NewCypherParser(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel))
 	lex.RemoveErrorListeners()
-	cp.RemoveErrorListeners()
+	tree := parseCypher(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel), nil)
 
 	scan := &functionScan{BaseCypherListener: &gen.BaseCypherListener{}}
-	antlr.NewParseTreeWalker().Walk(scan, cp.OC_Cypher())
+	antlr.NewParseTreeWalker().Walk(scan, tree)
 	return scan.found
 }
 
@@ -125,12 +124,11 @@ type QualifiedCall struct {
 // TestQualifiedFunctionCallsWritesNothingToStderr.
 func QualifiedFunctionCalls(src string) []QualifiedCall {
 	lex := lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader(src), lexfold.Cypher))
-	cp := gen.NewCypherParser(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel))
 	lex.RemoveErrorListeners()
-	cp.RemoveErrorListeners()
+	tree := parseCypher(antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel), nil)
 
 	scan := &qualifiedScan{BaseCypherListener: &gen.BaseCypherListener{}}
-	antlr.NewParseTreeWalker().Walk(scan, cp.OC_Cypher())
+	antlr.NewParseTreeWalker().Walk(scan, tree)
 	return scan.found
 }
 

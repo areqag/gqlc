@@ -7,6 +7,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 
 	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
+	"github.com/areqag/gqlc/internal/grammar/dfacache"
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
 	"github.com/areqag/gqlc/internal/grammar/nesting"
@@ -38,6 +39,14 @@ type config struct {
 func WithRegistry(r procsig.Registry) Option {
 	return func(c *config) { c.registry = r }
 }
+
+var prediction = dfacache.New(maxDFAStates)
+
+// maxDFAStates bounds the Cypher parser's DFA. Measured 2026-12-04 at
+// d88656cf: every executing TCK query (3805) leaves 6680 states, about 63 MB;
+// states built over 120-deep nesting cost 15 to 18 KB each, so the bound
+// holds the DFA near 300 MB (bd gqlc-jjot2.43).
+const maxDFAStates = 16384
 
 type parser struct {
 	cfg config
@@ -79,14 +88,25 @@ func (p parser) Parse(r io.Reader) (query.Query, error) {
 	// source, in the order a live lexer would have raised them.
 	l := newListener(p.cfg.registry)
 	ts := antlr.NewCommonTokenStream(lexed.Source(l, func() bool { return l.err != nil }), antlr.TokenDefaultChannel)
-	cp := gen.NewCypherParser(ts)
-	cp.RemoveErrorListeners()
-	cp.AddErrorListener(l)
-
-	tree := cp.OC_Cypher()
-	if err := l.walk(tree); err != nil {
+	if err := l.walk(parseCypher(ts, l)); err != nil {
 		return query.Query{}, err
 	}
 
 	return l.build()
+}
+
+// parseCypher is the only place this package builds a Cypher parser, so that
+// every parse predicts through prediction rather than the generated parser's
+// own DFA, which keeps every state it builds (bd gqlc-jjot2.43);
+// TestEveryCypherParserIsBuiltHere holds that. It parses ts from oC_Cypher,
+// reporting syntax errors to sink only, or to no one when sink is nil.
+func parseCypher(ts antlr.TokenStream, sink antlr.ErrorListener) gen.IOC_CypherContext {
+	cp := gen.NewCypherParser(ts)
+	cp.RemoveErrorListeners()
+	if sink != nil {
+		cp.AddErrorListener(sink)
+	}
+	var tree gen.IOC_CypherContext
+	prediction.Parse(cp, &cp.Interpreter, func() { tree = cp.OC_Cypher() })
+	return tree
 }

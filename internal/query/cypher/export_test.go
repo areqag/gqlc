@@ -10,3 +10,12 @@ package cypher
 // and the parse tree's types are antlr's (see internal/schema/gql's
 // export_test.go for the whole of the reason).
 var AggregateLeavesAreRefs = aggregateLeavesAreRefs
+
+// PredictionStates is how many DFA states the package's prediction cache
+// holds, DropPrediction empties it, and MaxDFAStates is its bound.
+var (
+	PredictionStates = func() int { return prediction.States() }
+	DropPrediction   = func() { prediction.Drop() }
+)
+
+const MaxDFAStates = maxDFAStates
