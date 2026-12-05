@@ -233,13 +233,14 @@ func nextDefault(toks []antlr.Token) int {
 // unread fails on the token ahead in ts, which nothing parse admits may open:
 // ErrUnsupportedStatement when it opens a statement gqlc does not read, and a
 // syntax error otherwise, including for a statement parse admits but not
-// here.
+// here. NEXT is only ever out of place here: next reads it after a catalog
+// statement.
 func (l *listener) unread(ts antlr.TokenStream) {
 	t := ts.LT(1)
 	switch tt := ts.LA(1); {
-	case tt == gen.GQLParserSESSION && ts.LA(2) == gen.GQLParserCLOSE,
-		admittedOpeners[tt], !programStarts()[tt] && tt != gen.GQLParserNEXT:
-		l.SyntaxError(nil, t, t.GetLine(), t.GetColumn(), "no statement gqlc reads continues here", nil)
+	case tt == gen.GQLParserSESSION && ts.LA(2) != gen.GQLParserSET && ts.LA(2) != gen.GQLParserRESET,
+		admittedOpeners[tt], !programStarts()[tt]:
+		l.SyntaxError(nil, t, t.GetLine(), t.GetColumn(), "expected a statement gqlc reads, or the end of the input", nil)
 	default:
 		l.fail(fmt.Errorf("%w: %q at %d:%d opens one", ErrUnsupportedStatement, t.GetText(), t.GetLine(), t.GetColumn()))
 	}

@@ -25,7 +25,19 @@ func TestLexerErrorOrder(t *testing.T) {
 	}{{
 		name: "a parser error before a later bad character",
 		src:  "CREATE PERTY GRAPH TYPE T AS { (:A { p :: INT }) } #",
-		want: `syntax error at 1:7 near "PERTY": `,
+		want: `syntax error at 1:7 near "PERTY": no viable alternative`,
+	}, {
+		name: "a parser error at a statement opening, a bad character just after it",
+		src:  "CREATE PERTY # x",
+		want: `syntax error at 1:7 near "PERTY": no viable alternative`,
+	}, {
+		name: "the same after OR REPLACE",
+		src:  "CREATE OR REPLACE PERTY # x",
+		want: `syntax error at 1:18 near "PERTY": no viable alternative`,
+	}, {
+		name: "the same after a graph type",
+		src:  "CREATE PROPERTY GRAPH TYPE T AS { (:A) } CREATE PERTY # x",
+		want: `syntax error at 1:48 near "PERTY": no viable alternative`,
 	}, {
 		name: "a bad character the parser's lookahead reaches before it reports",
 		src:  "CREATE PROPERTY GRAPH TYPE T AS { (m :Sample { s :: STRI\x9fNG, c :: CHAR(8) }) }",
