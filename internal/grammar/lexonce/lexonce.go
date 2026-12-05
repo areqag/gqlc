@@ -8,12 +8,13 @@
 // about 0.5 µs a rune a pass, and 256 KiB of it took 2.1 to 3.0 s on CI
 // runners in four passes (bd gqlc-jjot2.38).
 //
-// Lex reads the lexer to EOF once, recording its syntax errors instead of
-// reporting them. The checks read Tokens; the parser reads Source, which hands
-// the same tokens out one at a time and reports each recorded error just
-// before the token whose NextToken call raised it. The parser pulls tokens
-// lazily, so it may report its own error before a lexer error further on; the
-// replay keeps that interleaving exactly as a live lexer would have.
+// Lex reads the lexer once, up to its first syntax error, recording its
+// errors instead of reporting them. The checks read Tokens; the parser reads
+// Source, which hands the same tokens out one at a time and reports each
+// recorded error just before the token whose NextToken call raised it. The
+// parser pulls tokens lazily, so it may report its own error before a lexer
+// error further on; the replay keeps that interleaving exactly as a live lexer
+// would have.
 package lexonce
 
 import "github.com/antlr4-go/antlr/v4"
@@ -45,12 +46,24 @@ type recorder struct {
 	x *Lexed
 }
 
+// SyntaxError records the error and, on the first, moves the lexer's input to
+// its end, so the NextToken call that raised it returns EOF. Source never
+// hands out a token past the first lexer error, since every sink here fails on
+// its first error, so the parse cannot change. What the cut saves is lexing
+// the rest: the lexer recovers from each refused rune inside one NextToken
+// call, so 256 KiB of invalid UTF-8 was one call of 262 144 errors (bd
+// gqlc-jjot2.44). The bounds checks over Tokens then see nothing past the
+// first lexer error, so that error wins over a bound broken further on.
 func (r recorder) SyntaxError(_ antlr.Recognizer, offendingSymbol any, line, column int, msg string, e antlr.RecognitionException) {
 	r.x.errs = append(r.x.errs, lexError{len(r.x.Tokens), offendingSymbol, line, column, msg, e})
+	if len(r.x.errs) == 1 {
+		in := r.x.lex.GetInputStream()
+		in.Seek(in.Size())
+	}
 }
 
-// Lex reads lex to EOF. lex's error listeners are replaced: its errors are
-// recorded, for Source to report.
+// Lex reads lex up to EOF or its first error. lex's error listeners are
+// replaced: its errors are recorded, for Source to report.
 func Lex(lex antlr.Lexer) *Lexed {
 	x := &Lexed{lex: lex}
 	lex.RemoveErrorListeners()

@@ -26,29 +26,46 @@ func lex(src string) *lexonce.Lexed {
 	return lexonce.Lex(gen.NewGQLLexer(antlr.NewInputStream(src)))
 }
 
-// TestSourceReplaysErrorsBeforeTheirToken pins that each lexer error is
-// reported in the NextToken call that hands out the token after it, as the
-// live lexer reported it, and that Lex itself reports none.
+// TestSourceReplaysErrorsBeforeTheirToken pins that a lexer error is reported
+// in the NextToken call that hands out the token after it, as the live lexer
+// reported it, and that Lex itself reports none. Lex stops at the first error,
+// so the second '#' of "##" is never lexed and the token after it is EOF.
 func TestSourceReplaysErrorsBeforeTheirToken(t *testing.T) {
-	x := lex("a # b ## c")
+	x := lex("a ## b # c")
 	l := &log{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 	src := x.Source(l, func() bool { return false })
 	require.Empty(t, l.events, "Lex reported an error itself")
 	for {
 		tok := src.NextToken()
 		if tok.GetChannel() == antlr.TokenDefaultChannel {
-			l.events = append(l.events, "token "+tok.GetText())
+			l.events = append(l.events, fmt.Sprintf("token %d", tok.GetTokenType()))
 		}
 		if tok.GetTokenType() == antlr.TokenEOF {
 			break
 		}
 	}
 	require.Equal(t, []string{
-		"token a",
-		"error 1:2", "token b",
-		"error 1:6", "error 1:7", "token c",
-		"token <EOF>",
+		fmt.Sprintf("token %d", gen.GQLLexerREGULAR_IDENTIFIER),
+		"error 1:2", fmt.Sprintf("token %d", antlr.TokenEOF),
 	}, l.events)
+}
+
+// TestLexStopsAtTheFirstError pins that Lex reads nothing past the first
+// lexer error, so the bounds checks over Tokens do not see past it either, and
+// that a run of refused runes, which the lexer recovers from inside one
+// NextToken call, costs one error rather than one per rune.
+func TestLexStopsAtTheFirstError(t *testing.T) {
+	x := lex("a #### b c")
+	var got []int
+	for _, tok := range x.Tokens {
+		got = append(got, tok.GetTokenType())
+	}
+	require.Equal(t, []int{gen.GQLLexerREGULAR_IDENTIFIER, gen.GQLLexerSP, antlr.TokenEOF}, got)
+	l := &log{DefaultErrorListener: antlr.NewDefaultErrorListener()}
+	src := x.Source(l, func() bool { return false })
+	for src.NextToken().GetTokenType() != antlr.TokenEOF {
+	}
+	require.Equal(t, []string{"error 1:2"}, l.events)
 }
 
 // TestSourceStopsOnceFailed pins the cut: once failed reports true the source

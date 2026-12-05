@@ -10,12 +10,13 @@ import (
 
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
+	"github.com/areqag/gqlc/internal/grammar/nesting"
 	"github.com/areqag/gqlc/internal/schema/gql"
 )
 
 // TestLexerErrorOrder pins which of a lexer error and a parser error Parse
-// reports when a source has both. The lexer runs to EOF before the parse
-// (lexonce), so its errors are replayed as the parser pulls tokens; reporting
+// reports when a source has both. The lexer runs to its first error before the
+// parse (lexonce), so its errors are replayed as the parser pulls tokens; reporting
 // them all up front, or one token late, changes the first error on these
 // sources (bd gqlc-jjot2.38).
 func TestLexerErrorOrder(t *testing.T) {
@@ -38,6 +39,32 @@ func TestLexerErrorOrder(t *testing.T) {
 			_, err := gql.New().Parse(strings.NewReader(tc.src))
 			require.Error(t, err)
 			require.True(t, strings.HasPrefix(err.Error(), tc.want), "got %q, want prefix %q", err, tc.want)
+		})
+	}
+}
+
+// TestLexerErrorBeforeABrokenBound pins the order between a lexer error and
+// the bounds checks that run before the parse: the earlier of the two in the
+// source is reported. Lex stops at the first lexer error, so a bound broken
+// after it is never counted; a bound broken before it is refused as before (bd
+// gqlc-jjot2.44).
+func TestLexerErrorBeforeABrokenBound(t *testing.T) {
+	for _, b := range []struct {
+		name, src string
+		err       error
+	}{
+		{"nesting", strings.Repeat("[", nesting.MaxDepth+1), gql.ErrNestingTooDeep},
+		{"prefix run", "RETURN [" + strings.Repeat("+", gql.MaxPrefixRun+1) + "1]", gql.ErrPrefixRunTooLong},
+		{"path run", "RETURN 1" + strings.Repeat("/1", gql.MaxPathRun+1), gql.ErrPathTooLong},
+	} {
+		t.Run(b.name+"/lexer error first", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader("# " + b.src))
+			require.ErrorContains(t, err, "syntax error at 1:0: token recognition error")
+			require.NotErrorIs(t, err, b.err)
+		})
+		t.Run(b.name+"/bound broken first", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader(b.src + " #"))
+			require.ErrorIs(t, err, b.err)
 		})
 	}
 }
