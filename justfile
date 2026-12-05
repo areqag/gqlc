@@ -5406,16 +5406,14 @@ fuzz-run name pkg fuzztime parallel:
     parallel={{ quote(parallel) }}
     cd {{ quote(justfile_directory()) }}
     root="${GQLC_FUZZ_CACHEDIR:-$(go env GOCACHE)/fuzz}"
-    # Minimization is off (0x turns off crasher and interesting-input
-    # minimization both). The minimizer keeps any smaller candidate that
-    # fails, for any reason, so a real crash found by a slowed worker shrinks
-    # to an input that only tripped Guard: at 10x the planted R2 panic of
-    # FuzzStream's D1 row was written as a Guard failure on []byte("0") 6 runs
-    # of 6, the crasher the 2026-12-04 nightly reported (gqlc-jjot2.54). With
-    # no minimization the crasher is the input that failed. Go's default 60s
-    # also stalled the engine and lost Guard findings (gqlc-jjot2.25); 0x has
-    # neither. A local run that should minimize sets GQLC_FUZZ_MINIMIZETIME
-    # (60s, say); check that a crasher it writes fails with the same message.
+    # Minimization is off: 0x turns off both crasher and interesting-input
+    # minimization. The minimizer keeps any smaller candidate that fails, for
+    # any reason, so a real crash found by a slowed worker can shrink to an
+    # input that only tripped Guard, and the real one is written nowhere
+    # (gqlc-jjot2.54; FuzzStream's D1 row). Go's default 60s also stalled the
+    # engine and lost Guard findings (gqlc-jjot2.25). A local run that should
+    # minimize sets GQLC_FUZZ_MINIMIZETIME (60s, say); check that a crasher it
+    # writes fails with the same message.
     minimize="${GQLC_FUZZ_MINIMIZETIME:-0x}"
     args=(-run '^$' -fuzz "^${name}\$" -fuzztime {{ quote(fuzztime) }} -fuzzminimizetime "$minimize")
     if [ -n "$parallel" ]; then
