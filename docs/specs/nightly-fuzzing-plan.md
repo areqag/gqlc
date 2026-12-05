@@ -411,7 +411,7 @@ fuzz:
     - run: just fuzz-corpus-import "${{ matrix.name }}"
     - run: just fuzz "${{ matrix.name }}" "${{ inputs.fuzztime || '4h30m' }}" "${{ inputs.parallel }}"
     - run: just fuzz-corpus-export "${{ matrix.name }}"        # if: always()
-    - upload-artifact fuzz-corpus-<name>                        # if: always()
+    - upload-artifact fuzz-corpus-<name>                        # if: always(), export ok, restore restored|none
     - upload-artifact fuzz-crasher-<name>: new files under **/testdata/fuzz/** + the log   # if: failure()
     - upload-artifact fuzz-result-<name>: one line "<name> <result> corpus=<state>(<files>) <last fuzz: line>"     # if: always()
 ```
@@ -459,7 +459,9 @@ corpus does not ride that cache. Instead:
   that leg does not upload: its cold corpus would otherwise become the
   newest artifact, and every earlier night's growth would never be read
   again. The leg's result line carries `corpus=restored|none|failed` and
-  the restored file count.
+  the restored file count, or `corpus=unknown` when the restore step wrote
+  no output (it never ran because a step before it failed, or it died
+  before writing).
 - Restore follows the branch: a dispatch on a branch reads only that
   branch's artifacts, never master's, so its first run there is cold. And
   retention is 14 days, so a schedule paused for longer than that starts
