@@ -1,6 +1,7 @@
 package resolver_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -21,12 +22,11 @@ import (
 func TestWithAliasCarriesTheBinding(t *testing.T) {
 	outcome := func(schemaPath, src string) string {
 		t.Helper()
-		f, err := os.Open(schemaPath)
+		src0, err := os.ReadFile(schemaPath)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer f.Close()
-		s, err := gql.New().Parse(f)
+		s, err := gql.New().Parse(bytes.NewReader(src0))
 		if err != nil {
 			t.Fatalf("%s: %v", schemaPath, err)
 		}
