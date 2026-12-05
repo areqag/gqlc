@@ -296,7 +296,7 @@ jobs:
               "- fuzz: \`${FUZZ_RESULT}\`" \
               "- run: ${RUN_URL}" \
               "" \
-              "Per target (\`<name> <outcome> corpus=<restored|none|failed>(<files>) <last fuzz: line>\`):" \
+              "Per target (\`<name> <outcome> corpus=<restored|none|failed|unknown>(<files>) <last fuzz: line>\`):" \
               "" \
               "${lines:-- (no result files)}" \
               "${missing}" \
