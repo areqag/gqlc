@@ -2333,6 +2333,12 @@ sweep-discovery-probes:
 lint: ensure-golangci lint-hooks (lint-hooks ".github/scripts") lint-python lint-just check-golangci-formatters-report check-golangci-build-tags
     {{ lint_lock }} {{ golangci }} run
 
+# dfacache's concurrency tests under the race detector. They fail only under
+# -race, so a plain `just test` passes them whatever the locking. CI runs this
+# in the lint job (bd gqlc-jjot2.58).
+test-race-dfacache:
+    go test -race -count=1 -run '^(TestDropAndStatesDuringTheFirstParse|TestCacheUnderConcurrentParses)$' ./internal/grammar/dfacache/
+
 # Guard: the golangci-lint analysis cache must be non-empty after lint.
 # Fails if GOLANGCI_LINT_CACHE in the justfile diverges from the path: in ci.yml (gqlc-b63).
 lint-cache-check:
