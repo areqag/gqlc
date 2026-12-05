@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql/isobnf"
+	"github.com/chibidi-io/gqlc/internal/schema/gql/isobnf"
 )
 
 // TestDDLClosureSortedAndUnique pins what extract_ddl_closure.py produces. The

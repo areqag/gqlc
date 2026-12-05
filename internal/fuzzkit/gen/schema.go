@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // Vocab is what Schema declared, in the form Query draws its identifiers

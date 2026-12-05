@@ -14,10 +14,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/schema"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // fuzzLimit is how long one Parse or Load may take before fuzzkit.Guard

@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // TestDollarTagClosesOnlyAtTheEnds pins the delimiter choice against the

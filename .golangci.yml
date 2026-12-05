@@ -62,7 +62,7 @@ linters:
           files:
             - "**/internal/query/*.go"
           deny:
-            - pkg: github.com/areqag/gqlc/internal/grammar
+            - pkg: github.com/chibidi-io/gqlc/internal/grammar
               desc: the query model is dialect-agnostic (ADR 0003); grammar types stay inside the parser packages
             - pkg: github.com/antlr4-go/antlr
               desc: the ANTLR runtime must not leak into the query model (ADR 0003)
@@ -75,7 +75,7 @@ linters:
             - "!**/internal/schema/gql/**"
             - "!**/internal/grammar/**"
           deny:
-            - pkg: github.com/areqag/gqlc/internal/grammar
+            - pkg: github.com/chibidi-io/gqlc/internal/grammar
               desc: grammar packages are importable only by internal/query/cypher and internal/schema/gql
             - pkg: github.com/antlr4-go/antlr
               desc: the ANTLR runtime is importable only by the parser packages
@@ -184,18 +184,18 @@ linters:
         - empty
         - stdlib
         - generic
-        - github.com/areqag/gqlc/internal/query\.(Parser|Binding|Endpoint|Projection|Type|Use)$
-        - github.com/areqag/gqlc/internal/queryfile\.Parser$
-        - github.com/areqag/gqlc/internal/resolver\.ResolvedType$
-        - github.com/areqag/gqlc/internal/schema\.Parser$
+        - github.com/chibidi-io/gqlc/internal/query\.(Parser|Binding|Endpoint|Projection|Type|Use)$
+        - github.com/chibidi-io/gqlc/internal/queryfile\.Parser$
+        - github.com/chibidi-io/gqlc/internal/resolver\.ResolvedType$
+        - github.com/chibidi-io/gqlc/internal/schema\.Parser$
         # `_test` suffix: the corpus harness lives in the external test package,
         # which is what it has to be to stay inside govulncheck's call graph
         # (ADR 0026, bd gqlc-m5rc).
-        - github.com/areqag/gqlc/internal/schema/gql_test\.ebnf$
+        - github.com/chibidi-io/gqlc/internal/schema/gql_test\.ebnf$
         # ANTLR's Go target generates every grammar-rule context as an
         # interface, so tree-walking helpers have no concrete type to return.
         # depguard already restricts who may import these packages at all.
-        - github.com/areqag/gqlc/internal/grammar/
+        - github.com/chibidi-io/gqlc/internal/grammar/
         - github.com/antlr4-go/antlr/
         # The live battery's seam: a scenario body is written once and runs
         # against every backend arm, so an arm, the isolated view it hands a
@@ -205,7 +205,7 @@ linters:
         # The `_test` suffix is the package path of an external test package,
         # which is what the battery has to be to stay inside govulncheck's call
         # graph (ADR 0026) — not a typo.
-        - github.com/areqag/gqlc/test/data/codegen_test\.(harness|backend|writeBackend|edgeUnionBackend|temporalBackend|zonedTimeBackend|savepointBackend|localDateTimeColumnBackend|mapColumnBackend|iterBackend|oneColOneParamOneQuerier|manyColManyQuerier|nestedListQuerier|nullListElemQuerier|nullOuterElemQuerier|deepNestedListQuerier|mixedReadWriteBatchQuerier|entityNodeQuerier|entityEdgeQuerier|edgeUnionQuerier|anyValueColumnQuerier|unionColumnQuerier|timestampRoundtripQuerier|temporalRoundtripQuerier|zonedTimeRoundtripQuerier|localDateTimeColumnQuerier|mapColumnQuerier|iterQuerier|txQuerier|liveTx)$
+        - github.com/chibidi-io/gqlc/test/data/codegen_test\.(harness|backend|writeBackend|edgeUnionBackend|temporalBackend|zonedTimeBackend|savepointBackend|localDateTimeColumnBackend|mapColumnBackend|iterBackend|oneColOneParamOneQuerier|manyColManyQuerier|nestedListQuerier|nullListElemQuerier|nullOuterElemQuerier|deepNestedListQuerier|mixedReadWriteBatchQuerier|entityNodeQuerier|entityEdgeQuerier|edgeUnionQuerier|anyValueColumnQuerier|unionColumnQuerier|timestampRoundtripQuerier|temporalRoundtripQuerier|zonedTimeRoundtripQuerier|localDateTimeColumnQuerier|mapColumnQuerier|iterQuerier|txQuerier|liveTx)$
     misspell:
       # the codebase is written in British English (see CONTEXT.md: canonicalised,
       # modelled, serialise); UK locale enforces that consistently

@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/nesting"
-	"github.com/areqag/gqlc/internal/schema"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/grammar/nesting"
+	"github.com/chibidi-io/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // recordSchema declares one property whose value type nests records deep

@@ -29,8 +29,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	aptv5 "github.com/areqag/gqlc/test/data/codegen/valid/any_param_timestamp/golden/neo4j-go-v5"
-	aptv6 "github.com/areqag/gqlc/test/data/codegen/valid/any_param_timestamp/golden/neo4j-go-v6"
+	aptv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/any_param_timestamp/golden/neo4j-go-v5"
+	aptv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/any_param_timestamp/golden/neo4j-go-v6"
 )
 
 // anySlot is one :Slot of the fixture. Every ANY carrier is spelled the same

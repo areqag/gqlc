@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
 
 // identifierName reads one identifier as the name it denotes.

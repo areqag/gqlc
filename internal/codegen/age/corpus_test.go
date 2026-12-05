@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/codegen/corpusrun"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/codegen/corpusrun"
 )
 
 // corpusPackage is the name the emission is asked for, so the extracted

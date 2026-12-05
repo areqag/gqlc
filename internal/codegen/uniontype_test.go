@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // stubFamily is a wire-family table with neither backend's shape: INT32

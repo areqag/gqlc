@@ -13,7 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // TestEveryEntryPointPredictsThroughTheBoundedCache pins, for each exported
@@ -128,7 +128,7 @@ func TestTheTreeFitsUnderTheBound(t *testing.T) {
 func TestEveryGQLParserIsBuiltHere(t *testing.T) {
 	const (
 		root    = "../../.."
-		genPath = "github.com/areqag/gqlc/internal/grammar/gql/gen"
+		genPath = "github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 	)
 	// builtElsewhere are tests that read a raw parse tree from a fixed input.
 	builtElsewhere := []string{

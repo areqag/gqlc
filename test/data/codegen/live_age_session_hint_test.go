@@ -18,9 +18,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
-	certifiedlistelementage "github.com/areqag/gqlc/test/data/codegen/valid/certified_list_element/golden/apache-age-pgx-v5"
-	writeexecnullableparamage "github.com/areqag/gqlc/test/data/codegen/valid/write_exec_nullable_param/golden/apache-age-pgx-v5"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	certifiedlistelementage "github.com/chibidi-io/gqlc/test/data/codegen/valid/certified_list_element/golden/apache-age-pgx-v5"
+	writeexecnullableparamage "github.com/chibidi-io/gqlc/test/data/codegen/valid/write_exec_nullable_param/golden/apache-age-pgx-v5"
 )
 
 // requireSessionHint requires err to be the server's error with the code a

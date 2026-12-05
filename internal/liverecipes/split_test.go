@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/liverecipes"
+	"github.com/chibidi-io/gqlc/internal/liverecipes"
 )
 
 // repoRoot reaches the three artefacts this package reads from its own

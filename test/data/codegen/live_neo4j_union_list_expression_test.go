@@ -29,8 +29,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	ulev5 "github.com/areqag/gqlc/test/data/codegen/valid/union_list_expression_element/golden/neo4j-go-v5"
-	ulev6 "github.com/areqag/gqlc/test/data/codegen/valid/union_list_expression_element/golden/neo4j-go-v6"
+	ulev5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_expression_element/golden/neo4j-go-v5"
+	ulev6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_expression_element/golden/neo4j-go-v6"
 )
 
 // unionListExpressionSeed writes one Account per member and one holding

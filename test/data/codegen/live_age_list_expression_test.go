@@ -28,7 +28,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	listexprage "github.com/areqag/gqlc/test/data/codegen/valid/list_expression_declared_elements/golden/apache-age-pgx-v5"
+	listexprage "github.com/chibidi-io/gqlc/test/data/codegen/valid/list_expression_declared_elements/golden/apache-age-pgx-v5"
 )
 
 const listExpressionSeed = `

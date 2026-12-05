@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/query"
 )
 
 // This file asserts with the standard library and imports no third-party

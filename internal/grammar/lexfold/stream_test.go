@@ -9,9 +9,9 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	cyphergen "github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	gqlgen "github.com/areqag/gqlc/internal/grammar/gql/gen"
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
+	cyphergen "github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	gqlgen "github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 // pieces mixes the syntax that opens each lexer context with a rune from every

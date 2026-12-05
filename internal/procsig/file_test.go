@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/procsig"
 )
 
 // canonicalPath is the sole on-disk fixture; every round-trip and

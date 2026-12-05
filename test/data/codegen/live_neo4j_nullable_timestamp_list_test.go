@@ -32,8 +32,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	ntlv5 "github.com/areqag/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v5"
-	ntlv6 "github.com/areqag/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v6"
+	ntlv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v5"
+	ntlv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v6"
 )
 
 // nullInArrayRefusal is the server's wording for a stored array holding a

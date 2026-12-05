@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // Schema is the parsed representation of a directed, property graph type.

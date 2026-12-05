@@ -65,7 +65,7 @@
 // and exactly one bound issue satisfies all three. Two would mean the tool
 // cannot say which mirror is canonical, so it refuses rather than picking.
 //
-// WHICH REPOSITORY. Pinned by -repo, defaulting to areqag/gqlc, and handed to
+// WHICH REPOSITORY. Pinned by -repo, defaulting to chibidi-io/gqlc, and handed to
 // both `gh issue list` and `gh issue close` as --repo. Without it gh resolves
 // the repository from the caller's cwd and environment, so the tool would
 // compare another repository's issues against gqlc's bead ledger and close in
@@ -133,7 +133,7 @@ const (
 	// than a constant so a fork can reconcile its own board, and a flag rather
 	// than gh's ambient resolution so the answer does not depend on the
 	// caller's cwd (bd gqlc-hgos).
-	defaultRepo = "areqag/gqlc"
+	defaultRepo = "chibidi-io/gqlc"
 )
 
 // issueRefPat reads the issue number out of a bead's external_ref. Deliberately
@@ -148,8 +148,8 @@ var issueRefPat = regexp.MustCompile(`/issues/(\d+)$`)
 var repoPat = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
 // localRefPat matches an external_ref naming an issue in repo, anchored at a
-// path separator so `.../areqag/gqlc/issues/5` matches and
-// `.../evil-areqag/gqlc/issues/5` does not. Both the browser URL bd writes and
+// path separator so `.../chibidi-io/gqlc/issues/5` matches and
+// `.../evil-chibidi-io/gqlc/issues/5` does not. Both the browser URL bd writes and
 // the api.github.com/repos/OWNER/NAME/issues/N form end in that suffix.
 func localRefPat(repo string) *regexp.Regexp {
 	return regexp.MustCompile(`(?:^|/)` + regexp.QuoteMeta(repo) + `/issues/(\d+)$`)

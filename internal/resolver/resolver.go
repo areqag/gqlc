@@ -5,9 +5,9 @@
 package resolver
 
 import (
-	"github.com/areqag/gqlc/internal/procsig"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // QueryResolver is the consumer-facing seam for validated-query production.

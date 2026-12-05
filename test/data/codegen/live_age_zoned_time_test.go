@@ -43,7 +43,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	zonedage "github.com/areqag/gqlc/test/data/codegen/valid/zoned_time_roundtrip/golden/apache-age-pgx-v5"
+	zonedage "github.com/chibidi-io/gqlc/test/data/codegen/valid/zoned_time_roundtrip/golden/apache-age-pgx-v5"
 )
 
 // ageZonedTimeGraphs numbers the graphs this file's bodies run in. Each

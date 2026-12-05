@@ -38,7 +38,7 @@ import (
 	"go/token"
 	"strconv"
 
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // PropertyTypes reads the normalised property types off the source that

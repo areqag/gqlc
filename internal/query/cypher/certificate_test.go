@@ -7,9 +7,9 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	"github.com/areqag/gqlc/internal/query"
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // --- the ref-valued-leaf certificate, parser side (gqlc-t0bk, spec

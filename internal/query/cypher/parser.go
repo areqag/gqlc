@@ -6,13 +6,13 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
-	"github.com/areqag/gqlc/internal/grammar/dfacache"
-	"github.com/areqag/gqlc/internal/grammar/lexfold"
-	"github.com/areqag/gqlc/internal/grammar/lexonce"
-	"github.com/areqag/gqlc/internal/grammar/nesting"
-	"github.com/areqag/gqlc/internal/procsig"
-	"github.com/areqag/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/dfacache"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
+	"github.com/chibidi-io/gqlc/internal/grammar/lexonce"
+	"github.com/chibidi-io/gqlc/internal/grammar/nesting"
+	"github.com/chibidi-io/gqlc/internal/procsig"
+	"github.com/chibidi-io/gqlc/internal/query"
 )
 
 // Option configures a cypher parser (Stage 14). The zero-value option set

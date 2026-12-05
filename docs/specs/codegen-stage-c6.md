@@ -38,7 +38,7 @@ one sentinel touched is the per-stage rename `ErrOutOfC5Scope` →
 - `internal/codegen/version.go` — new file (§4.1) carrying the
   `version` package-level variable. `generate.go:22` retires the
   duplicate declaration. The value is `"dev"` by default; a
-  `-ldflags "-X github.com/areqag/gqlc/internal/codegen.version=vX.Y.Z"`
+  `-ldflags "-X github.com/chibidi-io/gqlc/internal/codegen.version=vX.Y.Z"`
   override at binary build time replaces it. The file's docstring
   pins the format contract and the `-ldflags` invocation the CI
   release recipe uses.
@@ -168,7 +168,7 @@ edit the emitted API.
 
 The version string is a **package-level variable** in
 `internal/codegen/version.go`, overridable at binary build time via
-`-ldflags "-X github.com/areqag/gqlc/internal/codegen.version=vX.Y.Z"`:
+`-ldflags "-X github.com/chibidi-io/gqlc/internal/codegen.version=vX.Y.Z"`:
 
 ```go
 package codegen
@@ -177,7 +177,7 @@ package codegen
 // (§5.2 of docs/specs/codegen-stage-c6.md). Default "dev"; release
 // binaries override at build time:
 //
-//     go build -ldflags "-X github.com/areqag/gqlc/internal/codegen.version=$(git describe --tags)"
+//     go build -ldflags "-X github.com/chibidi-io/gqlc/internal/codegen.version=$(git describe --tags)"
 //
 // The value is a package-level variable so the double-run determinism
 // test (C0 §2.3) holds across arbitrary invocations of the same binary:
@@ -196,7 +196,7 @@ var version = "dev"
   bead's future orchestration, the test suite) do not read it. The
   release recipe sets it via `-ldflags`; nothing else touches it.
 - **New file, not `generate.go`.** The extraction is cosmetic and
-  functional. Functional: `-ldflags "-X github.com/areqag/gqlc/internal/codegen.version=..."`
+  functional. Functional: `-ldflags "-X github.com/chibidi-io/gqlc/internal/codegen.version=..."`
   is a build-time global-symbol substitution; putting the target
   symbol in its own file makes the substitution site trivially
   greppable (a future reader searching for "where does the version

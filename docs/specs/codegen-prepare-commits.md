@@ -203,7 +203,7 @@ and Phase B (plan build) go through the new `listElemPlan` builder, whose
 in `render_queries.go` retire and are replaced by one `walkListElemPlan` that
 switches on `preparedListElem.Kind` (the shared `columnKind` enum) and emits
 the same bytes. `render_queries.go` loses its
-`import "github.com/areqag/gqlc/internal/resolver"` line entirely (once §1.1
+`import "github.com/chibidi-io/gqlc/internal/resolver"` line entirely (once §1.1
 and §1.2 also land).
 
 ### 1.4 `preparedRow.ListElem resolver.ResolvedType` field (`Row.ListElem *ListElem` at `internal/codegen/prepare.go:153`)
@@ -636,7 +636,7 @@ window with two writers for the same decision.**
      `listElemUsesBareAppend` all retire; `walkListElemPlan` replaces
      them, switching on `preparedListElem.Kind`).
    - `render_queries.go` loses its `import
-     "github.com/areqag/gqlc/internal/resolver"` line.
+     "github.com/chibidi-io/gqlc/internal/resolver"` line.
    - `resolvedListGoType` retires (its callers now go through
      `buildListElemPlan.GoType`).
 

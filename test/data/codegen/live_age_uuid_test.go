@@ -44,7 +44,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	uuidage "github.com/areqag/gqlc/test/data/codegen/valid/uuid_property/golden/apache-age-pgx-v5"
+	uuidage "github.com/chibidi-io/gqlc/test/data/codegen/valid/uuid_property/golden/apache-age-pgx-v5"
 )
 
 const ageUUIDGraph = "gqlc_uuid_property"

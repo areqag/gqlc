@@ -3,9 +3,9 @@ package neo4j
 import (
 	"slices"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/resolver"
 )
 
 // typeMap is the driver's Go-type table (spec §5.1) the shared phases

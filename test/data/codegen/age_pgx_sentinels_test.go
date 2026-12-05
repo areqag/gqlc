@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
 )
 
 // TestAGESentinelsMatchPgxs pins what lets a caller mixing sqlc and gqlc

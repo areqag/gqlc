@@ -6,7 +6,7 @@ import (
 
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
 )
 
 // symbolicName reads one oC_SymbolicName as the name it denotes.

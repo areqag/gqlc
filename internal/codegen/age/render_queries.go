@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // namesInstant reports whether one query's emitted surface spells the

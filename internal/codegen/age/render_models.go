@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // The annotation AGE suffixes onto every entity it renders. A vertex and

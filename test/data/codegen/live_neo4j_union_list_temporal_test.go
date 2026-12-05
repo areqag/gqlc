@@ -51,8 +51,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	ultv5 "github.com/areqag/gqlc/test/data/codegen/valid/union_list_temporal_member/golden/neo4j-go-v5"
-	ultv6 "github.com/areqag/gqlc/test/data/codegen/valid/union_list_temporal_member/golden/neo4j-go-v6"
+	ultv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_temporal_member/golden/neo4j-go-v5"
+	ultv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_list_temporal_member/golden/neo4j-go-v6"
 )
 
 // diaryUnions is one Diary's five union properties, each holding whichever

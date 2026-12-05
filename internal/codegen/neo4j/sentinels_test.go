@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/neo4j"
+	"github.com/chibidi-io/gqlc/internal/codegen/neo4j"
 )
 
 // templateSentinelNames are the three exported Err* names this package

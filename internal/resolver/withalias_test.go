@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/query/cypher"
-	"github.com/areqag/gqlc/internal/resolver"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // TestWithAliasCarriesTheBinding: `WITH x AS y` carries the same entity as

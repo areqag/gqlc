@@ -1,7 +1,7 @@
 package neo4j
 
 import (
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // renderDB emits db.go (spec §5.3, §5.6). The template is the spec's

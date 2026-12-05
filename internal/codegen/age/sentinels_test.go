@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
 )
 
 // TestSentinelsPinsNameToValue is the typo guard for age.Sentinels, and

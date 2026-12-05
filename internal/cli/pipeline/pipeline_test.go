@@ -9,12 +9,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli/backends"
-	"github.com/areqag/gqlc/internal/cli/pipeline"
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/config"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/cli/backends"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // backendRegistry is the composed backend table a config file's driver

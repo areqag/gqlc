@@ -3,7 +3,7 @@ package gql
 import (
 	"github.com/antlr4-go/antlr/v4"
 
-	"github.com/areqag/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
 
 // maxPathRun is the most separators one dotted or slashed path may carry.

@@ -1,4 +1,4 @@
-module github.com/areqag/gqlc/test/data/codegen
+module github.com/chibidi-io/gqlc/test/data/codegen
 
 go 1.27.4
 

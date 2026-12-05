@@ -73,7 +73,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	entityedgeage "github.com/areqag/gqlc/test/data/codegen/valid/entity_edge_projected_one/golden/apache-age-pgx-v5"
+	entityedgeage "github.com/chibidi-io/gqlc/test/data/codegen/valid/entity_edge_projected_one/golden/apache-age-pgx-v5"
 )
 
 // gqlcDelimiter is the dollar-quote tag every emitted AGE query method opens

@@ -1,6 +1,6 @@
 package codegen
 
-import "github.com/areqag/gqlc/internal/graph"
+import "github.com/chibidi-io/gqlc/internal/graph"
 
 // UUIDCarrier is the exported name uuid.go declares for the UUID property
 // width. It names no driver type, on the ground ADR 0033 gives the five

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/resolver"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/resolver"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // ErrUnsupportedQuery is returned when a batch carries a query this

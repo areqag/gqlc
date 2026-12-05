@@ -6,8 +6,8 @@ package cypher
 import (
 	"fmt"
 
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/query"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/query"
 )
 
 // build assembles the collected branches, parts, parameters and return items into

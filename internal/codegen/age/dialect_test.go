@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/codegen/age"
-	"github.com/areqag/gqlc/internal/liverecipes"
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/codegen/age"
+	"github.com/chibidi-io/gqlc/internal/liverecipes"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // A refusal list whose entries have no witness is a guess with a test

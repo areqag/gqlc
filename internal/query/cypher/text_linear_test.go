@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // allocatedBytes is what f allocates, read off the runtime's cumulative

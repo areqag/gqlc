@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/schema"
-	"github.com/areqag/gqlc/internal/schema/gql"
+	"github.com/chibidi-io/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
 // pathRunContexts are places a path can run long, each spelling a source whose

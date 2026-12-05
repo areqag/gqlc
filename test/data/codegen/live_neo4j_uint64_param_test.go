@@ -68,8 +68,8 @@ import (
 	neo4jv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/stretchr/testify/require"
 
-	uint64v5 "github.com/areqag/gqlc/test/data/codegen/valid/uint64_parameter/golden/neo4j-go-v5"
-	uint64v6 "github.com/areqag/gqlc/test/data/codegen/valid/uint64_parameter/golden/neo4j-go-v6"
+	uint64v5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/uint64_parameter/golden/neo4j-go-v5"
+	uint64v6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/uint64_parameter/golden/neo4j-go-v6"
 )
 
 // packerOverflowRefusal is packstream's own wording for the check under test.

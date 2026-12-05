@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli"
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/cli"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // abortedMsg is the §2.2 pinned abort error, spelled out so a drift

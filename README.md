@@ -7,7 +7,7 @@ support gql schema files and queries in both gql and cypher.
 ## Installation
 
 ```sh
-go install github.com/areqag/gqlc/cmd/gqlc@latest
+go install github.com/chibidi-io/gqlc/cmd/gqlc@latest
 ```
 
 ## Getting started

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // ErrUnrepresentableOnDriverVersion is returned when a batch declares a

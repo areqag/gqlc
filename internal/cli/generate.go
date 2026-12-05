@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/areqag/gqlc/internal/cli/backends"
-	"github.com/areqag/gqlc/internal/cli/pipeline"
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/cli/backends"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // Marker halves of the generated-file header (render.go), matched

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // renderRecordHelpers emits record_neo4j.go: one carrier alias per

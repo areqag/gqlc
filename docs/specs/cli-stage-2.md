@@ -641,7 +641,7 @@ historical spec stays as written:
 CLI-0 §8 deferred the README to CLI-1; CLI-1 §8 moved it here "once,
 when it is real". CLI-2 delivers it. Pinned scope (prose drafted in
 the code PR, not here): installation via
-`go install github.com/areqag/gqlc/cmd/gqlc@latest`; the
+`go install github.com/chibidi-io/gqlc/cmd/gqlc@latest`; the
 `init` → `generate` workflow (run `gqlc init`, answer the prompts,
 write schema and queries, run `gqlc generate`); a minimal example — a
 few-line schema, one annotated query, the config `init` writes, and

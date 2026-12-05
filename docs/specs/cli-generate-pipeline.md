@@ -73,7 +73,7 @@ What moves into the pipeline module:
 ## 3. Module surface
 
 Package `pipeline`, import path
-`github.com/areqag/gqlc/internal/cli/pipeline`. All symbols below are
+`github.com/chibidi-io/gqlc/internal/cli/pipeline`. All symbols below are
 exported; nothing else is.
 
 Amended by `config-multi-target.md` §6: `Run` iterates the config's

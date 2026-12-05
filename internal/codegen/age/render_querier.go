@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/codegen"
 )
 
 // renderQuerier emits querier.go (spec §5.4). ReadQuerier lists every

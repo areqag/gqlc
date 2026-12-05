@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // canonicalPath is the sole on-disk fixture; it pins the canonical Save

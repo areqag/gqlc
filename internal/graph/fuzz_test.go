@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
-	"github.com/areqag/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/graph"
 )
 
 // scalars is every scalar constant the package declares, ANY among them: the

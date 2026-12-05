@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/query/cypher"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // The headline row for this detector lives beside the ADR 0032 rows it shares a

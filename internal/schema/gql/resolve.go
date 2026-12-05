@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/areqag/gqlc/internal/graph"
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/graph"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // rawSchema is the complete unresolved intermediate form produced by the walk:

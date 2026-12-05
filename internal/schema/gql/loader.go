@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/schema"
+	"github.com/chibidi-io/gqlc/internal/schema"
 )
 
 // Loader reads a schema file and the graph type references it reaches, against

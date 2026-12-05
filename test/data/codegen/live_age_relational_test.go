@@ -21,9 +21,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/appdb"
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
-	"github.com/areqag/gqlc/test/data/codegen/examples/age-with-sqlc/sqldb"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/appdb"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/graphdb"
+	"github.com/chibidi-io/gqlc/test/data/codegen/examples/age-with-sqlc/sqldb"
 )
 
 // exampleDir is the example module this file drives.

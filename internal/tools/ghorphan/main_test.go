@@ -33,7 +33,10 @@ import (
 // (the manual remediation recorded on bd gqlc-mmej) and the fixture has to hold
 // the corpus this tool exists to act on. Title, body and createdAt are
 // untouched, and a close does not alter any of them — so the three fields the
-// predicate reads are exactly what GitHub holds.
+// predicate reads are exactly what GitHub holds. A second edit came on
+// 2026-12-05, when the repository moved to chibidi-io/gqlc: beads.json's
+// external_ref URLs were rewritten from areqag/gqlc so they still name
+// defaultRepo.
 
 const (
 	titleA = "resolver: describeColumnType panics on a nil list element type"
@@ -63,7 +66,7 @@ func closedIssue(number int, title, body, createdAt string) issue {
 }
 
 func boundTo(id string, number int) bead {
-	return bead{ID: id, ExternalRef: fmt.Sprintf("https://github.com/areqag/gqlc/issues/%d", number)}
+	return bead{ID: id, ExternalRef: fmt.Sprintf("https://github.com/chibidi-io/gqlc/issues/%d", number)}
 }
 
 // filler keeps plan()'s empty-input refusals out of the way of the rows that
@@ -653,15 +656,15 @@ func TestBoundIssuesReadsEveryClaimOnANumber(t *testing.T) {
 		boundTo("gqlc-b", 816),
 		boundTo("gqlc-a", 816),
 		{ID: "gqlc-none", ExternalRef: ""},
-		{ID: "gqlc-notanissue", ExternalRef: "https://github.com/areqag/gqlc/pull/1037"},
+		{ID: "gqlc-notanissue", ExternalRef: "https://github.com/chibidi-io/gqlc/pull/1037"},
 		// A ref naming another repository still marks the local number as
 		// spoken for; that can only protect an issue from being closed.
 		{ID: "gqlc-elsewhere", ExternalRef: "https://github.com/other/repo/issues/452"},
 		// A repository whose name merely ENDS with the pinned one. The local
 		// pattern is anchored at a path separator, so this is foreign.
-		{ID: "gqlc-lookalike", ExternalRef: "https://github.com/evil/not-areqag/gqlc/issues/777"},
+		{ID: "gqlc-lookalike", ExternalRef: "https://github.com/evil/not-chibidi-io/gqlc/issues/777"},
 		// The API spelling of a local ref. Same suffix, so it is local.
-		{ID: "gqlc-api", ExternalRef: "https://api.github.com/repos/areqag/gqlc/issues/303"},
+		{ID: "gqlc-api", ExternalRef: "https://api.github.com/repos/chibidi-io/gqlc/issues/303"},
 	}
 	got := boundIssues(beads, defaultRepo)
 
@@ -962,7 +965,7 @@ func TestTheWriteBoundaryReReadsTheLedger(t *testing.T) {
 	}
 	planned := []bead{boundTo("gqlc-u91z", 816)}
 	// The losing mint's write landing after the plan was built.
-	drifted := []bead{{ID: "gqlc-u91z", ExternalRef: "https://github.com/areqag/gqlc/issues/814"}}
+	drifted := []bead{{ID: "gqlc-u91z", ExternalRef: "https://github.com/chibidi-io/gqlc/issues/814"}}
 
 	t.Run("the orphan gains a claimant between the two reads", func(t *testing.T) {
 		closer := newCloser(t)
@@ -1151,7 +1154,7 @@ func TestBothGhLegsPinTheRepository(t *testing.T) {
 // for a value it cannot parse as OWNER/NAME, which is the state -repo exists to
 // remove — so a malformed flag has to abort rather than be handed over.
 func TestRunRefusesARepoGhWouldNotUnderstand(t *testing.T) {
-	for _, repo := range []string{"", "gqlc", "areqag/gqlc/extra", "areqag /gqlc", "https://github.com/areqag/gqlc"} {
+	for _, repo := range []string{"", "gqlc", "chibidi-io/gqlc/extra", "chibidi-io /gqlc", "https://github.com/chibidi-io/gqlc"} {
 		t.Run(fmt.Sprintf("%q", repo), func(t *testing.T) {
 			closer := newCloser(t)
 			closer.failIfCalled = true
@@ -1541,7 +1544,7 @@ func TestNoBoundIssueInTheRealCorpusIsEverPlanned(t *testing.T) {
 	if len(bound.any) != 18 {
 		t.Fatalf("the fixture binds %d issue(s), want 18", len(bound.any))
 	}
-	// Every ref in the real fixture names areqag/gqlc, so the two maps agree
+	// Every ref in the real fixture names defaultRepo, so the two maps agree
 	// here. A drift between them would mean the fixture has grown a foreign
 	// ref and the count above stopped meaning what the next loop reads.
 	if len(bound.local) != 18 {

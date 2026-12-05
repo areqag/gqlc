@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
 )
 
 // exampleConfig is the gqlc config of the example whose generated package

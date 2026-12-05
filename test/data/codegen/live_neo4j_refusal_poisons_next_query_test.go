@@ -35,8 +35,8 @@ import (
 	cfgv6 "github.com/neo4j/neo4j-go-driver/v6/neo4j/config"
 	"github.com/stretchr/testify/require"
 
-	ntlv5 "github.com/areqag/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v5"
-	ntlv6 "github.com/areqag/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v6"
+	ntlv5 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v5"
+	ntlv6 "github.com/chibidi-io/gqlc/test/data/codegen/valid/nullable_timestamp_list_element/golden/neo4j-go-v6"
 )
 
 // refusedZoneParam is a parameter the server refuses with Request.Invalid:

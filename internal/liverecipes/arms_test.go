@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/liverecipes"
+	"github.com/chibidi-io/gqlc/internal/liverecipes"
 )
 
 // TestEveryLiveTestRunsInItsDeclaredArm is the per-half binding the union

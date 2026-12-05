@@ -6,8 +6,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/cli/pipeline"
-	"github.com/areqag/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/cli/pipeline"
+	"github.com/chibidi-io/gqlc/internal/config"
 )
 
 // A schema declaring two of the three relationship types the drift query names.

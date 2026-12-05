@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/config"
-	"github.com/areqag/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/config"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 )
 
 // FuzzConfigDecode is the config half of target T5 of

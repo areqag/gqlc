@@ -355,8 +355,8 @@ golden packages:
 
 ```go
 import (
-	mixedage "github.com/areqag/gqlc/test/data/codegen/valid/mixed_read_write_batch/golden/apache-age-pgx-v5"
-	mixedv5  "github.com/areqag/gqlc/test/data/codegen/valid/mixed_read_write_batch/golden/neo4j-go-v5"
+	mixedage "github.com/chibidi-io/gqlc/test/data/codegen/valid/mixed_read_write_batch/golden/apache-age-pgx-v5"
+	mixedv5  "github.com/chibidi-io/gqlc/test/data/codegen/valid/mixed_read_write_batch/golden/neo4j-go-v5"
 )
 
 func TestTxMethodSet(t *testing.T) { ... }

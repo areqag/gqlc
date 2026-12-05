@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // TestEveryEntryPointPredictsThroughTheBoundedCache pins, for each exported
@@ -102,7 +102,7 @@ func TestTheTCKFitsUnderTheBound(t *testing.T) {
 func TestEveryCypherParserIsBuiltHere(t *testing.T) {
 	const (
 		root    = "../../.."
-		genPath = "github.com/areqag/gqlc/internal/grammar/cypher/gen"
+		genPath = "github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
 	)
 	// builtElsewhere are tests that need a parser of their own: one reads the
 	// raw tree with no listener, the other is the bounded cache's own test.

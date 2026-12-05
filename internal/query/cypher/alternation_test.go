@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // --- relationship-type alternations in the query TEXT (gqlc-35yu.14) ---

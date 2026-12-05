@@ -94,7 +94,7 @@ Read at `2182968b`:
     `internal/config/testdata/canonical.gqlc.yaml`,
     `internal/procsig/testdata/canonical.procsig.json`.
 - **Emitted code is compiled one module down.** `test/data/codegen` is its
-  own module (`github.com/areqag/gqlc/test/data/codegen`) carrying the driver
+  own module (`github.com/chibidi-io/gqlc/test/data/codegen`) carrying the driver
   dependencies; `TestGoldenBuild` in `internal/codegen/conformance` runs
   `go build ./...` there. `docs/mutation/README.md` records why `go test -c`
   is blind to emitted code and what the sound screen is.

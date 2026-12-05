@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/query/cypher"
 )
 
 // dialectProbe is one query text a live session against the AGE image

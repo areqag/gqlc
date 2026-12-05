@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/areqag/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 )
 
 // helperEnv selects a scenario when this binary is re-executed by a test

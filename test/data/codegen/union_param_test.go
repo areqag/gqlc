@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	unionage "github.com/areqag/gqlc/test/data/codegen/valid/union_property/golden/apache-age-pgx-v5"
+	unionage "github.com/chibidi-io/gqlc/test/data/codegen/valid/union_property/golden/apache-age-pgx-v5"
 )
 
 // TestAGERefusesAUnionParameterOutsideTheDeclaredMemberSet executes the

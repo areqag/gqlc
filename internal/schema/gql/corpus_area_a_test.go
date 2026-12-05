@@ -1,6 +1,6 @@
 package gql_test
 
-import "github.com/areqag/gqlc/internal/schema/gql"
+import "github.com/chibidi-io/gqlc/internal/schema/gql"
 
 // corpusAreaA holds the corpus entries for the graph type statement itself, the
 // references that name a source graph type, and the identifier and nested-body

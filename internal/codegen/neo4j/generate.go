@@ -1,8 +1,8 @@
 package neo4j
 
 import (
-	"github.com/areqag/gqlc/internal/codegen"
-	"github.com/areqag/gqlc/internal/queryfile"
+	"github.com/chibidi-io/gqlc/internal/codegen"
+	"github.com/chibidi-io/gqlc/internal/queryfile"
 )
 
 // generate is the pure emission kernel. Determinism per §2.3: input
