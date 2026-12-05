@@ -44,3 +44,13 @@ func TestNestingLeadingClosersBuyNoDepth(t *testing.T) {
 	_, err := cypher.New().Parse(strings.NewReader(src))
 	require.ErrorIs(t, err, cypher.ErrNestingTooDeep)
 }
+
+// TestComparisonsAreNotBrackets pins that Cypher's < and > are not counted as
+// brackets: they are comparisons here, and only GQL's type brackets count
+// (nesting.TooDeepWithAngles, bd gqlc-jjot2.51). More comparisons than
+// nesting.MaxDepth must still parse.
+func TestComparisonsAreNotBrackets(t *testing.T) {
+	src := "RETURN " + strings.Repeat("1 < 2 AND ", nesting.MaxDepth+1) + "true AS x"
+	_, err := cypher.New().Parse(strings.NewReader(src))
+	require.NoError(t, err)
+}

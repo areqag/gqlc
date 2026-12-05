@@ -72,7 +72,7 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 func parse(r io.Reader) (rawSchema, error) {
 	lex := lexfold.NewGQLLexer(lexfold.NewStream(r, lexfold.GQL))
 	lexed := lexonce.Lex(lex)
-	if t := nesting.TooDeep(lex.GetLiteralNames(), lexed.Tokens); t != nil {
+	if t := nesting.TooDeepWithAngles(lex.GetLiteralNames(), lexed.Tokens); t != nil {
 		return rawSchema{}, fmt.Errorf("%w: bracket at %d:%d opens past depth %d", ErrNestingTooDeep, t.GetLine(), t.GetColumn(), nesting.MaxDepth)
 	}
 	if t := pathRunTooLong(lexed.Tokens); t != nil {
