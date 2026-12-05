@@ -180,6 +180,18 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) WITH a, b OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (c) RETURN b, c",
 		}},
 		// The implication runs one way: the first group matching says nothing about the second.
+		// The same with the link on r2's source side rather than its target.
+		{"b! c!", []string{
+			"OPTIONAL MATCH (a:Person)-[r1:KNOWS]->(b:Post) OPTIONAL MATCH (a)-[r2:KNOWS]->(c:Post) MATCH (c) RETURN b, c",
+			"OPTIONAL MATCH (a:Person)-[r1:KNOWS]->(b:Post) OPTIONAL MATCH (a)-[r2:KNOWS]->(c:Post) WITH c, b MATCH (c) RETURN b, c",
+		}},
+		// n0 is only a passive member of the two later groups, so proving n8
+		// proves n0 and n0's own group, never n6's group (gqlc-jjot2.50 review).
+		{"n6? n8! n0!", []string{
+			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) OPTIONAL MATCH (n0)<-[r7:AUTHORED]-(n8:Post) MATCH (n8) RETURN n6, n8, n0",
+			"OPTIONAL MATCH (n0:Post) WITH n0 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) OPTIONAL MATCH (n0)<-[r7:AUTHORED]-(n8:Post) MATCH (n8) RETURN n6, n8, n0",
+			"OPTIONAL MATCH (n0:Post) WITH n0 OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) OPTIONAL MATCH (n0)<-[r7:AUTHORED]-(n8:Post) WITH n6, n8, n0 MATCH (n8) RETURN n6, n8, n0",
+		}},
 		{"b! c?", []string{
 			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) MATCH (b) RETURN b, c",
 			"OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (b) RETURN b, c",

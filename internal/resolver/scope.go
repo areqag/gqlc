@@ -839,7 +839,7 @@ type optionalGroups struct {
 	implies  map[int][]int    // group id → groups its being proven proves
 }
 
-// imply records that proving group g proves group h.
+// imply records that proving group from proves group to.
 func (g optionalGroups) imply(from, to int) {
 	if from <= 0 || to <= 0 || from == to || slices.Contains(g.implies[from], to) {
 		return
