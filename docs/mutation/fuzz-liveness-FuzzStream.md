@@ -74,8 +74,10 @@ What each row means:
 ## D1: minimization drift (2026-12-05)
 
 Added by gqlc-jjot2.54, together with the change that made `just fuzz` pass
-`-fuzzminimizetime 0x`. Measured 2026-12-05 at `5a75593e`, go1.27.4, 24 CPUs,
-default `-parallel`, budget 5m, the whole battery once under each setting:
+`-fuzzminimizetime 0x`. Measured 2026-12-05 at `5a75593e` (before a rebase
+onto `1580fba7`, whose justfile change is outside the fuzz recipes), go1.27.4,
+24 CPUs, default `-parallel`, budget 5m, the whole battery once under each
+setting:
 
 | row | kind | mutation | md5 before | md5 after | minimization | verdict | detector | wall |
 |---|---|---|---|---|---|---|---|---|
