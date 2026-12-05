@@ -54,7 +54,7 @@ func TestLexerErrorBeforeABrokenBound(t *testing.T) {
 		err       error
 	}{
 		{"nesting", strings.Repeat("[", nesting.MaxDepth+1), gql.ErrNestingTooDeep},
-		{"prefix run", "RETURN [" + strings.Repeat("+", gql.MaxPrefixRun+1) + "1]", gql.ErrPrefixRunTooLong},
+		{"LIKE", "CREATE GRAPH TYPE G LIKE g", gql.ErrLikeGraphSource},
 		{"path run", "RETURN 1" + strings.Repeat("/1", gql.MaxPathRun+1), gql.ErrPathTooLong},
 	} {
 		t.Run(b.name+"/lexer error first", func(t *testing.T) {

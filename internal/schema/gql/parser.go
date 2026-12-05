@@ -52,9 +52,12 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 // statement.
 //
 // The refusals run in this order, each before the parser reaches the input it
-// refuses, so each preempts any syntax error the parser would have reported:
-// nesting depth, path length and LIKE over the whole token slice; then, at each
-// statement's first token, a statement gqlc does not read.
+// refuses: nesting depth, path length and LIKE over the lexed tokens, ahead of
+// any parser error; then, at each statement's first token, a statement gqlc
+// does not read, after any parser error in the statements before it. Lexing
+// stops at a lexer error (bd gqlc-jjot2.44), so none of them sees input after
+// one, and Parse reports an error from before it instead: that lexer error, a
+// parser error before it, or a bound broken before it.
 func parse(r io.Reader) (rawSchema, error) {
 	lex := lexfold.NewGQLLexer(lexfold.NewStream(r, lexfold.GQL))
 	lexed := lexonce.Lex(lex)
@@ -157,13 +160,14 @@ func (l *listener) next(gp *gen.GQLParser) {
 // that way, so it was ErrNoGraphType until gqlc-jjot2.37
 // (TestCorpusSpellingTraps still pins the gqlProgram reading). Here it is the
 // AS? COPY OF source ISO's graphTypeSource spells, the one reading under which
-// gqlc can do anything with it. A CREATE that opens no statement at all is
-// parsed as a graph type too, for the parser's syntax error.
+// gqlc can do anything with it. A CREATE that opens no statement at all goes
+// to primitiveCatalogModifyingStatement with the others, whose prediction
+// reports it without reading past the token it fails on.
 func (l *listener) catalogStatement(toks []antlr.Token, gp *gen.GQLParser) bool {
 	ts := gp.GetTokenStream()
 	switch ts.LA(1) {
 	case gen.GQLParserCREATE:
-		if graphTypeAhead(ts) {
+		if graphTypeAhead(ts.LA) {
 			l.fail(l.walk(gp.CreateGraphTypeStatement()))
 			return true
 		}
@@ -179,20 +183,17 @@ func (l *listener) catalogStatement(toks []antlr.Token, gp *gen.GQLParser) bool 
 	return true
 }
 
-// graphTypeAhead reports whether the CREATE ahead in ts is not a CREATE SCHEMA
-// and not a CREATE GRAPH for a graph named anything but TYPE.
-func graphTypeAhead(ts antlr.TokenStream) bool {
+// graphTypeAhead reports whether the CREATE ahead opens a
+// createGraphTypeStatement: CREATE [OR REPLACE] [PROPERTY] GRAPH TYPE.
+func graphTypeAhead(la func(int) int) bool {
 	i := 2
-	if ts.LA(i) == gen.GQLParserSCHEMA {
-		return false
-	}
-	if ts.LA(i) == gen.GQLParserOR && ts.LA(i+1) == gen.GQLParserREPLACE {
+	if la(i) == gen.GQLParserOR && la(i+1) == gen.GQLParserREPLACE {
 		i += 2
 	}
-	if ts.LA(i) == gen.GQLParserPROPERTY {
+	if la(i) == gen.GQLParserPROPERTY {
 		i++
 	}
-	return ts.LA(i) != gen.GQLParserGRAPH || ts.LA(i+1) == gen.GQLParserTYPE
+	return la(i) == gen.GQLParserGRAPH && la(i+1) == gen.GQLParserTYPE
 }
 
 // graphCopySource returns the AS of an AS COPY OF in the CREATE GRAPH statement
