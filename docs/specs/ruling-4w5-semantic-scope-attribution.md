@@ -289,6 +289,9 @@ neo4j backends are byte-identical.
   master with `ErrOutOfR0Scope: z`, and `WITH a AS z WITH z WHERE z.x = $p`
   already commits `unknown` on master. C does not create the gap; it routes the
   trailing WHERE's parameter into a gap the projection path already has.
+  **Closed 2026-12-05 (gqlc-jjot2.46):** a renamed bare carry now exports
+  the binding lanes under its new name, so `WITH a AS z RETURN z.x` resolves,
+  `MATCH (z)` re-references the node, and L1's `$p` types as `b.title`.
 - **L5 lands on an unrelated R0 limit.** Once the parser stops refusing it, the
   resolver refuses it for `unwind binding`. The execution should report that
   rather than count L5 as repaired.

@@ -3,7 +3,7 @@
 # schema under test/data/resolver/{valid,invalid}/schemas/*.gql. Generated
 # file: edit internal/resolver/sweep_test.go, not this.
 #
-# corpus: 380 queries, 43 schemas. 16340 cells: 4688 accept, 11652 refuse.
+# corpus: 380 queries, 43 schemas. 16340 cells: 4686 accept, 11654 refuse.
 #
 # cell rows: query, schema, verdict, sentinel, detail. A refusing cell's
 # detail digests the error text and is expanded by the strconv.Quote'd msg
@@ -194,6 +194,7 @@ msg	80a2bdb9df0c	"query construct not supported at resolver stage R0: untyped ed
 msg	80f019af8009	"unknown property: p.rank"
 msg	8227042e0f92	"unknown property: DELETE n.notAProp missing on plural-satisfying type Employee&Person"
 msg	828d1a8e1a67	"parameter type conflict: parameter \"x\": property:STRING (not null) vs property:STRING (nullable)"
+msg	83e9b0215255	"unknown property: b.title"
 msg	846c96b31a4e	"unknown edge: Contractor&Person-[REVIEWED]->Company, Company-[REVIEWED]->Contractor&Person, Employee&Person-[REVIEWED]->Company, Company-[REVIEWED]->Employee&Person, Person-[REVIEWED]->Company, Company-[REVIEWED]->Person"
 msg	85b55ff1cd8d	"unknown property: p.nosuch"
 msg	85fabd03cb88	"unknown property: a.id missing on plural-satisfying type Contractor&Person"
@@ -13739,7 +13740,7 @@ cell	valid/parameter_with_trailing_where_carried_node.cypher	valid/schemas/socia
 cell	valid/parameter_with_trailing_where_carried_node.cypher	valid/schemas/social_r7.gql	accept	-	9f0aec9f7a5f
 cell	valid/parameter_with_trailing_where_carried_node.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownLabel	4da3cbf622c1
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/edge_union_keys.gql	accept	-	75428f253cef
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnknownProperty	83e9b0215255
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/satisfy_ambiguous.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/satisfy_plural_edges_chain.gql	refuse	ErrUnknownLabel	4da3cbf622c1
@@ -13751,16 +13752,16 @@ cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/sa
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/satisfy_plural_edges_two_swapped_pairs.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/satisfy_plural_property_diverges.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/satisfy_singular.gql	refuse	ErrUnknownLabel	4da3cbf622c1
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_ambiguous.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_edgeunion.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r2.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3_nulldiff.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3_typediff.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r5.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r6.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r7.gql	accept	-	75428f253cef
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_ambiguous.gql	refuse	ErrUnknownProperty	83e9b0215255
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_edgeunion.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r2.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3_nulldiff.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r3_typediff.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r5.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r6.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	invalid/schemas/social_r7.gql	accept	-	1ca3cd91bf73
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/certificate.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/multiround.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/satisfy_implied_label_endpoint.gql	refuse	ErrUnknownLabel	4da3cbf622c1
@@ -13771,15 +13772,15 @@ cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/sati
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/satisfy_plural_edges_symmetric.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/satisfy_singular.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social.gql	refuse	ErrUnknownLabel	4da3cbf622c1
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_edgeunion.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r1.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r2.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r3.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r3_unionnn.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r4.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r5.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r6.gql	accept	-	75428f253cef
-cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r7.gql	accept	-	75428f253cef
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_edgeunion.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r1.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r2.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r3.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r3_unionnn.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r4.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r5.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r6.gql	accept	-	1ca3cd91bf73
+cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_r7.gql	accept	-	1ca3cd91bf73
 cell	valid/parameter_with_trailing_where_renamed_carry.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/pattern_comprehension_without_path.cypher	invalid/schemas/certificate.gql	accept	-	382077fc9603
 cell	valid/pattern_comprehension_without_path.cypher	invalid/schemas/edge_union_keys.gql	accept	-	382077fc9603

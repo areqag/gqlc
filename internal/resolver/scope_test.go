@@ -939,14 +939,9 @@ func TestScopeExportWildcardVsExplicit(t *testing.T) {
 	require.Contains(t, outExpl.exportedNodeTypes, "v", "bare v export populates node binding lane")
 	require.NotContains(t, outExpl.exportedNodeTypes, "x", "aliased property projection stays out of binding lanes")
 
-	// Renamed bare binding: WITH v AS w. Export's alias guard has two
-	// halves — the projection must be bare AND named by its own variable
-	// — and `v.name AS x` above only exercises the first. A rename keeps
-	// the binding lanes empty under both names: "w" names a projection
-	// rather than a binding, and "v" no longer leaves this Part at all,
-	// so downstream refs to w take the §4.5.4 carried-alias bypass.
-	// Without this case the alias half could be dropped with the tree
-	// green, exporting v's node type under a name nothing carries.
+	// Renamed bare binding: WITH v AS w. The binding lanes leave under w,
+	// the name the carry knows, and not under v, which no longer leaves
+	// this Part (gqlc-jjot2.46).
 	nbV3, err := query.NewNodeBinding("v", nodeLabels)
 	require.NoError(t, err)
 	scRenamed := newScope(branchState{})
@@ -960,7 +955,8 @@ func TestScopeExportWildcardVsExplicit(t *testing.T) {
 	require.NoError(t, scRenamed.ResolveProjections(sch, false))
 	outRenamed := scRenamed.Export()
 	require.Contains(t, outRenamed.exportedResolvedTypes, "w")
-	require.Empty(t, outRenamed.exportedNodeTypes, "a renamed bare projection exports no binding lane, under either name")
+	require.Contains(t, outRenamed.exportedNodeTypes, "w", "a renamed bare projection exports its binding lanes under the new name")
+	require.NotContains(t, outRenamed.exportedNodeTypes, "v", "the old name does not leave the Part")
 }
 
 // TestScopeGroupZeroIsNotAnOptionalGroup pins the one contract three
