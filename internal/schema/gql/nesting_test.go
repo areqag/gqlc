@@ -1,6 +1,7 @@
 package gql_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -35,7 +36,7 @@ func TestNestingDepthBound(t *testing.T) {
 		require.ErrorIs(t, err, gql.ErrNestingTooDeep)
 		require.Equal(t, schema.Schema{}, s)
 	})
-	for _, open := range []string{"(", "[", "{", "-[", "<-[", "~[", "<~["} {
+	for _, open := range []string{"(", "[", "{", "-[", "<-[", "~[", "<~[", "<"} {
 		t.Run(open+"/at the limit", func(t *testing.T) {
 			_, err := gql.New().Parse(strings.NewReader(strings.Repeat(open, nesting.MaxDepth)))
 			require.Error(t, err, "a run of openers is no schema")
@@ -51,6 +52,54 @@ func TestNestingDepthBound(t *testing.T) {
 		_, err := gql.New().Parse(strings.NewReader(strings.Repeat("[ ]-", 2*nesting.MaxDepth)))
 		require.NotErrorIs(t, err, gql.ErrNestingTooDeep)
 	})
+}
+
+// listSchema declares one property whose value type nests LIST<> deep enough
+// that its innermost angle bracket sits at depth, counted with the graph
+// type's brace, the node's parenthesis and its property brace.
+func listSchema(depth int) string {
+	k := depth - 3
+	return "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " +
+		strings.Repeat("LIST<", k) + "INT" + strings.Repeat(">", k) + " }) }"
+}
+
+// TestAngleNestingDepthBound pins that < > count toward nesting.MaxDepth with
+// the other brackets (bd gqlc-jjot2.51): LIST<…> 40000 deep took 7.6 s in
+// prediction. A schema at the limit resolves; one past it is refused. Arrows
+// spell < and > inside compound tokens and must not count: an edge type's
+// '<-' and '->' alternate opener and closer, so a run of them past the limit
+// would be refused if they did.
+func TestAngleNestingDepthBound(t *testing.T) {
+	t.Run("schema at the limit", func(t *testing.T) {
+		_, err := gql.New().Parse(strings.NewReader(listSchema(nesting.MaxDepth)))
+		require.NoError(t, err)
+	})
+	t.Run("schema past the limit", func(t *testing.T) {
+		_, err := gql.New().Parse(strings.NewReader(listSchema(nesting.MaxDepth + 1)))
+		require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+	})
+	t.Run("mixed with braces past the limit", func(t *testing.T) {
+		k := (nesting.MaxDepth - 2) / 2
+		src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " +
+			strings.Repeat("LIST<RECORD { a :: ", k) + "INT" + strings.Repeat(" }>", k) + " }) }"
+		_, err := gql.New().Parse(strings.NewReader(src))
+		require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+	})
+	t.Run("a closer closes", func(t *testing.T) {
+		var props []string
+		for i := range nesting.MaxDepth + 1 {
+			props = append(props, fmt.Sprintf("p%d :: LIST<INT>", i))
+		}
+		_, err := gql.New().Parse(strings.NewReader("CREATE PROPERTY GRAPH TYPE T AS { (:A { " + strings.Join(props, ", ") + " }) }"))
+		require.NoError(t, err)
+	})
+	for _, arrow := range []string{"<-", "->", "<~", "~>"} {
+		t.Run(arrow+" is not an angle bracket", func(t *testing.T) {
+			_, err := gql.New().Parse(strings.NewReader(strings.Repeat(arrow+" ", nesting.MaxDepth+1)))
+			require.Error(t, err)
+			require.NotErrorIs(t, err, gql.ErrNestingTooDeep)
+		})
+	}
 }
 
 // TestNestingLeadingClosersBuyNoDepth pins the floor at depth 0: closers
