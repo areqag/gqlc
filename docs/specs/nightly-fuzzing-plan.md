@@ -21,9 +21,9 @@ finds.
 matrix job per fuzz target, the target list *discovered* from the tree at run
 time rather than maintained in a file (§8.2). Budget: `-fuzztime 4h30m` per
 leg under `timeout-minutes: 330`, which lands the owner's "about five hours"
-of wall time with the cache save and the artifact upload still inside the
-ceiling (§8.3). Corpus persistence through explicit `actions/cache/restore` and
-`actions/cache/save` steps keyed per target (§8.4). A finding fails the leg,
+of wall time with the artifact uploads still inside the ceiling (§8.3).
+Corpus persistence through a `fuzz-corpus-<name>` artifact per target, which
+the next run downloads (§8.4). A finding fails the leg,
 uploads the crasher and the log as artifacts, and on a scheduled run opens or
 reopens one labelled tracking issue, the same mechanism `codegen-live.yml`
 already uses (§8.5). Every target ships with a planted-bug row that shows the
@@ -407,11 +407,11 @@ fuzz:
   timeout-minutes: 330
   steps:
     - checkout; setup-go (cache-key-suffix: -${{ hashFiles('test/data/codegen/go.sum') }}); setup-just
-    - actions/cache/restore  (§8.4)
+    - download the newest fuzz-corpus-<name> artifact from this branch  (§8.4)
     - run: just fuzz-corpus-import "${{ matrix.name }}"
     - run: just fuzz "${{ matrix.name }}" "${{ inputs.fuzztime || '4h30m' }}" "${{ inputs.parallel }}"
     - run: just fuzz-corpus-export "${{ matrix.name }}"        # if: always()
-    - actions/cache/save                                        # if: always()
+    - upload-artifact fuzz-corpus-<name>                        # if: always()
     - upload-artifact fuzz-crasher-<name>: new files under **/testdata/fuzz/** + the log   # if: failure()
     - upload-artifact fuzz-result-<name>: one line "<name> <result> <last fuzz: line>"     # if: always()
 ```
