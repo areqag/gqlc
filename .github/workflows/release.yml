@@ -13,7 +13,7 @@
 # The token is a GitHub App installation token, not GITHUB_TOKEN: a PR opened
 # by GITHUB_TOKEN triggers no workflows, so the release PR would never get the
 # required checks it needs to merge. The App's client id and key are org-level
-# (secrets.RELEASE_APP_CLIENT_ID, secrets.RELEASE_APP_PRIVATE_KEY).
+# (vars.RELEASE_APP_CLIENT_ID, secrets.RELEASE_APP_PRIVATE_KEY).
 name: release
 
 on:
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/create-github-app-token@v3
         id: app-token
         with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
