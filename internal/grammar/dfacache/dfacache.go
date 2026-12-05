@@ -25,8 +25,8 @@ type Cache struct {
 	atn       *antlr.ATN
 
 	// mu is held shared by every parse using dfa and contexts, and
-	// exclusively to count or drop them: ANTLR guards the states it adds with
-	// locks of its own that a reader outside the package cannot take.
+	// exclusively to build, count or drop them: ANTLR guards the states it
+	// adds with locks of its own that a reader outside the package cannot take.
 	mu       sync.RWMutex
 	dfa      []*antlr.DFA
 	contexts *antlr.PredictionContextCache

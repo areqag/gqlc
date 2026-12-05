@@ -76,7 +76,10 @@ func TestParseDropsThePredictionCacheAtItsBound(t *testing.T) {
 // every .gql file in the tree, parsed into an empty cache, never carries it
 // past the bound, so no real schema parse pays for a drop. Measured
 // 2026-12-05 at 04ae3c51, the 419 files leave 1342 states against 4096 (bd
-// gqlc-jjot2.57).
+// gqlc-jjot2.57). The walk reads the filesystem, not git's index, so an
+// untracked .gql file in a developer's checkout joins the corpus; CI's
+// checkout holds only tracked files. A drop is the only failure: the cache
+// trims itself after every parse, so its final count cannot exceed the bound.
 func TestTheTreeFitsUnderTheBound(t *testing.T) {
 	const root = "../../.."
 	var files []string
@@ -103,10 +106,11 @@ func TestTheTreeFitsUnderTheBound(t *testing.T) {
 			parsed++
 		}
 		n := gql.PredictionStates()
-		require.GreaterOrEqual(t, n, prev, "%s: the cache was dropped at %d states, under a corpus of real schemas", f, prev)
+		require.GreaterOrEqual(t, n, prev, "%s: the cache was dropped at %d states, so this corpus no longer fits under maxDFAStates. "+
+			"If the new input is deliberately pathological (deep nesting, a fuzz crasher), keep it out of this corpus; "+
+			"otherwise raise maxDFAStates and re-measure the retained heap its comment states", f, prev)
 		prev = n
 	}
-	require.LessOrEqual(t, prev, gql.MaxDFAStates)
 	require.Greater(t, parsed, 100, "too few files parsed for this to be the corpus of real schemas")
 	t.Logf("%d files, %d parsed, %d states", len(files), parsed, prev)
 }

@@ -69,7 +69,8 @@ func TestParseDropsThePredictionCacheAtItsBound(t *testing.T) {
 // executing TCK query, parsed into an empty cache, never carries it past the
 // bound, so no real query parse pays for a drop. Measured 2026-12-05 at
 // 04ae3c51, the 3805 queries leave 6680 states against 16384 (bd
-// gqlc-jjot2.57).
+// gqlc-jjot2.57). A drop is the only failure: the cache trims itself after
+// every parse, so its final count cannot exceed the bound.
 func TestTheTCKFitsUnderTheBound(t *testing.T) {
 	queries := harvestExecutingQueries(t, readCoreDirs)
 	require.Greater(t, len(queries), 1000, "the harvest found too few TCK queries to be the corpus")
@@ -81,10 +82,11 @@ func TestTheTCKFitsUnderTheBound(t *testing.T) {
 			parsed++
 		}
 		n := cypher.PredictionStates()
-		require.GreaterOrEqual(t, n, prev, "query %d: the cache was dropped at %d states, under a corpus of real queries", i, prev)
+		require.GreaterOrEqual(t, n, prev, "query %d: the cache was dropped at %d states, so this corpus no longer fits under maxDFAStates. "+
+			"If the new input is deliberately pathological (deep nesting, a fuzz crasher), keep it out of this corpus; "+
+			"otherwise raise maxDFAStates and re-measure the retained heap its comment states", i, prev)
 		prev = n
 	}
-	require.LessOrEqual(t, prev, cypher.MaxDFAStates)
 	require.Greater(t, parsed, 1000, "too few queries parsed for this to be the corpus of real queries")
 	t.Logf("%d queries, %d parsed, %d states", len(queries), parsed, prev)
 }
