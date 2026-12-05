@@ -52,8 +52,10 @@ liveness_row R3b "$file" \
     'hung or terminated unexpectedly|fuzzkit\.Guard: watchdog' fuzz "$fuzz"
 
 # R4 property: Text loses its last byte. No panic follows; the decomposition
-# property sees Text stop inside a line of its body. Every valid seed has a
-# query, so the seed pass reports it.
+# property reports it: on a seed whose Text ends `X Y`, as trailing whitespace,
+# otherwise as Text stopping inside a line of its body. The row pins the
+# property, not which check. Every valid seed has a query, so the seed pass
+# reports it.
 liveness_row R4 "$file" \
     's/^\treturn strings\.TrimSpace(strings\.Join(lines, "\\n"))$/\tt := strings.TrimSpace(strings.Join(lines, "\\n"))\n\tif len(t) > 1 {\n\t\tt = t[:len(t)-1]\n\t}\n\treturn t/' \
     'property decomposition' property "$fuzz"

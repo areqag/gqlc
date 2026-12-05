@@ -13,16 +13,17 @@ which executes `.github/scripts/fuzz-liveness/FuzzQueryfileParse.rows` through
 
 ## The run
 
-Measured 2026-12-04 at `6e7fae1e` (branch
-`fix/gqlc-jjot2.24-fuzz-liveness-crashers`, on master `d88656cf`), go1.27.4,
+Measured 2026-12-04 on master `d88656cf` with #3121's `driver.sh` change
+applied (the run's own commit was never pushed), go1.27.4,
 24 CPUs shared with other agents (load ~24 when it started), budget
 `LIVENESS_BUDGET=5m`, from 04:47:55Z to 04:53:48Z. Every row and control
 started from an empty grown corpus (`GQLC_FUZZ_CACHEDIR` set per row). This
 is the first recorded run of these rows: the rows file cited this document
 before it existed (bd gqlc-jjot2.45). The six targets recorded that day ran
-one after another in one job, not concurrently. `6e7fae1e` was later
-rebased onto a newer master; `internal/queryfile`, the rows files and
-`driver.sh` are byte-identical between the two (`git diff` empty).
+one after another in one job, not concurrently. The change was later
+rebased and merged as `e2afce05` (#3121). No file in `internal/queryfile`'s
+dependency closure (`go list -deps -test`) and no rows file changed between
+`d88656cf` and `e2afce05`.
 
 The md5 columns pin **movement, not identity** (see
 [README](README.md)): they are the first 8 hex digits of the file before and
@@ -41,7 +42,15 @@ after the `sed`, and the diffs below are the bytes.
 What each row means:
 
 - **R2 is the row that says the fuzzer, not the corpus, finds things.** Every seed annotation has a space or nothing after `//`, never a tab; the driver re-ran the mutant's seeds before fuzzing and they were green.
-- **R4** is reported by the seed pass (`crashers=0`) under `property decomposition`, as the row expects, but by a different check inside it than the rows file's comment predicts: the comment says Text stops inside a line of its body, and the message that fired is that `Text` carries trailing whitespace (`... RETURN `). Dropping the last byte of `RETURN p` after `TrimSpace` leaves the space before it. The verdict is the property the row names; the comment's mechanism is the part this run did not show.
+- **R4** is reported by the seed pass (`crashers=0`) under `property decomposition`,
+  as the row expects. Two checks inside that property see the mutant, and which
+  one the seed pass prints depends on which seed fails first. In this run it was
+  the trailing-whitespace check on `FindPerson` (`... RETURN `: dropping the last
+  byte of `RETURN p` after `TrimSpace` leaves the space before it). A reviewer's
+  `go test -run '^FuzzQueryfileParse$'` over all seeds on the same mutant
+  counted 179 seed failures, 95 from that check and 84 from `Text` stopping
+  inside a line of the body, and a re-run of the row printed the second. The row
+  pins the property, not which of its checks fires.
 
 Evidence lines, as the driver printed them (cut at 200 characters):
 
