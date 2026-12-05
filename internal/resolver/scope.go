@@ -742,8 +742,9 @@ func (s *scope) SeedLocalNullability() {
 // re-referenced binding, flipping its table entry), plus ay9 pre-pass
 // (OPTIONAL-group membership scan seeded from s.carriedGroups and
 // unioned with local declarations, so any one group being proven
-// demotes every member), plus the edge-driven fixed point (§4.4). The
-// 5xg pre-pass runs before the group-closure fixed point and does not
+// demotes every member), plus the edge-driven fixed point (§4.4). The group
+// round and the edge fixed point alternate until neither proves anything new
+// (gqlc-jjot2.48). The 5xg pre-pass runs before both and does not
 // touch demotedGroups; the two demotion channels are orthogonal (both
 // write false to the same table, both are monotone, composition is
 // order-independent). The subsequent fixed-point loop may observe
@@ -902,9 +903,10 @@ func (s *scope) demoteGroupsOf(groups optionalGroups, v string) bool {
 // demoteProvenGroups fires the carried-group closure. A carried binding
 // whose local Nullable() entry in the table is already false (either from
 // SeedLocalNullability's re-MATCH override or from the 5xg pre-pass) is a
-// proven witness for its carried group. Fire that closure before the
-// edge-driven fixed point so a carried group without a local edge witness
-// still demotes. It reports whether any group was newly proven.
+// proven witness for its carried group. It runs before the edge-driven fixed
+// point, so a carried group without a local edge witness still demotes, and
+// again after each pass of it, so a name the edges proved fires its groups too.
+// It reports whether any group was newly proven.
 //
 // DemoteNullability repeats it to a fixed point, and that is what keeps the
 // answer independent of map order. A single round could see a name this round
@@ -1639,9 +1641,9 @@ func bindingGroup(b query.Binding) (string, int, bool) {
 	return "", 0, false
 }
 
-// exportBindingLanes populates the binding maps for an export whose Name
-// corresponds to an in-scope binding-name (bare RefProjection{Ref{v, ""}}).
-// An aliased export like `WITH e.p AS x` puts `x` only in
+// exportBindingLanes populates the binding maps, under the export's Name, for
+// an export whose value is a bare binding reference (RefProjection{Ref{v, ""}}).
+// A property export like `WITH e.p AS x` puts `x` only in
 // exportedResolvedTypes, not in any binding map — downstream refs to `x`
 // bypass via §4.5.4.
 func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, localGroup, rejoined map[string]int) {
@@ -1654,13 +1656,11 @@ func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, loca
 	// Only a bare binding-name reference exports binding lanes, under the
 	// name it leaves by: `WITH x AS y` carries x's lanes as y, so a later
 	// `MATCH (y)` re-references the same node (gqlc-jjot2.46). A property
-	// projection lives only in exportedResolvedTypes, and so does a renamed
-	// CALL YIELD scalar: ValidateCarriedKinds skips every callTypes name, so
-	// a slot under the new name would let `MATCH (lbl)` re-declare it.
-	v := ref.Variable
-	if _, isCall := s.callTypes[v]; ref.Property != "" || (isCall && alias != v) {
+	// projection lives only in exportedResolvedTypes.
+	if ref.Property != "" {
 		return
 	}
+	v := ref.Variable
 	s.exportNodeBindingLanes(out, v, alias)
 	s.exportEdgeBindingLanes(out, v, alias)
 	if nb, ok := s.nullableBinding[v]; ok {

@@ -172,24 +172,21 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 		{widened, "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k RETURN k AS o", true},
 		{widened, "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c WITH c RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k WITH k AS m RETURN m AS o", true},
 		{social, "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r RETURN r.likedAt AS o", "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r AS e RETURN e.likedAt AS o", false},
+		// A CALL YIELD scalar renamed by WITH keeps its CALL slot, so matching
+		// it again as an entity is refused as its plain twin is.
+		{social, "CALL test.labels() YIELD label WITH label RETURN label AS o", "CALL test.labels() YIELD label WITH label AS lbl RETURN lbl AS o", false},
+		{social, "CALL test.labels() YIELD label WITH label WITH label RETURN label AS o", "CALL test.labels() YIELD label WITH label AS lbl WITH lbl AS l2 RETURN l2 AS o", false},
+		{social, "CALL test.labels() YIELD label WITH label MATCH (label) RETURN label AS o", "CALL test.labels() YIELD label WITH label AS lbl MATCH (lbl) RETURN lbl AS o", true},
+		{social, "CALL test.labels() YIELD label WITH label MATCH (label:Post) RETURN label AS o", "CALL test.labels() YIELD label WITH label AS lbl MATCH (lbl:Post) RETURN lbl AS o", true},
+		{social, "CALL test.labels() YIELD label WITH label MATCH (label)<-[:LIKES]-(p:Person) RETURN p AS o", "CALL test.labels() YIELD label WITH label AS lbl MATCH (lbl)<-[:LIKES]-(p:Person) RETURN p AS o", true},
+		{social, "CALL test.labels() YIELD label WITH label MATCH ()-[label:LIKES]->() RETURN label AS o", "CALL test.labels() YIELD label WITH label AS lbl MATCH ()-[lbl:LIKES]->() RETURN lbl AS o", true},
 	} {
-		want := outcome(row.schema, strings.TrimPrefix(row.plain, ""))
-		if strings.HasPrefix(row.plain, "PROBE") {
-			t.Logf("%s\n  plain   %.200s\n  renamed %.200s", row.renamed, want, outcome(row.schema, row.renamed))
-			continue
-		}
+		want := outcome(row.schema, row.plain)
 		if got := strings.HasPrefix(want, "refused"); got != row.refused {
 			t.Errorf("%s: %s, want refused=%v", row.plain, want, row.refused)
 		}
 		if got := outcome(row.schema, row.renamed); got != want {
 			t.Errorf("%s\n got  %s\n want %s (from %s)", row.renamed, got, want, row.plain)
 		}
-	}
-
-	// A renamed CALL YIELD scalar is not an entity, and matching it again as a
-	// node is refused; its plain twin is refused too, through another sentinel.
-	const call = "CALL test.labels() YIELD label WITH label AS lbl MATCH (lbl) RETURN lbl AS o"
-	if got := outcome(social, call); got != "refused: "+resolver.ErrPartBindingTypeConflict.Error() {
-		t.Errorf("%s: %s, want refused: %v", call, got, resolver.ErrPartBindingTypeConflict)
 	}
 }
