@@ -62,6 +62,9 @@ import (
 // carries two sigils. Working COPY OF sources are "CURRENT_SCHEMA/gt",
 // "HOME_SCHEMA/gt", "./gt", "/a/b/gt", "../a/gt" and "$$gt"; a bare "s/gt" is a
 // syntax error, because an identifier is not a schemaReference (GQL.g4:1469).
+// The AS trap is this coverage harness's, which parses a whole gqlProgram:
+// Parse and Load read `AS COPY OF` as a graph type source since gqlc-jjot2.37
+// (catalogStatement in parser.go), so the two read that spelling differently.
 //
 // wantSemanticCases is the same kind of pin for the third count, and it is the only
 // thing that makes the number of declared blind spots anything other than

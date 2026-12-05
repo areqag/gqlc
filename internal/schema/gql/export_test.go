@@ -15,8 +15,7 @@ package gql
 type Listener = listener
 
 const (
-	MaxPrefixRun = maxPrefixRun
-	MaxPathRun   = maxPathRun
+	MaxPathRun = maxPathRun
 )
 
 var (

@@ -62,14 +62,19 @@ var ErrDuplicatePropertyName = errors.New("property name declared more than once
 // See ADR 0030 for the argument and ADR 0049 for why it is final.
 var ErrDuplicateFieldName = errors.New("field name declared more than once in one record type")
 
-// ErrPrefixRunTooLong is returned for a source with more than maxPrefixRun
-// prefix operators (+ - NOT !) in a row. It is a refusal for time, not a
-// reading of ISO 39075, which sets no such limit: see prefixRunTooLong. The
-// wrapped message names the line and column of the operator past the limit.
-// A run after a lexer error is never counted, since lexing stops at that error
-// (bd gqlc-jjot2.44), so Parse reports an error from before it instead: that
-// lexer error, a parser error before it, or another bound broken before it.
-var ErrPrefixRunTooLong = errors.New("too many prefix operators in a row")
+// ErrUnsupportedStatement is returned for a statement whose grammar reaches
+// GQL's queries or expressions: a query, a data-modifying statement, a session
+// SET or RESET, a procedure call, a binding variable definition, or a CREATE
+// GRAPH statement with an AS COPY OF graph source. gqlc reads a GQL file for
+// its graph type, and parse refuses such a statement at its first token (the
+// copy source at its AS), before the parser predicts across it (see parse).
+// Until gqlc-jjot2.37 such a statement was parsed and then ignored beside a
+// graph type, or reported as ErrNoGraphType without one. The wrapped message
+// names the token and its line and column. A statement after a lexer error is
+// never seen, since lexing stops at that error (bd gqlc-jjot2.44), so Parse
+// reports an error from before it instead: that lexer error, a parser error
+// before it, or a bound broken anywhere before the lexer error.
+var ErrUnsupportedStatement = errors.New("statement reaches GQL's query or expression grammar, which a schema file has no use for")
 
 // ErrPathTooLong is returned for a source with a path of names joined by more
 // than maxPathRun separators (/ . ..). It is a refusal for time, not a reading
@@ -133,6 +138,12 @@ var ErrUnsupportedSource = errors.New("unsupported graph type source")
 // Loader holds one. So it is what Parse alone reports, and its message is
 // literally true of the io.Reader Parse is handed — a reader has no directory to
 // resolve against. Load reports it never.
+//
+// Parse raises ErrLikeGraphSource from the lexed tokens, before the parse, so
+// that the parser never predicts across LIKE's graph expression. A LIKE after
+// a lexer error is never seen, since lexing stops at that error (bd
+// gqlc-jjot2.44), so Parse reports an error from before it instead: that lexer
+// error, a parser error before it, or another bound broken before it.
 var (
 	ErrLikeGraphSource = fmt.Errorf("%w: LIKE derives the graph type from a graph expression, which can name session state", ErrUnsupportedSource)
 	ErrCopyOfSource    = fmt.Errorf("%w: COPY OF names a graph type this parser cannot reach, having no catalogue", ErrUnsupportedSource)

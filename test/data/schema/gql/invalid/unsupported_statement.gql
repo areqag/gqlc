@@ -1,0 +1,9 @@
+-- A graph type followed by a query. The schema parser reads only statements
+-- whose grammar reaches no expression, and refuses any other at its first
+-- token, here MATCH, before predicting across it: GQL's query grammar costs
+-- about 0.1 to 0.4 ms a token in ANTLR prediction (gqlc-jjot2.34, .35, .37).
+-- As a gqlProgram this file is valid GQL.
+CREATE PROPERTY GRAPH TYPE T AS {
+    (:A { id :: INT })
+}
+NEXT MATCH (n) RETURN n
