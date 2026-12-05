@@ -13,8 +13,8 @@ import (
 )
 
 // TestFuzzGeneratedBuildsCacheChoice runs FuzzGeneratedBuilds in a child test
-// binary, stopped by cacheProbeEnv right after it chose its base, and reads
-// the choice back. It asks the target itself rather than a helper, so it
+// binary, failed by cacheProbeEnv right after it chose its base, and reads
+// the choice back from the failure. It asks the target itself rather than a helper, so it
 // fails when the target stops consulting -test.fuzz or the environment, not
 // only when a rule it could have stopped calling changes.
 func TestFuzzGeneratedBuildsCacheChoice(t *testing.T) {
@@ -29,8 +29,10 @@ func TestFuzzGeneratedBuildsCacheChoice(t *testing.T) {
 		{"seed pass", []string{"-test.run=^FuzzGeneratedBuilds$"}, "", `^""$`},
 		// Fuzzing: a fresh base under the target's own TempDir.
 		{"fuzzing", []string{"-test.run=^$", "-test.fuzz=^FuzzGeneratedBuilds$", "-test.fuzztime=1x", "-test.fuzzcachedir=" + t.TempDir()}, "", `/gocache"$`},
-		// Set from outside: honoured as is, fuzzing or not.
+		// Set from outside: honoured as is, fuzzing or not. The fuzzing case is
+		// also what a worker sees, having inherited the coordinator's value.
 		{"set from outside", []string{"-test.run=^FuzzGeneratedBuilds$"}, outside, "^" + regexp.QuoteMeta(`"`+outside+`"`) + "$"},
+		{"set from outside, fuzzing", []string{"-test.run=^$", "-test.fuzz=^FuzzGeneratedBuilds$", "-test.fuzztime=1x", "-test.fuzzcachedir=" + t.TempDir()}, outside, "^" + regexp.QuoteMeta(`"`+outside+`"`) + "$"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
@@ -43,8 +45,8 @@ func TestFuzzGeneratedBuildsCacheChoice(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), os.Args[0], append(tc.args, "-test.v")...)
 			cmd.Env = env
 			out, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("child test binary: %v\n%s", err, out)
+			if err == nil {
+				t.Fatalf("the child passed; the probe must fail it:\n%s", out)
 			}
 			m := regexp.MustCompile(`build cache base: (".*")`).FindSubmatch(out)
 			if m == nil {
@@ -97,7 +99,12 @@ func TestBuildEmittedUsesALinkedCopy(t *testing.T) {
 	if err := os.Mkdir(base, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	marker := filepath.Join(base, "marker")
+	// In a two-hex subdirectory, where the go command keeps its entries, so
+	// that a copy which does not recurse misses it.
+	if err := os.Mkdir(filepath.Join(base, "ab"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(base, "ab", "marker")
 	if err := os.WriteFile(marker, []byte("base"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +124,13 @@ func TestBuildEmittedUsesALinkedCopy(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		copyInfo, err := os.Stat(filepath.Join(copies[0], "marker"))
+		copyInfo, err := os.Stat(filepath.Join(copies[0], "ab", "marker"))
 		if err != nil || !os.SameFile(baseInfo, copyInfo) {
 			t.Fatalf("base's marker is not hard-linked into the copy (%v)", err)
 		}
-		if n := countFiles(t, copies[0]); n <= 1 {
-			t.Fatalf("the copy holds %d file(s): the build wrote no cache entry into it", n)
+		entries, err := filepath.Glob(filepath.Join(copies[0], "??", "*-[ad]"))
+		if err != nil || len(entries) == 0 {
+			t.Fatalf("the build wrote no cache entry into the copy (%v)", err)
 		}
 		if n := countFiles(t, base); n != 1 {
 			t.Fatalf("base holds %d files, want only the marker: the build wrote into base", n)

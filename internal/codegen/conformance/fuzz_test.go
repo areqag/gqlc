@@ -476,7 +476,7 @@ func FuzzGeneratedBuilds(f *testing.F) {
 		f.Setenv(buildCacheEnv, filepath.Join(f.TempDir(), "gocache"))
 	}
 	if os.Getenv(cacheProbeEnv) != "" {
-		f.Skipf("build cache base: %q", os.Getenv(buildCacheEnv))
+		f.Fatalf("build cache base: %q", os.Getenv(buildCacheEnv))
 	}
 	warmBuild(f, module)
 	f.Fuzz(func(t *testing.T, b []byte) {
@@ -523,15 +523,18 @@ func FuzzGeneratedBuilds(f *testing.F) {
 // 14 ms.
 const buildCacheEnv = "GQLC_FUZZBUILD_GOCACHE"
 
-// cacheProbeEnv, when set, makes FuzzGeneratedBuilds skip right after it has
-// chosen its base, naming the choice in the skip message, so that
-// TestFuzzGeneratedBuildsCacheChoice can read it without a warm build.
+// cacheProbeEnv, when set, makes FuzzGeneratedBuilds fail right after it has
+// chosen its base, naming the choice in the failure, so that
+// TestFuzzGeneratedBuildsCacheChoice can read it without a warm build. A
+// failure rather than a skip: a value leaked into a real run must turn it
+// red, not pass it having fuzzed and built nothing.
 const cacheProbeEnv = "GQLC_FUZZBUILD_CACHE_PROBE"
 
 // warmBuild compiles the seed fixtures' committed goldens into the base
-// buildCacheEnv names (the default GOCACHE when it is unset), so that the driver packages they
-// import are there before the first guarded exec. On a cold cache that compile is seconds of work no input is
-// responsible for (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
+// buildCacheEnv names (the default GOCACHE when it is unset), so that the
+// driver packages they import are there before the first guarded exec. On a
+// cold cache that compile is seconds of work no input is responsible for
+// (measured 2026-10-28: 4.8 s wall, 28 s CPU, on 24 cores).
 func warmBuild(f *testing.F, module string) {
 	f.Helper()
 	args := []string{"build"}
@@ -550,8 +553,8 @@ func warmBuild(f *testing.F, module string) {
 
 // buildEmitted writes each backend's files into its own package under a new
 // _fuzzbuild-* directory in module and runs `go build` over the packages.
-// With a base (buildCacheEnv), the GOCACHE is a copy linked from it, beside it on base's file
-// system, and is deleted with the build.
+// With a base (buildCacheEnv), the GOCACHE is a copy linked from it, beside
+// it on base's file system, and is deleted with the build.
 func buildEmitted(t *testing.T, module string, emitted map[string]emission) ([]byte, error) {
 	t.Helper()
 	dir, err := os.MkdirTemp(module, "_fuzzbuild-")
