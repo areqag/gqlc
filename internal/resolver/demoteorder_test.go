@@ -161,6 +161,15 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
 			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n6, n1, n0 MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
 		}},
+		// The edge fixed point proves n6 and its group demotes n0, which is
+		// no edge's endpoint here, so only another group round reaches n1. The
+		// single-Part spelling gives n0? n1?: there n0 is not a member of the
+		// second group at all, the same-Part second-reference gap
+		// docs/specs/model-change-ay9-optional-group.md leaves open (Class B).
+		{"n0! n1! n6!", []string{
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0), (n6:Post) MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
+			"OPTIONAL MATCH (n0:Post)<-[r1:KNOWS]-(n1:Person) WITH * OPTIONAL MATCH (n0), (n6:Post) WITH * MATCH (n6)<-[:AUTHORED]-(x:Post) RETURN n0, n1, n6",
+		}},
 	} {
 		for _, src := range row.queries {
 			if got := nullability(src); got != row.want {
