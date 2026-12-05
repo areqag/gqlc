@@ -14,7 +14,9 @@
     {
       "name": "p",
       "type": {
-        "kind": "unknown"
+        "kind": "property",
+        "type": "STRING",
+        "nullable": false
       }
     }
   ],

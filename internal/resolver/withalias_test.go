@@ -1,0 +1,126 @@
+package resolver_test
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/areqag/gqlc/internal/query/cypher"
+	"github.com/areqag/gqlc/internal/resolver"
+	"github.com/areqag/gqlc/internal/schema/gql"
+)
+
+// TestWithAliasCarriesTheBinding: `WITH x AS y` carries the same entity as
+// `WITH x`, under another name. Each row is a query and its twin with the
+// carry renamed, and both must resolve to the same model, or fail under the
+// same sentinels. The renamed twin used to be refused when it matched y again
+// (ErrPartBindingTypeConflict), refused y.prop (ErrOutOfR0Scope), and typed a
+// parameter compared with y.prop as unknown (gqlc-jjot2.46).
+func TestWithAliasCarriesTheBinding(t *testing.T) {
+	outcome := func(schemaPath, src string) string {
+		t.Helper()
+		f, err := os.Open(schemaPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		s, err := gql.New().Parse(f)
+		if err != nil {
+			t.Fatalf("%s: %v", schemaPath, err)
+		}
+		q, err := cypher.New().Parse(strings.NewReader(src))
+		if err != nil {
+			t.Fatalf("parse %q: %v", src, err)
+		}
+		vq, err := resolver.New(s).Resolve(q)
+		if err != nil {
+			var hit []string
+			for _, sen := range resolver.AllSentinels {
+				if errors.Is(err, sen) {
+					hit = append(hit, sen.Error())
+				}
+			}
+			return "refused: " + strings.Join(hit, ", ")
+		}
+		b, err := json.Marshal(vq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	const (
+		social    = "../../test/data/resolver/valid/schemas/social_r4.gql"
+		ambiguous = "../../test/data/resolver/invalid/schemas/social_ambiguous.gql"
+	)
+	for _, row := range []struct {
+		schema, plain, renamed string
+		refused                bool
+	}{
+		{
+			social,
+			"MATCH (x:Post) WITH x MATCH (x)<-[:LIKES]-(p:Person) RETURN x AS o, p.name AS n",
+			"MATCH (x:Post) WITH x AS y MATCH (y)<-[:LIKES]-(p:Person) RETURN y AS o, p.name AS n", false,
+		},
+		{
+			social,
+			"MATCH (x:Post) WITH x RETURN x.title AS o",
+			"MATCH (x:Post) WITH x AS y RETURN y.title AS o", false,
+		},
+		{
+			social,
+			"MATCH (a:Post) WITH a WHERE a.title = $p RETURN a AS o",
+			"MATCH (a:Post) WITH a AS b WHERE b.title = $p RETURN b AS o", false,
+		},
+		{
+			ambiguous,
+			"MATCH (a:Post) WITH a WHERE a.title = $p RETURN a AS o",
+			"MATCH (a:Post) WITH a AS b WHERE b.title = $p RETURN b AS o", true,
+		},
+		{
+			social,
+			"MATCH (:Person)-[r:LIKES]->(:Post) WITH r RETURN r.likedAt AS o",
+			"MATCH (:Person)-[r:LIKES]->(:Post) WITH r AS e RETURN e.likedAt AS o", false,
+		},
+		{
+			social,
+			"OPTIONAL MATCH (x:Post) WITH x RETURN x AS o",
+			"OPTIONAL MATCH (x:Post) WITH x AS y RETURN y AS o", false,
+		},
+		{
+			social,
+			"OPTIONAL MATCH (x:Post) WITH x MATCH (x) RETURN x AS o",
+			"OPTIONAL MATCH (x:Post) WITH x AS y MATCH (y) RETURN y AS o", false,
+		},
+		{
+			social,
+			"OPTIONAL MATCH (p:Person)-[:LIKES]->(x:Post) WITH p, x MATCH (x) RETURN p AS o",
+			"OPTIONAL MATCH (p:Person)-[:LIKES]->(x:Post) WITH p, x AS y MATCH (y) RETURN p AS o", false,
+		},
+		{
+			social,
+			"OPTIONAL MATCH (x:Post) WITH x OPTIONAL MATCH (x)<-[r:LIKES]-(p:Person) MATCH (x) RETURN r AS o, x AS o2",
+			"OPTIONAL MATCH (x:Post) WITH x AS y OPTIONAL MATCH (y)<-[r:LIKES]-(p:Person) MATCH (y) RETURN r AS o, y AS o2", false,
+		},
+		{
+			social,
+			"MATCH (a:Person)-[:LIKES]->(b:Post) WITH a, b MATCH (a)-[:LIKES]->(b) RETURN a AS o1, b AS o2",
+			"MATCH (a:Person)-[:LIKES]->(b:Post) WITH a AS b, b AS a MATCH (b)-[:LIKES]->(a) RETURN b AS o1, a AS o2", false,
+		},
+		{
+			social,
+			"MATCH (x:Post) WITH x MATCH (x:Person) RETURN x AS o",
+			"MATCH (x:Post) WITH x AS y MATCH (y:Person) RETURN y AS o", true,
+		},
+	} {
+		want := outcome(row.schema, row.plain)
+		if got := strings.HasPrefix(want, "refused"); got != row.refused {
+			t.Errorf("%s: %s, want refused=%v", row.plain, want, row.refused)
+		}
+		if got := outcome(row.schema, row.renamed); got != want {
+			t.Errorf("%s\n got  %s\n want %s (from %s)", row.renamed, got, want, row.plain)
+		}
+	}
+}

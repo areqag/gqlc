@@ -1652,27 +1652,27 @@ func (s *scope) exportBindingLanes(out *branchState, item query.ReturnItem, loca
 		return
 	}
 	ref := rp.Ref()
-	// Only export a binding entry when the alias matches the bare
-	// binding-name reference (Ref{Variable: v, Property: ""} named by
-	// its own variable). Anything else — property projection, renamed
-	// alias — lives only in exportedResolvedTypes.
-	if ref.Property != "" || alias != ref.Variable {
+	// Only a bare binding-name reference exports binding lanes, under the
+	// name it leaves by: `WITH x AS y` carries x's lanes as y, so a later
+	// `MATCH (y)` re-references the same node (gqlc-jjot2.46). A property
+	// projection lives only in exportedResolvedTypes.
+	if ref.Property != "" {
 		return
 	}
 	v := ref.Variable
-	s.exportNodeBindingLanes(out, v)
-	s.exportEdgeBindingLanes(out, v)
+	s.exportNodeBindingLanes(out, v, alias)
+	s.exportEdgeBindingLanes(out, v, alias)
 	if nb, ok := s.nullableBinding[v]; ok {
-		out.exportedNullableBinding[v] = nb
+		out.exportedNullableBinding[alias] = nb
 	}
 	if slot, ok := s.callTypes[v]; ok {
-		out.exportedCallTypes[v] = slot
+		out.exportedCallTypes[alias] = slot
 	}
-	s.exportGroups(out, v, localGroup, rejoined)
+	s.exportGroups(out, v, alias, localGroup, rejoined)
 }
 
-// exportGroups copies v's witnessed and passive OPTIONAL groups into out.
-func (s *scope) exportGroups(out *branchState, v string, localGroup, rejoined map[string]int) {
+// exportGroups copies v's witnessed and passive OPTIONAL groups into out as alias.
+func (s *scope) exportGroups(out *branchState, v, alias string, localGroup, rejoined map[string]int) {
 	// Group id: local wins over carry. A local binding with
 	// OptionalGroup == 0 (e.g. a re-MATCH of a carried OPTIONAL name
 	// in a required MATCH) drops the carried group id — the name is
@@ -1681,53 +1681,53 @@ func (s *scope) exportGroups(out *branchState, v string, localGroup, rejoined ma
 	// "declared, group 0" from "not declared" (§3.3 semantics).
 	if g, ok := localGroup[v]; ok {
 		if g > 0 {
-			out.exportedOptionalGroup[v] = g
+			out.exportedOptionalGroup[alias] = g
 		}
 	} else if g, ok := s.carriedGroups[v]; ok && g > 0 {
-		out.exportedOptionalGroup[v] = g
+		out.exportedOptionalGroup[alias] = g
 	}
 	passive := slices.Clone(s.carriedPassiveGroups[v])
 	if g, ok := rejoined[v]; ok {
 		passive = append(passive, g)
 	}
 	if len(passive) > 0 {
-		out.exportedPassiveGroups[v] = passive
+		out.exportedPassiveGroups[alias] = passive
 	}
 }
 
 // exportNodeBindingLanes copies v's node lanes (type, candidates,
-// plural-by-inference) into out.
-func (s *scope) exportNodeBindingLanes(out *branchState, v string) {
+// plural-by-inference) into out as alias.
+func (s *scope) exportNodeBindingLanes(out *branchState, v, alias string) {
 	if nt, ok := s.nodeTypes[v]; ok {
-		out.exportedNodeTypes[v] = nt
+		out.exportedNodeTypes[alias] = nt
 	}
 	cands, ok := s.nodeCands[v]
 	if !ok {
 		return
 	}
-	out.exportedNodeCands[v] = cands
+	out.exportedNodeCands[alias] = cands
 	// Only alongside a nodeCands entry: the lane is meaningless for a
 	// name with no candidate set, and seeding it for one would put a
 	// true into a downstream scope that nothing ever clears.
 	if s.pluralByInference[v] {
-		out.exportedPluralByInference[v] = true
+		out.exportedPluralByInference[alias] = true
 	}
 }
 
 // exportEdgeBindingLanes copies v's edge lanes (type, key, candidates,
-// binding) into out.
-func (s *scope) exportEdgeBindingLanes(out *branchState, v string) {
+// binding) into out as alias.
+func (s *scope) exportEdgeBindingLanes(out *branchState, v, alias string) {
 	if et, ok := s.edgeTypes[v]; ok {
-		out.exportedEdgeTypes[v] = et
+		out.exportedEdgeTypes[alias] = et
 		if k, ok := s.edgeKeys[v]; ok {
-			out.exportedEdgeKeys[v] = k
+			out.exportedEdgeKeys[alias] = k
 		}
 	}
 	if cands, ok := s.edgeCands[v]; ok {
-		out.exportedEdgeCands[v] = cands
+		out.exportedEdgeCands[alias] = cands
 	}
 	if b, ok := s.edgeBindings[v]; ok {
-		out.exportedEdgeBindings[v] = b
+		out.exportedEdgeBindings[alias] = b
 	}
 }
 
