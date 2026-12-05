@@ -35,3 +35,12 @@ var (
 func (l *listener) Err() error          { return l.err }
 func (l *listener) RawNodes() []rawNode { return l.raw.nodes }
 func (l *listener) RawEdges() []rawEdge { return l.raw.edges }
+
+// PredictionStates is how many DFA states the package's prediction cache
+// holds, DropPrediction empties it, and MaxDFAStates is its bound.
+var (
+	PredictionStates = func() int { return prediction.States() }
+	DropPrediction   = func() { prediction.Drop() }
+)
+
+const MaxDFAStates = maxDFAStates
