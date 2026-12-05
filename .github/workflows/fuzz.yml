@@ -91,8 +91,9 @@ jobs:
       # which setup-go caches under one key per job id that every leg shares:
       # were that cache ever saved from here, the first leg to save would
       # carry its corpus into every other leg's next restore, and a "Cache
-      # restored" line below would no longer be the only way a corpus arrives. Go skips dot directories in ./...,
-      # so fuzz-list does not walk it.
+      # restored" line below would no longer be the only way a corpus
+      # arrives. Go skips dot directories in ./..., so fuzz-list does not
+      # walk it.
       GQLC_FUZZ_CACHEDIR: ${{ github.workspace }}/.fuzz-engine
     steps:
       - uses: actions/checkout@v4
