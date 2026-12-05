@@ -30,11 +30,11 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", schemaPath, err)
 		}
-		q, err := cypher.New().Parse(strings.NewReader(src))
+		q, err := cypher.New(cypher.WithRegistry(resolver.RegR7)).Parse(strings.NewReader(src))
 		if err != nil {
 			t.Fatalf("parse %q: %v", src, err)
 		}
-		vq, err := resolver.New(s).Resolve(q)
+		vq, err := resolver.New(s, resolver.WithRegistry(resolver.RegR7)).Resolve(q)
 		if err != nil {
 			var hit []string
 			for _, sen := range resolver.AllSentinels {
@@ -54,6 +54,7 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 	const (
 		social    = "../../test/data/resolver/valid/schemas/social_r4.gql"
 		ambiguous = "../../test/data/resolver/invalid/schemas/social_ambiguous.gql"
+		plural    = "../../test/data/resolver/valid/schemas/satisfy_plural_edges_inline_subtype.gql"
 	)
 	for _, row := range []struct {
 		schema, plain, renamed string
@@ -159,13 +160,31 @@ func TestWithAliasCarriesTheBinding(t *testing.T) {
 			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r MATCH (a)-[r*1..2]->(b) RETURN a AS o",
 			"MATCH (:Person)-[r:KNOWS*1..2]->(:Person) WITH r AS e MATCH (a)-[e*1..2]->(b) RETURN a AS o", true,
 		},
+		{plural, "MATCH (p:Person) OPTIONAL MATCH (p)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c MATCH (e:Employee)-[w:WORKS_AT]->(c) RETURN c AS o", "MATCH (p:Person) OPTIONAL MATCH (p)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k MATCH (e:Employee)-[w:WORKS_AT]->(k) RETURN k AS o", false},
+		{plural, "MATCH (p:Person) OPTIONAL MATCH (p)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c MATCH (e:Employee)-[w:WORKS_AT]->(c) RETURN c.largeId AS o", "MATCH (p:Person) OPTIONAL MATCH (p)-[q:WORKS_AT]->(c) OPTIONAL MATCH (c)-[h:HAS_DESK]->(d:Desk) WITH c AS k MATCH (e:Employee)-[w:WORKS_AT]->(k) RETURN k.largeId AS o", false},
+		{plural, "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c AS k RETURN k AS o", true},
+		{plural, "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c RETURN c.largeId AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c AS k RETURN k.largeId AS o", true},
+		{plural, "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c MATCH (e:Employee)-[w:WORKS_AT]->(c) RETURN c AS o", "MATCH (p:Person)-[q:WORKS_AT]->(c) WITH c AS k MATCH (e:Employee)-[w:WORKS_AT]->(k) RETURN k AS o", true},
+		{plural, "MATCH (p:Person)-[q]->(c) WITH q RETURN q AS o", "MATCH (p:Person)-[q]->(c) WITH q AS k RETURN k AS o", true},
+		{social, "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r RETURN r.likedAt AS o", "MATCH (:Person)-[r:LIKES|AUTHORED]->(:Post) WITH r AS e RETURN e.likedAt AS o", false},
 	} {
-		want := outcome(row.schema, row.plain)
+		want := outcome(row.schema, strings.TrimPrefix(row.plain, ""))
+		if strings.HasPrefix(row.plain, "PROBE") {
+			t.Logf("%s\n  plain   %.200s\n  renamed %.200s", row.renamed, want, outcome(row.schema, row.renamed))
+			continue
+		}
 		if got := strings.HasPrefix(want, "refused"); got != row.refused {
 			t.Errorf("%s: %s, want refused=%v", row.plain, want, row.refused)
 		}
 		if got := outcome(row.schema, row.renamed); got != want {
 			t.Errorf("%s\n got  %s\n want %s (from %s)", row.renamed, got, want, row.plain)
 		}
+	}
+
+	// A renamed CALL YIELD scalar is not an entity, and matching it again as a
+	// node is refused; its plain twin is refused too, through another sentinel.
+	const call = "CALL test.labels() YIELD label WITH label AS lbl MATCH (lbl) RETURN lbl AS o"
+	if got := outcome(social, call); got != "refused: "+resolver.ErrPartBindingTypeConflict.Error() {
+		t.Errorf("%s: %s, want refused: %v", call, got, resolver.ErrPartBindingTypeConflict)
 	}
 }

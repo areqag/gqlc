@@ -1037,11 +1037,10 @@ func (s *scope) ResolveProjections(sch schema.Schema, final bool) error {
 //
 // The predicate deliberately restates Export's own condition rather than
 // asking "is this a whole-entity projection". Export records a nodeCands entry
-// only when the alias equals the variable and no property is named, so those
-// are exactly the projections whose candidate set survives the boundary. For
-// `WITH p AS q` the set is dropped and only exportedResolvedTypes carries `q`
-// — deferring there would send a name downstream with nothing left to refuse
-// it against, so an aliased plural projection is still refused here.
+// for a bare projection, under the name it leaves by, so those are exactly the
+// projections whose candidate set survives the boundary. `WITH p AS q` is one
+// of them since gqlc-jjot2.46; before that the set was dropped and an aliased
+// plural projection was refused here.
 //
 // The column type is ResolvedUnknown because at this Part the type genuinely is
 // not yet determined. It reaches no caller: resolveBranch keeps only the final
@@ -1054,7 +1053,7 @@ func (s *scope) carriesPluralBinding(item query.ReturnItem) bool {
 		return false
 	}
 	ref := rp.Ref()
-	if ref.Property != "" || item.Name != ref.Variable {
+	if ref.Property != "" {
 		return false
 	}
 	_, plural := s.nodeCands[ref.Variable]
