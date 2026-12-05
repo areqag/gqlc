@@ -63,8 +63,9 @@ func TestLexStopsAtTheFirstError(t *testing.T) {
 	require.Equal(t, []int{gen.GQLLexerREGULAR_IDENTIFIER, gen.GQLLexerSP, antlr.TokenEOF}, got)
 	l := &log{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 	src := x.Source(l, func() bool { return false })
-	for src.NextToken().GetTokenType() != antlr.TokenEOF {
-	}
+	require.Equal(t, gen.GQLLexerREGULAR_IDENTIFIER, src.NextToken().GetTokenType())
+	require.Equal(t, gen.GQLLexerSP, src.NextToken().GetTokenType())
+	require.Equal(t, antlr.TokenEOF, src.NextToken().GetTokenType())
 	require.Equal(t, []string{"error 1:2"}, l.events)
 }
 
