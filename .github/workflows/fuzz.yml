@@ -95,8 +95,8 @@ jobs:
       # which setup-go caches under one key per job id that every leg shares:
       # were that cache ever saved from here, the first leg to save would
       # carry its corpus into every other leg's next restore, and the restore
-      # step below would no longer be the only way a corpus arrives. Go skips dot directories in ./..., so fuzz-list does not
-      # walk it.
+      # step below would no longer be the only way a corpus arrives. Go skips
+      # dot directories in ./..., so fuzz-list does not walk it.
       GQLC_FUZZ_CACHEDIR: ${{ github.workspace }}/.fuzz-engine
     steps:
       - uses: actions/checkout@v4
@@ -117,26 +117,40 @@ jobs:
       # a branch reads its own. A failed lookup or download is a warning and a
       # cold start, not a red leg.
       - name: restore the grown corpus
+        id: restore
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        # Writes corpus=restored, none (no artifact exists) or failed (the
+        # lookup or the download errored), and files=<count>. The save step
+        # uploads only after restored or none: a cold corpus uploaded after a
+        # failed restore would become the newest artifact, and every night's
+        # growth before it would never be read again.
         run: |
           set -uo pipefail
           # $ENV below is jq's, not the shell's.
           # shellcheck disable=SC2016
-          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fuzz-corpus-$NAME&per_page=100" \
+          if ! run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=fuzz-corpus-$NAME&per_page=100" \
             --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == $ENV.GITHUB_REF_NAME)]
-                  | sort_by(.created_at) | last | .workflow_run.id // empty')" || run_id=""
+                  | sort_by(.created_at) | last | .workflow_run.id // empty')"; then
+            echo "::warning title=fuzz corpus not restored::the artifact lookup for fuzz-corpus-$NAME failed, so $NAME starts cold and will not upload"
+            printf 'corpus=failed\nfiles=0\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -z "$run_id" ]; then
-            echo "::warning title=fuzz corpus not restored::no unexpired fuzz-corpus-$NAME artifact from $GITHUB_REF_NAME was found, so $NAME starts cold"
+            echo "::warning title=fuzz corpus not restored::no unexpired fuzz-corpus-$NAME artifact from $GITHUB_REF_NAME, so $NAME starts cold"
+            printf 'corpus=none\nfiles=0\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! gh run download "$run_id" -n "fuzz-corpus-$NAME" -D ".fuzz-corpus/$NAME"; then
             rm -rf ".fuzz-corpus/$NAME"
-            echo "::warning title=fuzz corpus not restored::downloading fuzz-corpus-$NAME from run $run_id failed, so $NAME starts cold"
+            echo "::warning title=fuzz corpus not restored::downloading fuzz-corpus-$NAME from run $run_id failed, so $NAME starts cold and will not upload"
+            printf 'corpus=failed\nfiles=0\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "restored fuzz-corpus-$NAME from run $run_id: $(find ".fuzz-corpus/$NAME" -type f | wc -l) file(s)"
+          files="$(find ".fuzz-corpus/$NAME" -type f | wc -l)"
+          echo "restored fuzz-corpus-$NAME from run $run_id: $files file(s)"
+          printf 'corpus=restored\nfiles=%s\n' "$files" >> "$GITHUB_OUTPUT"
       - name: import the corpus
         id: import
         run: just fuzz-corpus-import "$NAME"
@@ -160,7 +174,9 @@ jobs:
       # overwrite: a re-run attempt keeps the run id, and its upload replaces
       # the first attempt's artifact of the same name instead of failing.
       - name: save the grown corpus
-        if: always() && steps.export.outcome == 'success'
+        if: >-
+          always() && steps.export.outcome == 'success'
+          && (steps.restore.outputs.corpus == 'restored' || steps.restore.outputs.corpus == 'none')
         uses: actions/upload-artifact@v4
         with:
           name: fuzz-corpus-${{ matrix.name }}
@@ -193,15 +209,19 @@ jobs:
 
       # One line per leg, red or green, for fuzz-alert and for a reader of a
       # green night: the last `fuzz: elapsed` line carries execs, rate and
-      # corpus size.
+      # corpus size, and corpus=<state>(<files>) says whether the night
+      # started from the last one's corpus, so a restore that fails every
+      # night is on the line and not only in a warning annotation.
       - name: record the result
         if: always()
         env:
           OUTCOME: ${{ steps.fuzz.outcome }}
+          CORPUS: ${{ steps.restore.outputs.corpus || 'unknown' }}
+          FILES: ${{ steps.restore.outputs.files || '0' }}
         run: |
           set -euo pipefail
           last="$(grep '^fuzz: elapsed' "$RUNNER_TEMP/fuzz-$NAME.log" 2>/dev/null | tail -n 1 || true)"
-          line="$NAME $OUTCOME ${last:-(no fuzz: line)}"
+          line="$NAME $OUTCOME corpus=$CORPUS($FILES) ${last:-(no fuzz: line)}"
           mkdir -p "$RUNNER_TEMP/result"
           echo "$line" > "$RUNNER_TEMP/result/$NAME.txt"
           echo "- \`$line\`" >> "$GITHUB_STEP_SUMMARY"
@@ -276,7 +296,7 @@ jobs:
               "- fuzz: \`${FUZZ_RESULT}\`" \
               "- run: ${RUN_URL}" \
               "" \
-              "Per target (\`<name> <outcome> <last fuzz: line>\`):" \
+              "Per target (\`<name> <outcome> corpus=<restored|none|failed>(<files>) <last fuzz: line>\`):" \
               "" \
               "${lines:-- (no result files)}" \
               "${missing}" \

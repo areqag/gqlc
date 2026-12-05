@@ -413,7 +413,7 @@ fuzz:
     - run: just fuzz-corpus-export "${{ matrix.name }}"        # if: always()
     - upload-artifact fuzz-corpus-<name>                        # if: always()
     - upload-artifact fuzz-crasher-<name>: new files under **/testdata/fuzz/** + the log   # if: failure()
-    - upload-artifact fuzz-result-<name>: one line "<name> <result> <last fuzz: line>"     # if: always()
+    - upload-artifact fuzz-result-<name>: one line "<name> <result> corpus=<state>(<files>) <last fuzz: line>"     # if: always()
 ```
 
 **Budget.** `-fuzztime 4h30m` under `timeout-minutes: 330` (5 h 30 m).
@@ -455,7 +455,15 @@ corpus does not ride that cache. Instead:
   the inputs that led to it. The next run on the same branch downloads the
   newest unexpired artifact of that name (`gh api .../actions/artifacts`,
   then `gh run download`; the job holds `actions: read` for it). A lookup or
-  download that fails is a warning and a cold start, not a red leg.
+  download that fails is a warning and a cold start, not a red leg, and
+  that leg does not upload: its cold corpus would otherwise become the
+  newest artifact, and every earlier night's growth would never be read
+  again. The leg's result line carries `corpus=restored|none|failed` and
+  the restored file count.
+- Restore follows the branch: a dispatch on a branch reads only that
+  branch's artifacts, never master's, so its first run there is cold. And
+  retention is 14 days, so a schedule paused for longer than that starts
+  every target cold.
 - It was an `actions/cache` entry until gqlc-jjot2.59, and it never
   persisted: the repo cache sits at its 10 GB limit, and an entry read once
   a night is always the least recently used one, so LRU evicted it within
