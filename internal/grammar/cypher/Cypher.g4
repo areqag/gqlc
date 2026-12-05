@@ -734,34 +734,28 @@ Comment
 
 oC_LeftArrowHead
              :  '<'
-                 | '\u27e8'
-                 | '\u3008'
-                 | '\ufe64'
-                 | '\uff1c'
+                 | LeftArrowHead
                  ;
 
 oC_RightArrowHead
               :  '>'
-                  | '\u27e9'
-                  | '\u3009'
-                  | '\ufe65'
-                  | '\uff1e'
+                  | RightArrowHead
                   ;
 
 oC_Dash
     :  '-'
-        | '\u00ad'
-        | '\u2010'
-        | '\u2011'
-        | '\u2012'
-        | '\u2013'
-        | '\u2014'
-        | '\u2015'
-        | '\u2212'
-        | '\ufe58'
-        | '\ufe63'
-        | '\uff0d'
+        | Dash
         ;
+
+// The non-ASCII arrowheads and dashes are one lexer set per family rather than
+// a literal per code point, so that each family is one lexer character class
+// and internal/grammar/lexfold can fold it onto a Latin-1 member, U+00AD for
+// the dashes (bd gqlc-jjot2.22). The arrowheads have no Latin-1 member.
+LeftArrowHead : [\u27e8\u3008\ufe64\uff1c] ;
+
+RightArrowHead : [\u27e9\u3009\ufe65\uff1e] ;
+
+Dash : [\u00ad\u2010-\u2015\u2212\ufe58\ufe63\uff0d] ;
 
 fragment FF : [\f] ;
 
