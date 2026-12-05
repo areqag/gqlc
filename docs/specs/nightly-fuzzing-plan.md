@@ -459,8 +459,9 @@ corpus does not ride that cache. Instead:
   that leg does not upload: its cold corpus would otherwise become the
   newest artifact, and every earlier night's growth would never be read
   again. The leg's result line carries `corpus=restored|none|failed` and
-  the restored file count, or `corpus=unknown` when the restore step never
-  ran (a step before it failed).
+  the restored file count, or `corpus=unknown` when the restore step wrote
+  no output (it never ran because a step before it failed, or it died
+  before writing).
 - Restore follows the branch: a dispatch on a branch reads only that
   branch's artifacts, never master's, so its first run there is cold. And
   retention is 14 days, so a schedule paused for longer than that starts
