@@ -138,10 +138,12 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH * MATCH (n6) RETURN r5.name, n6, r5, n0",
 		}},
 		// r5 is not carried here, so only n0's passive membership of the
-		// second group reaches it.
+		// second group reaches it; the second WITH re-exports that membership.
 		{"n6! n0!", []string{
 			"OPTIONAL MATCH (n0:Post) OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) MATCH (n6) RETURN n6, n0",
 			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 MATCH (n6) RETURN n6, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 WITH n0, n6 MATCH (n6) RETURN n6, n0",
+			"OPTIONAL MATCH (n0:Post) WITH * OPTIONAL MATCH (n0)<-[r5:AUTHORED]-(n6:Post) WITH n0, n6 WITH * MATCH (n6) RETURN n6, n0",
 		}},
 	} {
 		for _, src := range row.queries {
