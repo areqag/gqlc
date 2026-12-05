@@ -7,6 +7,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 
 	"github.com/areqag/gqlc/internal/grammar/cypher/gen"
+	"github.com/areqag/gqlc/internal/grammar/dfacache"
 	"github.com/areqag/gqlc/internal/grammar/lexfold"
 	"github.com/areqag/gqlc/internal/grammar/lexonce"
 	"github.com/areqag/gqlc/internal/grammar/nesting"
@@ -38,6 +39,14 @@ type config struct {
 func WithRegistry(r procsig.Registry) Option {
 	return func(c *config) { c.registry = r }
 }
+
+var prediction = dfacache.New(maxDFAStates)
+
+// maxDFAStates bounds the Cypher parser's DFA. Measured 2026-12-04 at
+// d88656cf: every executing TCK query (3805) leaves 6680 states, about 63 MB;
+// states built over 120-deep nesting cost 15 to 18 KB each, so the bound
+// holds the DFA near 300 MB (bd gqlc-jjot2.43).
+const maxDFAStates = 16384
 
 type parser struct {
 	cfg config
@@ -83,7 +92,8 @@ func (p parser) Parse(r io.Reader) (query.Query, error) {
 	cp.RemoveErrorListeners()
 	cp.AddErrorListener(l)
 
-	tree := cp.OC_Cypher()
+	var tree gen.IOC_CypherContext
+	prediction.Parse(cp, &cp.Interpreter, func() { tree = cp.OC_Cypher() })
 	if err := l.walk(tree); err != nil {
 		return query.Query{}, err
 	}
