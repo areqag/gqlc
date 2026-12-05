@@ -580,8 +580,12 @@ Runs from the first full night (WP10) until the stop condition.
 3. **The reproducer is the seed.** `gh run download -n fuzz-crasher-<name>`;
    copy the file into `<pkg>/testdata/fuzz/<Fuzz>/` on the fix branch
    **renamed to the bead id** (`gqlc-xxxx`), so the seed names its bead
-   forever; minimise by hand only if the input is unreadable (`-fuzzminimizetime`
-   already ran). Commit it in the fix PR: red before the fix, green after,
+   forever. It is the input that failed, not minimised: `just fuzz` turns
+   minimisation off, because the minimiser keeps any smaller input that fails
+   for any reason and so can trade a real crash for an input that only
+   tripped Guard on a slowed worker (bd gqlc-jjot2.54). Minimise by hand only
+   if the input is unreadable, and check that the minimised input fails with
+   the same message. Commit it in the fix PR: red before the fix, green after,
    held by `just test` from then on. The fix PR body carries `Bead:
    <id>`; the bead's GH mirror, if minted, takes `Closes #N`.
 4. **A fix is reviewed like any other PR**, and its reviewer re-runs

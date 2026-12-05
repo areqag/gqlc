@@ -54,6 +54,19 @@ liveness_row R3b "$file" \
     "${byte_fn}"'s/^\ts\.i++$/\ts.i++\n\tif c == 0xa7 {\n\t\tif s.i >= 2 \&\& s.b[s.i-2] == 0x3c {\n\t\t\tfor {\n\t\t\t}\n\t\t}\n\t}/' \
     'hung or terminated unexpectedly|fuzzkit\.Guard: watchdog' fuzz "$fuzz"
 
+# D1 minimization drift (gqlc-jjot2.54): R2's panic, which also marks the
+# process, after which NewStream sleeps 3 s on any input without the
+# trigger. That stands in for a worker slowed by the hours it has run. The
+# minimizer keeps any smaller candidate that fails, so with minimization on
+# it trades the panic for an input that only trips Guard and writes that
+# (at 10x, []byte("0") in 6 runs of 6). Killed only if the crasher's failure
+# is the panic.
+liveness_row D1 "$file" \
+    's/^import "strings"$/import (\n\t"bytes"\n\t"strings"\n\t"sync\/atomic"\n\t"time"\n)\n\nvar planted atomic.Bool/
+/^func NewStream(b \[\]byte) \*Stream {$/a\	if planted.Load() \&\& !bytes.Contains(b, []byte{0x3c, 0xa7}) {\n\t\ttime.Sleep(3 * time.Second)\n\t}
+'"${byte_fn}"'s/^\ts\.i++$/\ts.i++\n\tif c == 0xa7 \&\& s.i >= 2 \&\& s.b[s.i-2] == 0x3c {\n\t\tplanted.Store(true)\n\t\tpanic("planted: R2")\n\t}/' \
+    'panic: planted: R2' fuzz "$fuzz"
+
 # R4a property: exhaustion stops reading as zeros. No panic follows from it.
 # Every seed reads past its end, so the seed pass kills this one.
 liveness_row R4a "$file" \
