@@ -1,0 +1,48 @@
+# Release automation (bd gqlc-23e). On every master push release-please opens
+# or updates a release PR from the Conventional Commit subjects since the last
+# tag (ci.yml's tidy job enforces that shape on PR titles). Merging that PR
+# makes the next run tag vX.Y.Z and publish a GitHub Release. No binaries are
+# built: the tag is what `go get github.com/chibidi-io/gqlc@vX.Y.Z` resolves.
+#
+# Versioning lives in release-please-config.json. While < 1.0, feat bumps the
+# patch and a breaking change bumps the minor. The first release is v0.1.0 via
+# `initial-version`, which applies only while no release exists, and the
+# changelog starts after `bootstrap-sha`, which is read only until then; neither
+# needs removing afterwards.
+#
+# The token is a GitHub App installation token, not GITHUB_TOKEN: a PR opened
+# by GITHUB_TOKEN triggers no workflows, so the release PR would never get the
+# required checks it needs to merge. The App's client id and key are org-level
+# (vars.RELEASE_APP_CLIENT_ID, secrets.RELEASE_APP_PRIVATE_KEY).
+name: release
+
+on:
+  push:
+    branches: [master]
+
+# GITHUB_TOKEN is not used; every API call goes through the App token.
+permissions: {}
+
+# Two runs racing would each edit the release PR, or both try to tag one
+# merge. Queue them instead; never cancel one mid-release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

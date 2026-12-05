@@ -263,6 +263,11 @@ answers.
 
 ## PR & GitHub issue hygiene
 
+**PR titles are Conventional Commit headers** — `<type>[(scope)][!]: <subject>`,
+type one of feat, fix, docs, test, ci, chore, refactor, perf, build, revert. The
+squash merge makes the title the commit subject, release-please reads it to cut
+versions, and `tidy` refuses any other shape. See CONTRIBUTING.md.
+
 Beads IDs alone don't auto-close linked GitHub issues on merge — GitHub only recognises `Closes #N` (or `Fixes` / `Resolves`, case-insensitive) with the **GH issue number**.
 
 - **Direct 1:1 bd↔GH issue:** put `Closes #N` in the PR body. Find N via `bd show <id>` (External link).
