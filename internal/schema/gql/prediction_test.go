@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -69,6 +70,45 @@ func TestParseDropsThePredictionCacheAtItsBound(t *testing.T) {
 		prev = n
 	}
 	t.Fatalf("100 distinct nested schemas never carried the cache past %d states; it holds %d", gql.MaxDFAStates, prev)
+}
+
+// TestTheTreeFitsUnderTheBound pins maxDFAStates against the real corpus:
+// every .gql file in the tree, parsed into an empty cache, never carries it
+// past the bound, so no real schema parse pays for a drop. Measured
+// 2026-12-05 at 04ae3c51, the 419 files leave 1342 states against 4096 (bd
+// gqlc-jjot2.57).
+func TestTheTreeFitsUnderTheBound(t *testing.T) {
+	const root = "../../.."
+	var files []string
+	require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && path != root && strings.HasPrefix(d.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if strings.HasSuffix(path, ".gql") {
+			files = append(files, path)
+		}
+		return nil
+	}))
+	require.Greater(t, len(files), 100, "the walk found too few .gql files to be the corpus")
+	gql.DropPrediction()
+	prev, parsed := 0, 0
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		require.NoError(t, err)
+		// Refused fixtures are part of the corpus a run parses too.
+		if _, err := gql.New().Parse(strings.NewReader(string(src))); err == nil {
+			parsed++
+		}
+		n := gql.PredictionStates()
+		require.GreaterOrEqual(t, n, prev, "%s: the cache was dropped at %d states, under a corpus of real schemas", f, prev)
+		prev = n
+	}
+	require.LessOrEqual(t, prev, gql.MaxDFAStates)
+	require.Greater(t, parsed, 100, "too few files parsed for this to be the corpus of real schemas")
+	t.Logf("%d files, %d parsed, %d states", len(files), parsed, prev)
 }
 
 // TestEveryGQLParserIsBuiltHere holds parse's rule: no Go file in the module

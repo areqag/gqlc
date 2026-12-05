@@ -1,8 +1,10 @@
 package dfacache_test
 
 import (
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/antlr4-go/antlr/v4"
@@ -71,5 +73,30 @@ func TestCacheUnderConcurrentParses(t *testing.T) {
 		})
 	}
 	wg.Wait()
+	require.LessOrEqual(t, c.States(), 100)
+}
+
+// TestDropAndStatesDuringTheFirstParse is for the race detector: the first
+// parse on a fresh cache builds its DFA while another goroutine is dropping
+// and counting it (bd gqlc-jjot2.56). The parse waits until that goroutine is
+// running, so the two overlap rather than run one after the other.
+func TestDropAndStatesDuringTheFirstParse(t *testing.T) {
+	c := dfacache.New(100)
+	var running, stop atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			c.Drop()
+			c.States()
+			running.Store(true)
+		}
+	}()
+	for !running.Load() {
+		runtime.Gosched()
+	}
+	parse(c, nested(0))
+	stop.Store(true)
+	<-done
 	require.LessOrEqual(t, c.States(), 100)
 }

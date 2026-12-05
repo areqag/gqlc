@@ -45,6 +45,9 @@ func New(maxStates int) *Cache {
 // c at that moment; under parses that overlap without a gap, c is not trimmed.
 func (c *Cache) Parse(p antlr.Parser, interp **antlr.ParserATNSimulator, parse func()) {
 	c.once.Do(func() {
+		// Drop and States read what this writes, under mu (bd gqlc-jjot2.56).
+		c.mu.Lock()
+		defer c.mu.Unlock()
 		c.atn = p.GetATN()
 		c.reset()
 	})
