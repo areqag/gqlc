@@ -17,10 +17,11 @@ func nestedCase(depth int) string {
 
 // TestRefusalPrecedesPrediction pins, without a clock, that a statement whose
 // grammar reaches an expression, LIKE's graph expression, and a CREATE GRAPH
-// copy source are refused before the parser predicts across them: what Parse allocates beyond lexing does not grow
-// with the refused input. Each shape is one gqlc-jjot2.34, .35 or .37 measured
-// at a second or more under 16 KiB when Parse still parsed a whole gqlProgram;
-// parsing them grows these allocations by thousands per added repetition.
+// copy source are refused before the parser predicts across them: what Parse
+// allocates beyond lexing does not grow with the refused input. Each shape is
+// one gqlc-jjot2.34, .35 or .37 measured at a second or more under 16 KiB when
+// Parse still parsed a whole gqlProgram; parsing them grows these allocations
+// by thousands per added repetition.
 func TestRefusalPrecedesPrediction(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -135,7 +136,8 @@ func TestStatementRefusals(t *testing.T) {
 	}
 
 	for _, src := range []string{
-		"fish", oneGraphType + "fish", "NEXT " + oneGraphType, "SESSION PERTY", oneGraphType + "COMMIT NEXT RETURN 1", "CREATE PERTY GRAPH TYPE T AS { (:A) }", oneGraphType + ")",
+		"fish", oneGraphType + "fish", "NEXT " + oneGraphType, "SESSION PERTY",
+		oneGraphType + "COMMIT NEXT RETURN 1", "CREATE PERTY GRAPH TYPE T AS { (:A) }", oneGraphType + ")",
 		oneGraphType + "AT /s", oneGraphType + "START TRANSACTION", oneGraphType + "COMMIT " + oneGraphType,
 		oneGraphType + "SESSION CLOSE COMMIT", oneGraphType + "NEXT", oneGraphType + "NEXT COMMIT",
 	} {

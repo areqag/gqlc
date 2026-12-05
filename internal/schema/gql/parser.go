@@ -83,6 +83,7 @@ func parse(r io.Reader) (rawSchema, error) {
 	gp := gen.NewGQLParser(ts)
 	gp.RemoveErrorListeners()
 	gp.AddErrorListener(l)
+	gp.SetErrorHandler(noInlineRecovery{antlr.NewDefaultErrorStrategy()})
 
 	if err := l.statements(lexed.Tokens, gp); err != nil {
 		return rawSchema{}, err
@@ -238,8 +239,10 @@ func nextDefault(toks []antlr.Token) int {
 func (l *listener) unread(ts antlr.TokenStream) {
 	t := ts.LT(1)
 	switch tt := ts.LA(1); {
-	case tt == gen.GQLParserSESSION && ts.LA(2) != gen.GQLParserSET && ts.LA(2) != gen.GQLParserRESET,
-		admittedOpeners[tt], !programStarts()[tt]:
+	case tt == gen.GQLParserSESSION && ts.LA(2) != gen.GQLParserSET && ts.LA(2) != gen.GQLParserRESET:
+		t = ts.LT(2)
+		l.SyntaxError(nil, t, t.GetLine(), t.GetColumn(), "expected SET, RESET or CLOSE after SESSION", nil)
+	case admittedOpeners[tt], !programStarts()[tt]:
 		l.SyntaxError(nil, t, t.GetLine(), t.GetColumn(), "expected a statement gqlc reads, or the end of the input", nil)
 	default:
 		l.fail(fmt.Errorf("%w: %q at %d:%d opens one", ErrUnsupportedStatement, t.GetText(), t.GetLine(), t.GetColumn()))
@@ -250,6 +253,21 @@ func (l *listener) unread(ts antlr.TokenStream) {
 var admittedOpeners = map[int]bool{
 	gen.GQLParserSTART: true, gen.GQLParserAT: true, gen.GQLParserCREATE: true,
 	gen.GQLParserDROP: true, gen.GQLParserCOMMIT: true, gen.GQLParserROLLBACK: true,
+}
+
+// noInlineRecovery is ANTLR's default error strategy without single-token
+// recovery at a failed match. That recovery reads the token after the wrong
+// one before the parser reports it, and the read replays a lexer error just
+// past the wrong token first, so the later error was reported instead of the
+// earlier one (`CREATE GRAPH TYPE t AS COPY PERTY # x`). The parser's error
+// is the first one parse keeps, so recovering from it buys nothing.
+type noInlineRecovery struct {
+	*antlr.DefaultErrorStrategy
+}
+
+func (noInlineRecovery) RecoverInline(p antlr.Parser) antlr.Token {
+	p.SetError(antlr.NewInputMisMatchException(p))
+	return nil
 }
 
 // likeToken returns the first LIKE in toks, or nil. LIKE opens only

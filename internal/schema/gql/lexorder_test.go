@@ -39,6 +39,26 @@ func TestLexerErrorOrder(t *testing.T) {
 		src:  "CREATE PROPERTY GRAPH TYPE T AS { (:A) } CREATE PERTY # x",
 		want: `syntax error at 1:48 near "PERTY": no viable alternative`,
 	}, {
+		name: "a failed match in a graph type's COPY OF, a bad character just after it",
+		src:  "CREATE GRAPH TYPE t AS COPY PERTY # x",
+		want: `syntax error at 1:28 near "PERTY": `,
+	}, {
+		name: "the same in COPY OF after OR REPLACE",
+		src:  "CREATE OR REPLACE GRAPH TYPE t AS COPY PERTY # x",
+		want: `syntax error at 1:39 near "PERTY": `,
+	}, {
+		name: "the same in COPY OF after another graph type",
+		src:  "CREATE PROPERTY GRAPH TYPE T AS { (:A) } CREATE GRAPH TYPE t AS COPY PERTY # x",
+		want: `syntax error at 1:69 near "PERTY": `,
+	}, {
+		name: "a failed match in a transaction opening",
+		src:  "START PERTY # x",
+		want: `syntax error at 1:6 near "PERTY": `,
+	}, {
+		name: "a SESSION opening neither SET, RESET nor CLOSE",
+		src:  "SESSION PERTY # x",
+		want: `syntax error at 1:8 near "PERTY": `,
+	}, {
 		name: "a bad character the parser's lookahead reaches before it reports",
 		src:  "CREATE PROPERTY GRAPH TYPE T AS { (m :Sample { s :: STRI\x9fNG, c :: CHAR(8) }) }",
 		want: "syntax error at 1:56: token recognition error",
