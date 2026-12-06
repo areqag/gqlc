@@ -185,6 +185,9 @@ linters:
         - stdlib
         - generic
         - github.com/chibidi-io/gqlc/internal/query\.(Parser|Binding|Endpoint|Projection|Type|Use)$
+        # The GQL syntax tree's sums are sealed interfaces, one per ISO production
+        # that is a choice (ADR 0052), and a parse function returns its sum.
+        - github.com/chibidi-io/gqlc/internal/gql/ast\.
         - github.com/chibidi-io/gqlc/internal/queryfile\.Parser$
         - github.com/chibidi-io/gqlc/internal/resolver\.ResolvedType$
         - github.com/chibidi-io/gqlc/internal/schema\.Parser$
@@ -281,6 +284,22 @@ linters:
           - gocyclo
           - gocognit
           - dupl
+      # The hand-written ISO GQL parser names its parse functions, nodes and
+      # error messages after ISO's productions, which ISO spells in American
+      # English: <labeled predicate>, <normalized predicate>, NORMALIZE. The
+      # production gate holds those names to ISO's spelling exactly
+      # (internal/gql/parser/gate_test.go), so the UK locale cannot apply to them.
+      - path: internal/gql/
+        text: "`(?i:labeled|normalized|normalize)` is a misspelling"
+        linters:
+          - misspell
+      # A stub parse function returns nil and ErrUnimplemented until its area
+      # writes it (internal/gql/parser/doc.go), so its node result is always nil
+      # by design. The finding disappears from each function as it is written.
+      - path: internal/gql/parser/
+        text: "result 0 .* is always nil"
+        linters:
+          - unparam
 
 issues:
   # golangci-lint keeps ONE issue per source line by default and says nothing

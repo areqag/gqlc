@@ -1,0 +1,281 @@
+package parser
+
+import (
+	"fmt"
+
+	"github.com/chibidi-io/gqlc/internal/gql/ast"
+)
+
+// ParseProgram parses src as one <GQL-program> and returns its tree. A schema
+// file is a program too: its graph type statements are catalog-modifying
+// statements in it, so the schema layer reads them off this tree.
+//
+// The error, when there is one, is the first the parse meets in source order:
+// a *SyntaxError, possibly carrying one of this package's sentinels in Err, or
+// an ErrUnimplemented naming the ISO production the input reached before its
+// parse function was written. An Option that is out of range is an error
+// before anything is parsed.
+func ParseProgram(src []byte, opts ...Option) (*ast.GQLProgram, error) {
+	p, err := newParser(src, opts)
+	if err != nil {
+		return nil, err
+	}
+	prog, err := p.parseGQLProgram()
+	if err = p.finish(err); err != nil {
+		return nil, err
+	}
+	return prog, nil
+}
+
+// parser is the state of one parse: a cursor over the tokens, and the depth
+// and path accounting that enforce MaxDepth and MaxPathLength.
+//
+// Parse functions are methods named after the ISO production they implement,
+// parse then the production's name with each word capitalised (doc.go). Each
+// one starts at the current token, consumes exactly its production, and returns
+// its node, or nil and an error.
+type parser struct {
+	lx  *lexer
+	cfg config
+
+	// buf holds the tokens read ahead; buf[0] is the current token.
+	buf []token
+	// prev is the last token consumed.
+	prev token
+	// err is the first lexical or bound error. Once it is set the cursor
+	// reports end of input, so whatever production is running fails, and
+	// finish returns err in place of that failure.
+	err error
+
+	// depth is how many brackets are open.
+	depth int
+	// pathSeparators counts the separators of the path being read, and
+	// afterSeparator says whether the last token consumed was one.
+	pathSeparators int
+	afterSeparator bool
+}
+
+func newParser(src []byte, opts []Option) (*parser, error) {
+	cfg, err := newConfig(opts)
+	if err != nil {
+		return nil, err
+	}
+	return &parser{lx: newLexer(src), cfg: cfg}, nil
+}
+
+// finish returns the error a parse ends with: the sticky lexical or bound error
+// when there is one, which is what made the running production fail, else err.
+func (p *parser) finish(err error) error {
+	if p.err != nil {
+		return p.err
+	}
+	return err
+}
+
+// peek returns the token n places past the current one, reading ahead as
+// needed; peek(0) is the current token.
+//
+// A lexical error is an ordinary token while it is only looked at ahead, and
+// matches nothing. Once it is the current token, the parse has reached it: it
+// becomes the parse's error, and the cursor reports end of input from then on.
+func (p *parser) peek(n int) token {
+	for len(p.buf) <= n {
+		p.buf = append(p.buf, p.lx.next())
+	}
+	if p.buf[0].kind == tokError {
+		p.fail(p.buf[0].err)
+	}
+	if p.err != nil {
+		return token{kind: tokEOF, pos: p.buf[0].pos}
+	}
+	return p.buf[n]
+}
+
+// tok returns the current token.
+func (p *parser) tok() token { return p.peek(0) }
+
+// pos returns the position of the current token.
+func (p *parser) pos() ast.Pos { return p.tok().pos }
+
+// fail records err as the parse's error, unless one is recorded already.
+func (p *parser) fail(err error) {
+	if p.err == nil {
+		p.err = err
+	}
+}
+
+// next consumes the current token and returns it. It keeps the bracket depth
+// and the path length, and records ErrTooDeep or ErrPathTooLong at the token
+// that breaks a bound. It never consumes end of input.
+func (p *parser) next() token {
+	t := p.tok()
+	if t.kind == tokEOF {
+		return t
+	}
+	p.buf = p.buf[1:]
+	p.prev = t
+	p.account(t)
+	return t
+}
+
+// Brackets and path separators, as MaxDepth and MaxPathLength count them.
+var (
+	openers    = map[string]bool{"(": true, "[": true, "{": true, "<": true, "-[": true, "~[": true, "<-[": true}
+	closers    = map[string]bool{")": true, "]": true, "}": true, ">": true, "]-": true, "]~": true, "]->": true}
+	separators = map[string]bool{"/": true, ".": true, "..": true}
+)
+
+func (p *parser) account(t token) {
+	sep := t.kind == tokSymbol && separators[t.text]
+	switch {
+	case sep:
+		p.pathSeparators++
+		if p.pathSeparators > p.cfg.maxPathLength {
+			p.fail(&SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrPathTooLong})
+		}
+	case !p.afterSeparator:
+		p.pathSeparators = 0
+	}
+	p.afterSeparator = sep
+	if t.kind != tokSymbol {
+		return
+	}
+	switch {
+	case openers[t.text]:
+		p.depth++
+		if p.depth > p.cfg.maxDepth {
+			p.fail(&SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrTooDeep})
+		}
+	case closers[t.text]:
+		p.depth--
+	}
+}
+
+// atEOF reports whether the input is used up.
+func (p *parser) atEOF() bool { return p.tok().kind == tokEOF }
+
+// isKeyword reports whether t is the keyword kw, which must be upper case.
+// Keywords match in any case.
+func isKeyword(t token, kw string) bool {
+	return t.kind == tokWord && len(t.text) == len(kw) && asciiUpper(t.text) == kw
+}
+
+// isSymbol reports whether t is the symbol sym.
+func isSymbol(t token, sym string) bool {
+	return t.kind == tokSymbol && t.text == sym
+}
+
+// atKeyword reports whether the current token is the keyword kw (upper case).
+func (p *parser) atKeyword(kw string) bool { return isKeyword(p.tok(), kw) }
+
+// peekKeyword reports whether the token n places ahead is the keyword kw.
+func (p *parser) peekKeyword(n int, kw string) bool { return isKeyword(p.peek(n), kw) }
+
+// atSymbol reports whether the current token is the symbol sym.
+func (p *parser) atSymbol(sym string) bool { return isSymbol(p.tok(), sym) }
+
+// peekSymbol reports whether the token n places ahead is the symbol sym.
+func (p *parser) peekSymbol(n int, sym string) bool { return isSymbol(p.peek(n), sym) }
+
+// acceptKeyword consumes the current token if it is the keyword kw, and reports
+// whether it did.
+func (p *parser) acceptKeyword(kw string) bool {
+	if p.atKeyword(kw) {
+		p.next()
+		return true
+	}
+	return false
+}
+
+// acceptSymbol consumes the current token if it is the symbol sym, and reports
+// whether it did.
+func (p *parser) acceptSymbol(sym string) bool {
+	if p.atSymbol(sym) {
+		p.next()
+		return true
+	}
+	return false
+}
+
+// expectKeyword consumes the keyword kw, or fails with a *SyntaxError that
+// expects it.
+func (p *parser) expectKeyword(kw string) (token, error) {
+	if !p.atKeyword(kw) {
+		return token{}, p.unexpected(kw)
+	}
+	return p.next(), nil
+}
+
+// expectKeywords consumes the keywords kws in order, as in NOT NULL, or fails
+// at the first that is missing.
+func (p *parser) expectKeywords(kws ...string) (token, error) {
+	first := p.tok()
+	for _, kw := range kws {
+		if _, err := p.expectKeyword(kw); err != nil {
+			return token{}, err
+		}
+	}
+	return first, nil
+}
+
+// expectSymbol consumes the symbol sym, or fails with a *SyntaxError that
+// expects it.
+func (p *parser) expectSymbol(sym string) (token, error) {
+	if !p.atSymbol(sym) {
+		return token{}, p.unexpected(quoteSymbol(sym))
+	}
+	return p.next(), nil
+}
+
+// quoteSymbol renders a symbol for SyntaxError.Expected.
+func quoteSymbol(sym string) string { return `"` + sym + `"` }
+
+// production renders an ISO production name for SyntaxError.Expected.
+func production(name string) string { return "<" + name + ">" }
+
+// unexpected returns a *SyntaxError at the current token, which is not one of
+// expected. Each entry is a keyword, a quoted symbol (quoteSymbol) or a
+// production (production).
+func (p *parser) unexpected(expected ...string) error {
+	t := p.tok()
+	return &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: expected}
+}
+
+// unimplemented returns the ErrUnimplemented for the ISO production named name,
+// at the current token. A stub returns it; so does a parse function for an
+// alternative it does not parse yet. The production gate reads the names passed
+// here (gate_test.go), so name must be a string literal spelling the production
+// exactly as ISO does.
+func (p *parser) unimplemented(name string) error {
+	return ErrUnimplemented{Production: name, Pos: p.pos()}
+}
+
+// unexpectedAhead returns a *SyntaxError at the token n places ahead, as
+// unexpected does at the current one. A lexical error ahead is returned as it
+// is: every token before it is sound, so it is the first error in the input.
+func (p *parser) unexpectedAhead(n int, expected ...string) error {
+	t := p.peek(n)
+	if t.kind == tokError {
+		return t.err
+	}
+	return &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: expected}
+}
+
+// widen returns the result of a parse function as the sealed interface I that
+// its node implements, as in
+//
+//	return widen[ast.Statement](p.parseLinearCatalogModifyingStatement())
+//
+// Returning the concrete result straight through an interface result would
+// turn a failed parse's nil pointer into a non-nil interface.
+func widen[I ast.Node, N ast.Node](n N, err error) (I, error) {
+	var zero I
+	if err != nil {
+		return zero, err
+	}
+	i, ok := any(n).(I)
+	if !ok {
+		panic(fmt.Sprintf("parser: %T does not implement %T", n, &zero))
+	}
+	return i, nil
+}
