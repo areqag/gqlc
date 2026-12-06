@@ -10,7 +10,7 @@ import (
 // and AT clauses, and the graph pattern binding table. Area QRES owns this file
 // (doc.go).
 //
-// Three places where ISO's BNF allows two readings, and how the parser
+// Four places where ISO's BNF allows two readings, and how the parser
 // chooses:
 //
 //   - A <graph pattern yield item> is an <element variable reference> or a
@@ -35,6 +35,11 @@ import (
 //     list>, as in FROM g MATCH (n), (h) MATCH (m): the second match is a
 //     select graph match, and PAT's list must stop before it (bd
 //     gqlc-ie2fj.6.7.1).
+//   - After a <select graph match>, WHERE may open the <graph pattern where
+//     clause> of its <graph pattern> or the <select statement>'s own <where
+//     clause>. The graph pattern takes it, as the longer reading; a <graph
+//     pattern yield clause> ends the pattern, so a WHERE after one is the
+//     statement's.
 
 // parseAtSchemaClause parses an <at schema clause>: AT and a schema reference.
 func (p *parser) parseAtSchemaClause() (*ast.AtSchemaClause, error) {

@@ -14,7 +14,7 @@ func init() {
 // tempRules runs the test with area TEMP's rules and the engine's test
 // primaries and postfix forms: a word, a parenthesised expression, IS NULL and
 // . name (expr_test.go). Rows that
-// read operands use it, so that they do not wait on the areas that own
+// read operands use it, so that they do not depend on the areas that own
 // identifiers and parentheses.
 func tempRules(t *testing.T) {
 	t.Helper()
@@ -132,10 +132,14 @@ func TestTEMPRulesRegistered(t *testing.T) {
 			  Qualifier: TemporalDurationQualifier @1:49
 			    Name: "DAY TO SECOND"
 		`},
-		{name: "duration function", src: "DURATION({})", pending: []string{"1:10: ISO production <record constructor> is not implemented"}, want: `
-			DurationFunction @1:1
-			  Parameters: RecordConstructor @1:10
-		`},
+		{
+			name: "duration function", src: "DURATION({})",
+			want: `
+				DurationFunction @1:1
+				  Parameters: RecordConstructor @1:10
+				    Fields: FieldsSpecification @1:10
+			`,
+		},
 	})
 }
 
@@ -305,16 +309,26 @@ func TestParseDateFunction(t *testing.T) {
 			DateFunction @1:1
 			  Name: "DATE"
 		`},
-		{name: "a date string", src: "DATE('2024-01-01')", pending: []string{"1:6: ISO production <date string> is not implemented"}, want: `
-			DateFunction @1:1
-			  Name: "DATE"
-			  Parameters: DateString @1:6
-		`},
-		{name: "a record", src: "DATE({})", pending: []string{"1:6: ISO production <record constructor> is not implemented"}, want: `
-			DateFunction @1:1
-			  Name: "DATE"
-			  Parameters: RecordConstructor @1:6
-		`},
+		{
+			name: "a date string", src: "DATE('2024-01-01')",
+			want: `
+				DateFunction @1:1
+				  Name: "DATE"
+				  Parameters: DateString @1:6
+				    Literal: CharacterStringLiteral @1:6
+				      Value: "2024-01-01"
+				      Quote: single-quoted
+			`,
+		},
+		{
+			name: "a record", src: "DATE({})",
+			want: `
+				DateFunction @1:1
+				  Name: "DATE"
+				  Parameters: RecordConstructor @1:6
+				    Fields: FieldsSpecification @1:6
+			`,
+		},
 		{name: "DATE needs its parentheses", src: "DATE", err: `1:5: syntax error: found end of input, expected "("`},
 		{name: "CURRENT_DATE takes none", src: "CURRENT_DATE()", err: `1:13: syntax error: found "(", expected end of input`},
 		{name: "unclosed", src: "DATE(", err: `1:6: syntax error: found end of input, expected <date function parameters>`},
@@ -333,11 +347,17 @@ func TestParseTimeFunction(t *testing.T) {
 			TimeFunction @1:1
 			  Name: "ZONED_TIME"
 		`},
-		{name: "a time string", src: "ZONED_TIME('12:00:00+01:00')", pending: []string{"1:12: ISO production <time string> is not implemented"}, want: `
-			TimeFunction @1:1
-			  Name: "ZONED_TIME"
-			  Parameters: TimeString @1:12
-		`},
+		{
+			name: "a time string", src: "ZONED_TIME('12:00:00+01:00')",
+			want: `
+				TimeFunction @1:1
+				  Name: "ZONED_TIME"
+				  Parameters: TimeString @1:12
+				    Literal: CharacterStringLiteral @1:12
+				      Value: "12:00:00+01:00"
+				      Quote: single-quoted
+			`,
+		},
 		{name: "ZONED_TIME needs its parentheses", src: "ZONED_TIME", err: `1:11: syntax error: found end of input, expected "("`},
 		{name: "another function", src: "LOCAL_TIME", err: `1:1: syntax error: found "LOCAL_TIME", expected CURRENT_TIME or ZONED_TIME`},
 	})
@@ -352,16 +372,27 @@ func TestParseLocaltimeFunction(t *testing.T) {
 			LocaltimeFunction @1:1
 			  Parenthesized: true
 		`},
-		{name: "a record", src: "LOCAL_TIME(RECORD {})", pending: []string{"1:12: ISO production <record constructor> is not implemented"}, want: `
-			LocaltimeFunction @1:1
-			  Parenthesized: true
-			  Parameters: RecordConstructor @1:12
-		`},
-		{name: "a double-quoted time string", src: `LOCAL_TIME("12:00")`, pending: []string{"1:12: ISO production <time string> is not implemented"}, want: `
-			LocaltimeFunction @1:1
-			  Parenthesized: true
-			  Parameters: TimeString @1:12
-		`},
+		{
+			name: "a record", src: "LOCAL_TIME(RECORD {})",
+			want: `
+				LocaltimeFunction @1:1
+				  Parenthesized: true
+				  Parameters: RecordConstructor @1:12
+				    Record: true
+				    Fields: FieldsSpecification @1:19
+			`,
+		},
+		{
+			name: "a double-quoted time string", src: `LOCAL_TIME("12:00")`,
+			want: `
+				LocaltimeFunction @1:1
+				  Parenthesized: true
+				  Parameters: TimeString @1:12
+				    Literal: CharacterStringLiteral @1:12
+				      Value: "12:00"
+				      Quote: double-quoted
+			`,
+		},
 		{name: "unclosed", src: "LOCAL_TIME(", err: `1:12: syntax error: found end of input, expected <time function parameters>`},
 		{name: "a name is no parameter", src: "LOCAL_TIME(x)", err: `1:12: syntax error: found "x", expected <time function parameters>`},
 		{name: "another function", src: "CURRENT_TIME", err: `1:1: syntax error: found "CURRENT_TIME", expected LOCAL_TIME`},
@@ -378,12 +409,18 @@ func TestParseDatetimeFunction(t *testing.T) {
 			DatetimeFunction @1:1
 			  Name: "ZONED_DATETIME"
 		`},
-		{name: "a datetime string", src: "ZONED_DATETIME('2024-01-01T12:00:00Z')", pending: []string{"1:16: ISO production <datetime string> is not implemented"}, want: `
-			DatetimeFunction @1:1
-			  Name: "ZONED_DATETIME"
-			  Parameters: DatetimeString @1:16
-		`},
-		{name: "two parameters", src: "ZONED_DATETIME({}, {})", pending: []string{"1:16: ISO production <record constructor> is not implemented"}, errAt: "1:18"},
+		{
+			name: "a datetime string", src: "ZONED_DATETIME('2024-01-01T12:00:00Z')",
+			want: `
+				DatetimeFunction @1:1
+				  Name: "ZONED_DATETIME"
+				  Parameters: DatetimeString @1:16
+				    Literal: CharacterStringLiteral @1:16
+				      Value: "2024-01-01T12:00:00Z"
+				      Quote: single-quoted
+			`,
+		},
+		{name: "two parameters", src: "ZONED_DATETIME({}, {})", err: `1:18: syntax error: found ",", expected ")"`},
 		{name: "another function", src: "LOCAL_TIMESTAMP", err: `1:1: syntax error: found "LOCAL_TIMESTAMP", expected CURRENT_TIMESTAMP or ZONED_DATETIME`},
 	})
 }
@@ -398,11 +435,15 @@ func TestParseLocaldatetimeFunction(t *testing.T) {
 			LocaldatetimeFunction @1:1
 			  Name: "LOCAL_DATETIME"
 		`},
-		{name: "a record", src: "LOCAL_DATETIME({})", pending: []string{"1:16: ISO production <record constructor> is not implemented"}, want: `
-			LocaldatetimeFunction @1:1
-			  Name: "LOCAL_DATETIME"
-			  Parameters: RecordConstructor @1:16
-		`},
+		{
+			name: "a record", src: "LOCAL_DATETIME({})",
+			want: `
+				LocaldatetimeFunction @1:1
+				  Name: "LOCAL_DATETIME"
+				  Parameters: RecordConstructor @1:16
+				    Fields: FieldsSpecification @1:16
+			`,
+		},
 		{name: "LOCAL_TIMESTAMP takes none", src: "LOCAL_TIMESTAMP()", err: `1:16: syntax error: found "(", expected end of input`},
 		{name: "another function", src: "CURRENT_TIMESTAMP", err: `1:1: syntax error: found "CURRENT_TIMESTAMP", expected LOCAL_TIMESTAMP or LOCAL_DATETIME`},
 	})
@@ -410,39 +451,80 @@ func TestParseLocaldatetimeFunction(t *testing.T) {
 
 func TestParseTemporalFunctionParameters(t *testing.T) {
 	testProduction(t, (*parser).parseDateFunctionParameters, []productionCase{
-		{name: "string", src: "'2024-01-01'", pending: []string{"1:1: ISO production <date string> is not implemented"}, want: `
-			DateString @1:1
-		`},
-		{name: "record", src: "RECORD {}", pending: []string{"1:1: ISO production <record constructor> is not implemented"}, want: `
-			RecordConstructor @1:1
-		`},
+		{
+			name: "string", src: "'2024-01-01'",
+			want: `
+				DateString @1:1
+				  Literal: CharacterStringLiteral @1:1
+				    Value: "2024-01-01"
+				    Quote: single-quoted
+			`,
+		},
+		{
+			name: "record", src: "RECORD {}",
+			want: `
+				RecordConstructor @1:1
+				  Record: true
+				  Fields: FieldsSpecification @1:8
+			`,
+		},
 		{name: "neither", src: "x", err: `1:1: syntax error: found "x", expected <date function parameters>`},
 	})
 	testProduction(t, (*parser).parseTimeFunctionParameters, []productionCase{
-		{name: "string", src: "'12:00'", pending: []string{"1:1: ISO production <time string> is not implemented"}, want: `
-			TimeString @1:1
-		`},
-		{name: "record", src: "{}", pending: []string{"1:1: ISO production <record constructor> is not implemented"}, want: `
-			RecordConstructor @1:1
-		`},
+		{
+			name: "string", src: "'12:00'",
+			want: `
+				TimeString @1:1
+				  Literal: CharacterStringLiteral @1:1
+				    Value: "12:00"
+				    Quote: single-quoted
+			`,
+		},
+		{
+			name: "record", src: "{}",
+			want: `
+				RecordConstructor @1:1
+				  Fields: FieldsSpecification @1:1
+			`,
+		},
 		{name: "neither", src: "12", err: `1:1: syntax error: found "12", expected <time function parameters>`},
 	})
 	testProduction(t, (*parser).parseDatetimeFunctionParameters, []productionCase{
-		{name: "string", src: `"2024-01-01T12:00"`, pending: []string{"1:1: ISO production <datetime string> is not implemented"}, want: `
-			DatetimeString @1:1
-		`},
-		{name: "record", src: "{}", pending: []string{"1:1: ISO production <record constructor> is not implemented"}, want: `
-			RecordConstructor @1:1
-		`},
+		{
+			name: "string", src: `"2024-01-01T12:00"`,
+			want: `
+				DatetimeString @1:1
+				  Literal: CharacterStringLiteral @1:1
+				    Value: "2024-01-01T12:00"
+				    Quote: double-quoted
+			`,
+		},
+		{
+			name: "record", src: "{}",
+			want: `
+				RecordConstructor @1:1
+				  Fields: FieldsSpecification @1:1
+			`,
+		},
 		{name: "a byte string is not one", src: "X'00'", err: `1:1: syntax error: found "X'00'", expected <datetime function parameters>`},
 	})
 	testProduction(t, (*parser).parseDurationFunctionParameters, []productionCase{
-		{name: "string", src: "'P1D'", pending: []string{"1:1: ISO production <duration string> is not implemented"}, want: `
-			DurationString @1:1
-		`},
-		{name: "record", src: "{}", pending: []string{"1:1: ISO production <record constructor> is not implemented"}, want: `
-			RecordConstructor @1:1
-		`},
+		{
+			name: "string", src: "'P1D'",
+			want: `
+				DurationString @1:1
+				  Literal: CharacterStringLiteral @1:1
+				    Value: "P1D"
+				    Quote: single-quoted
+			`,
+		},
+		{
+			name: "record", src: "{}",
+			want: `
+				RecordConstructor @1:1
+				  Fields: FieldsSpecification @1:1
+			`,
+		},
 		{name: "a name is not one", src: "`P1D`", err: "1:1: syntax error: found \"`P1D`\", expected <duration function parameters>"},
 	})
 }
@@ -553,13 +635,21 @@ func TestParseDatetimeSubtraction(t *testing.T) {
 			  Qualifier: TemporalDurationQualifier @1:46
 			    Name: "YEAR TO MONTH"
 		`},
-		{name: "a datetime string", src: "DURATION_BETWEEN(ZONED_DATETIME('2024-01-01T00:00Z'), CURRENT_TIMESTAMP)", pending: []string{"1:33: ISO production <datetime string> is not implemented"}, want: `
-			DatetimeSubtraction @1:1
-			  Parameters: DatetimeSubtractionParameters @1:18
-			    First: DatetimeFunction @1:18
-			      Name: "ZONED_DATETIME"
-			      Parameters: DatetimeString @1:33
-		`},
+		{
+			name: "a datetime string", src: "DURATION_BETWEEN(ZONED_DATETIME('2024-01-01T00:00Z'), CURRENT_TIMESTAMP)",
+			want: `
+				DatetimeSubtraction @1:1
+				  Parameters: DatetimeSubtractionParameters @1:18
+				    First: DatetimeFunction @1:18
+				      Name: "ZONED_DATETIME"
+				      Parameters: DatetimeString @1:33
+				        Literal: CharacterStringLiteral @1:33
+				          Value: "2024-01-01T00:00Z"
+				          Quote: single-quoted
+				    Second: DatetimeFunction @1:55
+				      Name: "CURRENT_TIMESTAMP"
+			`,
+		},
 		{name: "an incomplete qualifier", src: "DURATION_BETWEEN(CURRENT_DATE, CURRENT_DATE) DAY", err: `1:49: syntax error: found end of input, expected TO`},
 		{name: "a mismatched qualifier", src: "DURATION_BETWEEN(CURRENT_DATE, CURRENT_DATE) DAY TO MONTH", err: `1:53: syntax error: found "MONTH", expected SECOND`},
 		{name: "one parameter", src: "DURATION_BETWEEN(CURRENT_DATE)", err: `1:30: syntax error: found ")", expected ","`},
@@ -659,10 +749,14 @@ func TestParseDurationFactor(t *testing.T) {
 func TestParseDurationPrimary(t *testing.T) {
 	tempRules(t)
 	testProduction(t, (*parser).parseDurationPrimary, []productionCase{
-		{name: "function", src: "DURATION({})", pending: []string{"1:10: ISO production <record constructor> is not implemented"}, want: `
-			DurationFunction @1:1
-			  Parameters: RecordConstructor @1:10
-		`},
+		{
+			name: "function", src: "DURATION({})",
+			want: `
+				DurationFunction @1:1
+				  Parameters: RecordConstructor @1:10
+				    Fields: FieldsSpecification @1:10
+			`,
+		},
 		{name: "a sign is not one", src: "- d", err: `1:1: syntax error: found "-", expected <value expression primary>`},
 	})
 }
@@ -670,10 +764,20 @@ func TestParseDurationPrimary(t *testing.T) {
 func TestParseDurationValueFunction(t *testing.T) {
 	tempRules(t)
 	testProduction(t, (*parser).parseDurationValueFunction, []productionCase{
-		{name: "DURATION", src: "DURATION('P1Y2M')", pending: []string{"1:10: ISO production <duration string> is not implemented"}, want: `
-			DurationFunction @1:1
-			  Parameters: DurationString @1:10
-		`},
+		{
+			name: "DURATION", src: "DURATION('P1Y2M')",
+			want: `
+				DurationFunction @1:1
+				  Parameters: DurationString @1:10
+				    Literal: CharacterStringLiteral @1:10
+				      Value: "P1Y2M"
+				      Quote: single-quoted
+				    ISO8601: ISO8601Duration
+				      Form: years and months
+				      Years: "1"
+				      Months: "2"
+			`,
+		},
 		{name: "ABS", src: "ABS(d)", want: `
 			DurationAbsoluteValueFunction @1:1
 			  Operand: testPrimary @1:5
@@ -686,10 +790,15 @@ func TestParseDurationValueFunction(t *testing.T) {
 
 func TestParseDurationFunction(t *testing.T) {
 	testProduction(t, (*parser).parseDurationFunction, []productionCase{
-		{name: "record", src: "DURATION(RECORD {})", pending: []string{"1:10: ISO production <record constructor> is not implemented"}, want: `
-			DurationFunction @1:1
-			  Parameters: RecordConstructor @1:10
-		`},
+		{
+			name: "record", src: "DURATION(RECORD {})",
+			want: `
+				DurationFunction @1:1
+				  Parameters: RecordConstructor @1:10
+				    Record: true
+				    Fields: FieldsSpecification @1:17
+			`,
+		},
 		{name: "parameters are required", src: "DURATION()", err: `1:10: syntax error: found ")", expected <duration function parameters>`},
 		{name: "a type qualifier is no parameter", src: "DURATION(DAY TO SECOND)", err: `1:10: syntax error: found "DAY", expected <duration function parameters>`},
 		{name: "no parentheses", src: "DURATION", err: `1:9: syntax error: found end of input, expected "("`},
