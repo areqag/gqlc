@@ -95,6 +95,21 @@ DDL. It holds the count of absent ones to a ratchet, as ADR 0014 does, and the
 ratchet runs down to zero. The 200-production DDL closure stays as the subset
 the schema parity work (phase 2) is measured on.
 
+What the gate counts as implemented:
+
+- A production is implemented when a parse function, or a lexer rule for the
+  token-level productions (single characters, operators, keywords, comments,
+  whitespace), is named for it and registered with the gate.
+- A stub that only returns `ErrUnimplemented` is not implemented. The gate
+  counts it as absent.
+- 23 of the 814 productions have no syntax in the free BNF. Their bodies end
+  in, or consist only of, "See the Syntax Rules", which are in the paid text
+  that ADR 0049 declined to buy. Examples are `<identifier start>`,
+  `<whitespace>`, `<SQL-datetime literal>` and `<external object reference>`.
+  Each is implemented the ADR 0049 way: gqlc's reading is written down as a
+  listed decision beside its code and pinned by a test. That row is what the
+  gate counts.
+
 ### 3. UUID and VECTOR are accepted by default
 
 Both are gqlc extensions with no ISO production (ADR 0047, ADR 0051). Both stay
@@ -107,11 +122,13 @@ already treats them as ordinary input (owner, 2026-12-05).
 1. **Scaffold** (`gqlc-ie2fj.2`): the lexer, the tree, and parse functions for
    the DDL productions. The lexer, the tree's node families, the entry point
    and the expression parser's precedence structure are built for the whole
-   grammar from the start.
-1a. **Query side** (`gqlc-ie2fj.6`), required, in parallel with the DDL
-   productions once the scaffold's foundation has landed: every production
-   outside the DDL closure, split by ISO clause (programs, sessions and
-   transactions; procedures and statements; catalogue statements;
+   grammar from the start, and the lexer owns every token-level production of
+   the 814, query side included.
+
+   **Query side** (`gqlc-ie2fj.6`), required, in parallel with the DDL
+   productions once the scaffold's foundation has landed: every other
+   production outside the DDL closure, split by ISO clause (programs, sessions
+   and transactions; procedures and statements; catalogue statements;
    data-modifying statements; queries; graph patterns; value expressions and
    predicates; literals).
 2. **Parity** (`gqlc-ie2fj.3`): the schema lowering runs on the tree, behind a
@@ -187,8 +204,9 @@ properties depend on.
   any of them is a separate decision, not one this ADR makes. The graph type
   source refusals are not cost refusals and do not move: `LIKE` stays refused
   under `ErrLikeGraphSource` for the semantic reason ADR 0016 records, and
-  `COPY OF` stays a `Parse` refusal resolved by the `Loader` (ADR 0034). Both
-  now parse into the tree and are refused by the schema layer.
+  `COPY OF` stays a `Parse` refusal resolved by the `Loader` (ADR 0034). After
+  the cutover both parse into the tree: the schema layer refuses `LIKE`, and
+  only its `Parse` refuses `COPY OF`.
 
 ## Falsifiers
 
