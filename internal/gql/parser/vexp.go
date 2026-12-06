@@ -351,9 +351,9 @@ func (p *parser) parseValueExpressionPrimary() (ast.ValueExpression, error) {
 // parenthesizedPrimary is the engine's rule for a <parenthesized value
 // expression>, which reports its level by what it encloses
 // (parenthesizedLevel): (a = b) is also a <parenthesized boolean value
-// expression>, and (a + b) is not.
+// expression>, and (a + b) is not. It returns the enclosed expression's node:
+// the parentheses have none (ast/vexp.go).
 func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, error) {
-	pos := p.pos()
 	if err := p.openBracket("("); err != nil {
 		return nil, 0, err
 	}
@@ -364,7 +364,7 @@ func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, erro
 	if err := p.closeBracket(")"); err != nil {
 		return nil, 0, err
 	}
-	return &ast.ParenthesizedValueExpression{Pos: pos, Expression: e}, parenthesizedLevel(level), nil
+	return e, parenthesizedLevel(level), nil
 }
 
 // parseParenthesizedValueExpression parses a <parenthesized value
@@ -382,32 +382,41 @@ func (p *parser) parseParenthesizedValueExpression() (ast.ValueExpression, error
 // <parenthesized value expression>. (a).b is one, a property reference; (a)
 // is not. Area BNUM calls it.
 func (p *parser) parseNonParenthesizedValueExpressionPrimary() (ast.ValueExpression, error) {
+	return p.nonParenthesizedPrimary("non-parenthesized value expression primary")
+}
+
+// nonParenthesizedPrimary reads a <value expression primary> and refuses it,
+// at its first token, as not the production named name when it is a
+// parenthesized expression: one that opens at ( and that no postfix form
+// extends.
+func (p *parser) nonParenthesizedPrimary(name string) (ast.ValueExpression, error) {
 	t := p.tok()
-	e, err := p.parseValueExpressionPrimary()
+	e, level, err := p.expressionAt(setPrimary)
 	if err != nil {
 		return nil, err
 	}
-	if _, ok := e.(*ast.ParenthesizedValueExpression); ok {
-		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: []string{production("non-parenthesized value expression primary")}}
+	if isSymbol(t, "(") && level != bpPostfix {
+		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: []string{production(name)}}
 	}
 	return e, nil
 }
 
 // parseNonParenthesizedValueExpressionPrimarySpecialCase parses a
-// <non-parenthesized value expression primary special case>: a <value
-// expression primary> that is neither parenthesized nor a bare <binding
+// <non-parenthesized value expression primary special case>: a
+// <non-parenthesized value expression primary> that is not a bare <binding
 // variable reference>. Each of its alternatives' nodes, and no other,
 // implements ast.NonParenthesizedValueExpressionPrimarySpecialCase. Area PROC
 // calls it.
 func (p *parser) parseNonParenthesizedValueExpressionPrimarySpecialCase() (ast.NonParenthesizedValueExpressionPrimarySpecialCase, error) {
+	const name = "non-parenthesized value expression primary special case"
 	t := p.tok()
-	e, err := p.parseValueExpressionPrimary()
+	e, err := p.nonParenthesizedPrimary(name)
 	if err != nil {
 		return nil, err
 	}
 	s, ok := e.(ast.NonParenthesizedValueExpressionPrimarySpecialCase)
 	if !ok {
-		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: []string{production("non-parenthesized value expression primary special case")}}
+		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: []string{production(name)}}
 	}
 	return s, nil
 }
@@ -807,24 +816,20 @@ func (p *parser) parseCastSpecification() (*ast.CastSpecification, error) {
 	if err != nil {
 		return nil, err
 	}
+	c := &ast.CastSpecification{Pos: t.pos}
 	if err := p.openBracket("("); err != nil {
 		return nil, err
 	}
-	operand, err := p.parseCastOperand()
-	if err != nil {
+	if c.Operand, err = p.parseCastOperand(); err != nil {
 		return nil, err
 	}
 	if _, err := p.expectKeyword("AS"); err != nil {
 		return nil, err
 	}
-	target, err := p.parseCastTarget()
-	if err != nil {
+	if c.Target, err = p.parseCastTarget(); err != nil {
 		return nil, err
 	}
-	if err := p.closeBracket(")"); err != nil {
-		return nil, err
-	}
-	return &ast.CastSpecification{Pos: t.pos, Operand: operand, Target: target}, nil
+	return c, p.closeBracket(")")
 }
 
 // parseCastOperand parses a <cast operand>: a <value expression>, or a <null

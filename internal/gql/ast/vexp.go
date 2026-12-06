@@ -7,7 +7,10 @@ package ast
 // by precedence, so <value expression>, <common value expression>,
 // <aggregating value expression>, <value expression primary> and the reference
 // value expressions that are a <value expression primary> have no node of
-// their own: each is whatever node the engine built. A production that
+// their own: each is whatever node the engine built. Nor has <parenthesized
+// value expression>: the tree's shape records the grouping, and the engine
+// the level the parentheses give it; a production that keeps them, such as
+// area PROC's <object expression primary>, wraps the expression itself. A production that
 // differs from a value expression only by admitting <null literal>, <result>
 // and <cast operand>, is a ValueExpression too, because <null literal> is
 // itself an <unsigned literal> and so a value expression; for the same reason
@@ -52,14 +55,6 @@ type BindingTableReferenceValueExpression struct {
 type RecordExpression struct {
 	Pos
 	Primary ValueExpression
-}
-
-// ParenthesizedValueExpression is a <parenthesized value expression>, a
-// value expression in parentheses, and so also a <parenthesized boolean value
-// expression>, which the engine reads by the same rule.
-type ParenthesizedValueExpression struct {
-	Pos
-	Expression ValueExpression
 }
 
 // NonNegativeIntegerSpecification is a <non-negative integer specification>, a
@@ -235,7 +230,6 @@ type CastSpecification struct {
 
 func (*GraphReferenceValueExpression) isValueExpression()        {}
 func (*BindingTableReferenceValueExpression) isValueExpression() {}
-func (*ParenthesizedValueExpression) isValueExpression()         {}
 func (*RecordExpression) isValueExpression()                     {}
 func (*PrimaryWhenOperand) isWhenOperand()                       {}
 
@@ -326,8 +320,3 @@ func (*RecordConstructor) isValueExpression()                                   
 func (*SourcePredicatePart2) isWhenOperand()                                       {}
 func (*UnsignedInteger) isNonNegativeIntegerSpecification()                        {}
 func (*ValueTypePredicatePart2) isWhenOperand()                                    {}
-
-// A <parenthesized value expression> is also an <object expression primary>.
-func (*ParenthesizedValueExpression) isObjectExpressionPrimary() {}
-func (*ParenthesizedValueExpression) isGraphExpression()         {}
-func (*ParenthesizedValueExpression) isBindingTableExpression()  {}

@@ -60,39 +60,37 @@ func TestParseValueExpression(t *testing.T) {
 			          Form: extended
 		`},
 		{name: "parenthesized sum compared", src: "($a + $b) = SESSION_USER", want: `
-			BinaryExpression @1:1
+			BinaryExpression @1:2
 			  Operator: "="
-			  Left: ParenthesizedValueExpression @1:1
-			    Expression: BinaryExpression @1:2
-			      Operator: "+"
-			      Left: DynamicParameterSpecification @1:2
-			        Reference: GeneralParameterReference @1:2
-			          Name: Identifier @1:3
-			            Name: "a"
-			            Form: extended
-			      Right: DynamicParameterSpecification @1:7
-			        Reference: GeneralParameterReference @1:7
-			          Name: Identifier @1:8
-			            Name: "b"
-			            Form: extended
+			  Left: BinaryExpression @1:2
+			    Operator: "+"
+			    Left: DynamicParameterSpecification @1:2
+			      Reference: GeneralParameterReference @1:2
+			        Name: Identifier @1:3
+			          Name: "a"
+			          Form: extended
+			    Right: DynamicParameterSpecification @1:7
+			      Reference: GeneralParameterReference @1:7
+			        Name: Identifier @1:8
+			          Name: "b"
+			          Form: extended
 			  Right: SessionUser @1:13
 		`},
 		{name: "parenthesized boolean negated", src: "NOT ($a = $b)", want: `
 			UnaryExpression @1:1
 			  Operator: "NOT"
-			  Operand: ParenthesizedValueExpression @1:5
-			    Expression: BinaryExpression @1:6
-			      Operator: "="
-			      Left: DynamicParameterSpecification @1:6
-			        Reference: GeneralParameterReference @1:6
-			          Name: Identifier @1:7
-			            Name: "a"
-			            Form: extended
-			      Right: DynamicParameterSpecification @1:11
-			        Reference: GeneralParameterReference @1:11
-			          Name: Identifier @1:12
-			            Name: "b"
-			            Form: extended
+			  Operand: BinaryExpression @1:6
+			    Operator: "="
+			    Left: DynamicParameterSpecification @1:6
+			      Reference: GeneralParameterReference @1:6
+			        Name: Identifier @1:7
+			          Name: "a"
+			          Form: extended
+			    Right: DynamicParameterSpecification @1:11
+			      Reference: GeneralParameterReference @1:11
+			        Name: Identifier @1:12
+			          Name: "b"
+			          Form: extended
 		`},
 		// (a + b) is a <value expression primary> but not a <boolean
 		// predicand>, so not a <boolean test>.
@@ -184,7 +182,21 @@ func TestParseValueExpression(t *testing.T) {
 			          Form: extended
 		`},
 		{name: "GRAPH VALUE", src: "GRAPH VALUE {RETURN 1}", pending: []string{"1:14: ISO production <composite query statement> is not implemented"}, want: graphReferencePrefix},
-		{name: "GRAPH ..", src: "GRAPH ../g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH ..", src: "GRAPH ..s/g", want: `
+			GraphReferenceValueExpression @1:1
+			  Graph: CatalogGraphParentAndName @1:7
+			    Parent: SchemaObjectParentReference @1:7
+			      Schema: RelativeDirectorySchemaReference @1:7
+			        Directory: RelativeDirectoryPath @1:7
+			          Parents: 1
+			        Schema: Identifier @1:9
+			          Name: "s"
+			          Form: regular
+			      Solidus: true
+			    Name: Identifier @1:11
+			      Name: "g"
+			      Form: regular
+		`},
 		{name: "GRAPH ./", src: "GRAPH ./g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
 		{name: "GRAPH substituted parameter", src: "GRAPH $$g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
 		{name: "GRAPH delimited", src: `GRAPH "g"`, pending: []string{stubGraphReference}, want: graphReferencePrefix},
@@ -192,12 +204,11 @@ func TestParseValueExpression(t *testing.T) {
 		{name: "GRAPH parenthesized", src: "GRAPH ($g)", want: `
 			GraphReferenceValueExpression @1:1
 			  Graph: ParenthesizedObjectExpression @1:7
-			    Expression: ParenthesizedValueExpression @1:7
-			      Expression: DynamicParameterSpecification @1:8
-			        Reference: GeneralParameterReference @1:8
-			          Name: Identifier @1:9
-			            Name: "g"
-			            Form: extended
+			    Expression: DynamicParameterSpecification @1:8
+			      Reference: GeneralParameterReference @1:8
+			        Name: Identifier @1:9
+			          Name: "g"
+			          Form: extended
 		`},
 		{name: "TABLE ELEMENT_ID", src: "TABLE ELEMENT_ID(n)", pending: []string{"1:7: ISO production <element_id function> is not implemented"}},
 		{name: "GRAPH COUNT", src: "GRAPH COUNT(*)", pending: []string{"1:7: ISO production <aggregate function> is not implemented"}},
@@ -308,12 +319,11 @@ func TestParseGraphReferenceValueExpression(t *testing.T) {
 			GraphReferenceValueExpression @1:1
 		`},
 		{name: "primary", src: "($g)", want: `
-			ParenthesizedValueExpression @1:1
-			  Expression: DynamicParameterSpecification @1:2
-			    Reference: GeneralParameterReference @1:2
-			      Name: Identifier @1:3
-			        Name: "g"
-			        Form: extended
+			DynamicParameterSpecification @1:2
+			  Reference: GeneralParameterReference @1:2
+			    Name: Identifier @1:3
+			      Name: "g"
+			      Form: extended
 		`},
 		{name: "PROPERTY alone", src: "PROPERTY g", pending: []string{"1:1: " + stubBindingVariableReference}, err: `1:10: syntax error: found "g", expected end of input`},
 		{name: "table keyword", src: "TABLE t", pending: []string{"1:1: " + stubBindingVariableReference}, err: `1:7: syntax error: found "t", expected end of input`},
@@ -374,19 +384,18 @@ func TestParseRecordExpression(t *testing.T) {
 func TestParseValueExpressionPrimary(t *testing.T) {
 	testProduction(t, (*parser).parseValueExpressionPrimary, []productionCase{
 		{name: "parenthesized sum", src: "($a + $b)", want: `
-			ParenthesizedValueExpression @1:1
-			  Expression: BinaryExpression @1:2
-			    Operator: "+"
-			    Left: DynamicParameterSpecification @1:2
-			      Reference: GeneralParameterReference @1:2
-			        Name: Identifier @1:3
-			          Name: "a"
-			          Form: extended
-			    Right: DynamicParameterSpecification @1:7
-			      Reference: GeneralParameterReference @1:7
-			        Name: Identifier @1:8
-			          Name: "b"
-			          Form: extended
+			BinaryExpression @1:2
+			  Operator: "+"
+			  Left: DynamicParameterSpecification @1:2
+			    Reference: GeneralParameterReference @1:2
+			      Name: Identifier @1:3
+			        Name: "a"
+			        Form: extended
+			  Right: DynamicParameterSpecification @1:7
+			    Reference: GeneralParameterReference @1:7
+			      Name: Identifier @1:8
+			        Name: "b"
+			        Form: extended
 		`},
 		{name: "sum", src: "$a + $b", err: `1:4: syntax error: found "+", expected end of input`},
 		{name: "signed", src: "-$a", err: `1:1: syntax error: found "-", expected <value expression primary>`},
@@ -397,12 +406,11 @@ func TestParseValueExpressionPrimary(t *testing.T) {
 func TestParseParenthesizedValueExpression(t *testing.T) {
 	testProduction(t, (*parser).parseParenthesizedValueExpression, []productionCase{
 		{name: "parameter", src: "( $a )", want: `
-			ParenthesizedValueExpression @1:1
-			  Expression: DynamicParameterSpecification @1:3
-			    Reference: GeneralParameterReference @1:3
-			      Name: Identifier @1:4
-			        Name: "a"
-			        Form: extended
+			DynamicParameterSpecification @1:3
+			  Reference: GeneralParameterReference @1:3
+			    Name: Identifier @1:4
+			      Name: "a"
+			      Form: extended
 		`},
 		{name: "no parenthesis", src: "$a", err: `1:1: syntax error: found "$a", expected "("`},
 		{name: "unclosed", src: "($a $b)", err: `1:5: syntax error: found "$b", expected ")"`},
@@ -1064,7 +1072,8 @@ func TestVEXPGivesDepthBack(t *testing.T) {
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
-		_, _ = p.parseValueExpression()
+		_, err = p.parseValueExpression()
+		t.Logf("%q: %v", src, err)
 		mustEqual(t, 0, p.depth, "%q", src)
 	}
 }
