@@ -156,7 +156,10 @@
 // expression> since both open at (, which reads its inside with expressionAt
 // and returns parenthesizedLevel of the level there. So (a = b) is a <boolean
 // predicand> and (a + b) only a <value expression primary>. Rules must not
-// overlap: the first that matches is taken. An area's production at one level, such as
+// overlap: the first that matches is taken. A primary that opens at any token
+// of a class, as <binding variable reference> opens at any word that is not
+// reserved, is registered as a fallback, tried only once every other rule has
+// declined. An area's production at one level, such as
 // <numeric value expression>, is expression of that production's set,
 // expression(setNumericValueExpression); a whole <value expression> is
 // expression(setValueExpression). A primary that nests, such as a
