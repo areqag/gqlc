@@ -29,16 +29,16 @@ func TestCursorLookahead(t *testing.T) {
 }
 
 func TestCursorAcceptAndExpect(t *testing.T) {
-	p := mustParser(t, "NOT NULL ( ) x")
+	p := mustParser(t, "NOT NULL , : x")
 	mustFalse(t, p.acceptKeyword("NULL"))
-	mustFalse(t, p.acceptSymbol("("))
+	mustFalse(t, p.acceptSymbol(","))
 	tk, err := p.expectKeywords("NOT", "NULL")
 	mustNoError(t, err)
 	mustEqual(t, 1, tk.pos.Column, "expectKeywords returns the first keyword")
-	mustTrue(t, p.acceptSymbol("("))
+	mustTrue(t, p.acceptSymbol(","))
 	_, err = p.expectKeyword("Y")
-	mustErrorText(t, err, `1:12: syntax error: found ")", expected Y`)
-	tk, err = p.expectSymbol(")")
+	mustErrorText(t, err, `1:12: syntax error: found ":", expected Y`)
+	tk, err = p.expectSymbol(":")
 	mustNoError(t, err)
 	mustEqual(t, 12, tk.pos.Column)
 	_, err = p.expectSymbol(";")
@@ -49,6 +49,43 @@ func TestCursorAcceptAndExpect(t *testing.T) {
 	mustEqual(t, "x", p.prev.text)
 	_, err = p.expectKeywords("A", "B")
 	mustErrorText(t, err, `1:15: syntax error: found end of input, expected A`)
+}
+
+// TestNextRefusesBrackets holds that a bracket is consumed only through
+// openBracket or closeBracket (bd gqlc-ie2fj.2.15): next, and so expectSymbol
+// and acceptSymbol, refuse every bracket token, whatever the lookahead that
+// led there; and < > stay consumable, as comparison operators.
+func TestNextRefusesBrackets(t *testing.T) {
+	openers := map[string]bool{
+		"(": true, "[": true, "{": true, "-[": true, "~[": true, "<-[": true, "<~[": true,
+		"-/": true, "~/": true, "<-/": true, "<~/": true,
+	}
+	for sym := range bracketTokens {
+		mustContain(t, symbols, sym, "a bracket the lexer never produces")
+		for name, consume := range map[string]func(p *parser){
+			"next":         func(p *parser) { p.next() },
+			"expectSymbol": func(p *parser) { _, err := p.expectSymbol(sym); mustNoError(t, err) },
+			"acceptSymbol": func(p *parser) { p.acceptSymbol(sym) },
+		} {
+			p := mustParser(t, sym)
+			mustTrue(t, p.atSymbol(sym), "%q lexes as one token", sym)
+			mustPanic(t, func() { consume(p) }, "%s at %q", name, sym)
+		}
+		p := mustParser(t, sym)
+		if openers[sym] {
+			mustNoError(t, p.openBracket(sym), "openBracket(%q)", sym)
+			mustEqual(t, 1, p.depth)
+		} else {
+			p.depth = 1
+			mustNoError(t, p.closeBracket(sym), "closeBracket(%q)", sym)
+			mustEqual(t, 0, p.depth)
+		}
+		mustTrue(t, p.atEOF(), "%q consumed", sym)
+	}
+	for _, sym := range []string{"<", ">", "<=", "<>", "/", "-", "~", ","} {
+		p := mustParser(t, sym)
+		mustEqual(t, sym, p.next().text, "next consumes %q", sym)
+	}
 }
 
 func TestUnexpectedAhead(t *testing.T) {
@@ -231,45 +268,49 @@ func TestRowProblem(t *testing.T) {
 }
 
 // TestAcrossAreasProblem is the negative control of the pending form: a row
-// of area X may stop at another area's stub while it is absent, wherever the
-// chain of hand-overs has got to, and never at a landed stub or its own.
+// stops where pending says while nothing it names has landed, then anywhere
+// absent further along the chain, and never at a landed stub.
 func TestAcrossAreasProblem(t *testing.T) {
-	owner := map[string]string{"x prod": "X", "value type": "Y", "z prod": "Z"}
-	stop := ErrUnimplemented{Production: "value type", Pos: ast.Pos{Line: 1, Column: 4}}
+	stop := ErrUnimplemented{Production: "y prod", Pos: ast.Pos{Line: 1, Column: 4}}
 	row := productionCase{pending: []string{stop.Error()}, err: `1:9: syntax error: found "x"`}
 	absent := func(string) bool { return true }
 	landed := func(string) bool { return false }
 	only := func(ps ...string) func(string) bool {
 		return func(p string) bool { return slices.Contains(ps, p) }
 	}
-	problem := func(c productionCase, n ast.Node, err error, absent func(string) bool) string {
-		return acrossAreasProblem("X", owner, c, n, err, absent)
-	}
 	n := &ast.Identifier{Pos: ast.Pos{Line: 1, Column: 1}, Name: "a", Form: ast.RegularIdentifier}
 	eventual := &SyntaxError{Pos: ast.Pos{Line: 1, Column: 9}, Found: `"x"`}
 
-	mustEqual(t, "", problem(row, nil, stop, absent), "a named stop, still absent")
-	mustContain(t, problem(row, nil, stop, landed), "is implemented now")
-	moved := ErrUnimplemented{Production: "value type", Pos: ast.Pos{Line: 1, Column: 5}}
-	mustContain(t, problem(row, nil, moved, absent), "pending pins <value type> at")
+	mustEqual(t, "", acrossAreasProblem(row, nil, stop, absent), "a named stop, still absent")
+	mustContain(t, acrossAreasProblem(row, nil, stop, landed), "is implemented now")
+	moved := ErrUnimplemented{Production: "y prod", Pos: ast.Pos{Line: 1, Column: 5}}
+	mustContain(t, acrossAreasProblem(row, nil, moved, absent), "which pending does not name, and nothing pending names has landed")
+	unnamed := ErrUnimplemented{Production: "w prod", Pos: ast.Pos{Line: 1, Column: 2}}
+	mustContain(t, acrossAreasProblem(row, nil, unnamed, absent), "which pending does not name")
 
 	// R2-1: Y has landed and calls Z's stub, which X's row could not name.
 	chained := ErrUnimplemented{Production: "z prod", Pos: ast.Pos{Line: 1, Column: 7}}
-	mustEqual(t, "", problem(row, nil, chained, only("z prod")), "a later hand-over, still absent")
-	mustContain(t, problem(row, nil, chained, landed), "is implemented now")
-	own := ErrUnimplemented{Production: "x prod", Pos: ast.Pos{Line: 1, Column: 2}}
-	mustContain(t, problem(row, nil, own, absent), "area X's own stub")
+	mustEqual(t, "", acrossAreasProblem(row, nil, chained, only("z prod")), "a later hand-over, still absent")
+	mustContain(t, acrossAreasProblem(row, nil, chained, landed), "is implemented now")
+	// R3-1: Y has landed and calls back into X, which X has not written yet.
+	loop := ErrUnimplemented{Production: "x inner", Pos: ast.Pos{Line: 1, Column: 9}}
+	mustEqual(t, "", acrossAreasProblem(row, nil, loop, only("x inner")), "a loop back into the row's own area")
+	// A production pending pins, reached first elsewhere through a landed area.
+	two := productionCase{pending: []string{stop.Error(), chained.Error()}, err: row.err}
+	elsewhere := ErrUnimplemented{Production: "z prod", Pos: ast.Pos{Line: 1, Column: 12}}
+	mustEqual(t, "", acrossAreasProblem(two, nil, elsewhere, only("z prod")), "a pinned production at another position, after a landing")
+	mustContain(t, acrossAreasProblem(two, nil, elsewhere, absent), "nothing pending names has landed")
 
-	mustEqual(t, "", problem(row, nil, eventual, landed), "the eventual error")
-	mustContain(t, problem(row, nil, errors.New("other"), landed), "eventual error")
+	mustEqual(t, "", acrossAreasProblem(row, nil, eventual, landed), "the eventual error")
+	mustContain(t, acrossAreasProblem(row, nil, errors.New("other"), landed), "eventual error")
 
 	at := productionCase{pending: row.pending, errAt: "1:9"}
-	mustEqual(t, "", problem(at, nil, eventual, landed))
-	mustContain(t, problem(at, nil, &SyntaxError{Pos: ast.Pos{Line: 1, Column: 8}}, landed), "want a syntax error at 1:9")
+	mustEqual(t, "", acrossAreasProblem(at, nil, eventual, landed))
+	mustContain(t, acrossAreasProblem(at, nil, &SyntaxError{Pos: ast.Pos{Line: 1, Column: 8}}, landed), "want a syntax error at 1:9")
 
 	ok := productionCase{pending: row.pending, want: "Identifier @1:1\n"}
-	mustEqual(t, "", problem(ok, n, nil, landed), "want is a prefix")
-	mustContain(t, problem(ok, n, eventual, landed), "want the parse to succeed")
-	mustContain(t, problem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
-	mustEqual(t, "", problem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
+	mustEqual(t, "", acrossAreasProblem(ok, n, nil, landed), "want is a prefix")
+	mustContain(t, acrossAreasProblem(ok, n, eventual, landed), "want the parse to succeed")
+	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
+	mustEqual(t, "", acrossAreasProblem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
 }

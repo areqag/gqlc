@@ -102,8 +102,20 @@ func (p *parser) fail(err error) {
 }
 
 // next consumes the current token and returns it. It never consumes end of
-// input.
+// input, and it refuses a bracket token, by a panic, since only a programming
+// error reaches it: a bracket is consumed by openBracket or closeBracket alone,
+// so MaxDepth sees every one (bd gqlc-ie2fj.2.15). expectSymbol and
+// acceptSymbol consume through next, so they refuse a bracket too.
 func (p *parser) next() token {
+	if t := p.tok(); t.kind == tokSymbol && bracketTokens[t.text] {
+		panic(fmt.Sprintf("parser: next at the bracket %q at %s: a production consumes a bracket with openBracket or closeBracket (doc.go)", t.text, t.pos))
+	}
+	return p.consume()
+}
+
+// consume consumes the current token and returns it, whatever it is, but never
+// end of input. Only next, openBracket and closeBracket call it.
+func (p *parser) consume() token {
 	t := p.tok()
 	if t.kind == tokEOF {
 		return t
@@ -113,6 +125,19 @@ func (p *parser) next() token {
 	return t
 }
 
+// bracketTokens are the tokens only openBracket and closeBracket consume: every
+// ISO token that opens or closes a nesting construct. < and > are not among
+// them: they are comparison operators as often as brackets, so the expression
+// engine consumes them with next, and a production that takes one as a bracket
+// counts it with descend and ascend (doc.go).
+var bracketTokens = map[string]bool{
+	"(": true, ")": true, "[": true, "]": true, "{": true, "}": true,
+	"-[": true, "~[": true, "<-[": true, "<~[": true,
+	"]-": true, "]~": true, "]->": true, "]~>": true,
+	"-/": true, "~/": true, "<-/": true, "<~/": true,
+	"/-": true, "/~": true, "/->": true, "/~>": true,
+}
+
 // openBracket consumes the opening bracket sym, such as ( or -[, and counts
 // one level of nesting for MaxDepth, which closeBracket gives back. A node that
 // starts at the bracket takes p.pos() before the call. The
@@ -120,19 +145,19 @@ func (p *parser) next() token {
 // that is a comparison operator is never mistaken for one (bd gqlc-ie2fj.2.1,
 // review finding 1).
 func (p *parser) openBracket(sym string) error {
-	t, err := p.expectSymbol(sym)
-	if err != nil {
-		return err
+	if !p.atSymbol(sym) {
+		return p.unexpected(quoteSymbol(sym))
 	}
-	return p.descend(t)
+	return p.descend(p.consume())
 }
 
 // closeBracket consumes the closing bracket sym of a bracket openBracket
 // opened, such as ) or ]->, and gives its level of nesting back.
 func (p *parser) closeBracket(sym string) error {
-	if _, err := p.expectSymbol(sym); err != nil {
-		return err
+	if !p.atSymbol(sym) {
+		return p.unexpected(quoteSymbol(sym))
 	}
+	p.consume()
 	p.ascend()
 	return nil
 }

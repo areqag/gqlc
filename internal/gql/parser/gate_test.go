@@ -207,31 +207,60 @@ func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 	}
 }
 
-// bracketSymbols are the symbols MaxDepth counts when a production opens or
-// closes them as a bracket. < and > are among them: the expression engine
-// reads a comparison operator by its token, never through expectSymbol or
-// acceptSymbol, so a production that asks for one by name wants a bracket.
-var bracketSymbols = map[string]bool{
-	"(": true, "[": true, "{": true, "<": true, "-[": true, "~[": true, "<-[": true, "<~[": true,
-	")": true, "]": true, "}": true, ">": true, "]-": true, "]~": true, "]->": true, "]~>": true,
-}
+// bracketSymbols are the symbols the lint holds to openBracket and
+// closeBracket: the bracket tokens next refuses, and < and >, which next lets
+// through for the expression engine's comparisons. A production that asks for
+// < or > by name wants a bracket, which the cursor cannot tell, so for those
+// two the lint is the only check (doc.go).
+var bracketSymbols = func() map[string]bool {
+	m := map[string]bool{"<": true, ">": true}
+	for sym := range bracketTokens {
+		m[sym] = true
+	}
+	return m
+}()
 
 // brackets records where fn, outside parser.go, consumes a bracket without
-// openBracket or closeBracket (bd gqlc-ie2fj.2.15): expectSymbol or
-// acceptSymbol given a bracket, or a symbol that is not a literal, which could
-// be one; or a function that tests for a bracket with atSymbol, peekSymbol or
-// isSymbol and consumes with next, but never opens, closes or descends.
+// openBracket or closeBracket: expectSymbol or acceptSymbol given a bracket,
+// or a symbol that is not a literal, which could be one; or a function that
+// tests for a bracket with atSymbol, peekSymbol or isSymbol and consumes with
+// next, but never opens, closes or descends. Each function literal is its own
+// scope, so two rules registered in one init are judged apart.
+//
+// It is an early warning, not the guarantee: next refuses the bracket tokens
+// at run time. The lint finds the forms above as written, and misses a test
+// made in another function, a test of the token's text, a bracket named by a
+// constant, and a descend elsewhere in the same scope (review round 3, R3-2;
+// a floor, not a census).
 func (s *sourceFacts) brackets(fset *gotoken.FileSet, fn *goast.FuncDecl) {
+	s.bracketScope(fset, fn.Name.Name, fn.Pos(), fn.Body)
+}
+
+// bracketScope judges one function body, and each function literal in it as a
+// scope of its own.
+func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotoken.Pos, body goast.Node) {
+	if body == nil {
+		return
+	}
 	tests, consumes, counts := false, false, false
-	goast.Inspect(fn, func(n goast.Node) bool {
+	goast.Inspect(body, func(n goast.Node) bool {
+		if lit, ok := n.(*goast.FuncLit); ok {
+			s.bracketScope(fset, name+" (function literal)", lit.Pos(), lit.Body)
+			return false
+		}
 		call, ok := n.(*goast.CallExpr)
-		if !ok || len(call.Args) == 0 && calleeName(call) != "next" {
+		if !ok {
 			return true
 		}
-		switch name := calleeName(call); name {
+		switch callee := calleeName(call); callee {
 		case "expectSymbol", "acceptSymbol":
-			s.rawSymbol(fset, call, name)
+			if len(call.Args) > 0 {
+				s.rawSymbol(fset, call, callee)
+			}
 		case "atSymbol", "peekSymbol", "isSymbol":
+			if len(call.Args) == 0 {
+				break
+			}
 			if sym, isLit := stringLiteral(call.Args[len(call.Args)-1]); isLit && bracketSymbols[sym] {
 				tests = true
 			}
@@ -243,7 +272,7 @@ func (s *sourceFacts) brackets(fset *gotoken.FileSet, fn *goast.FuncDecl) {
 		return true
 	})
 	if tests && consumes && !counts {
-		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(fn.Pos()), fn.Name.Name))
+		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(pos), name))
 	}
 }
 
@@ -790,18 +819,21 @@ func TestSourceFactsBrackets(t *testing.T) {
 		return s.rawBrackets
 	}
 	for body, want := range map[string]string{
-		`func (p *parser) parseA() { p.expectSymbol("(") }`:                                 `expectSymbol("(") consumes a bracket`,
-		`func (p *parser) parseA() { p.acceptSymbol("-[") }`:                                `acceptSymbol("-[") consumes a bracket`,
-		`func (p *parser) parseA() { p.expectSymbol(">") }`:                                 `expectSymbol(">") consumes a bracket`,
-		`func (p *parser) parseA() { p.expectSymbol("]->") }`:                               `expectSymbol("]->") consumes a bracket`,
-		`func (p *parser) parseA() { s := "("; p.expectSymbol(s) }`:                         "expectSymbol with a symbol that is not a literal",
-		`func (p *parser) parseA() { if p.atSymbol("[") { p.next() } }`:                     "parseA tests for a bracket and consumes with next",
-		`func (p *parser) parseA() { if isSymbol(p.tok(), "{") { p.next() } }`:              "parseA tests for a bracket and consumes with next",
-		`func (p *parser) parseA() { if p.peekSymbol(0, "<~[") { p.next() } }`:              "parseA tests for a bracket and consumes with next",
-		`func (p *parser) parseA() { p.expectSymbol(","); p.acceptSymbol("::") }`:           "",
-		`func (p *parser) parseA() { if p.atSymbol("(") { p.openBracket("(") } }`:           "",
-		`func (p *parser) parseA() { if p.atSymbol("(") { p.next(); p.descend(p.prev) } }`:  "",
-		`func (p *parser) aheadA() bool { return p.atSymbol("(") && p.peekSymbol(1, ")") }`: "",
+		`func (p *parser) parseA() { p.expectSymbol("(") }`:                                                                 `expectSymbol("(") consumes a bracket`,
+		`func (p *parser) parseA() { p.acceptSymbol("-[") }`:                                                                `acceptSymbol("-[") consumes a bracket`,
+		`func (p *parser) parseA() { p.expectSymbol(">") }`:                                                                 `expectSymbol(">") consumes a bracket`,
+		`func (p *parser) parseA() { p.expectSymbol("]->") }`:                                                               `expectSymbol("]->") consumes a bracket`,
+		`func (p *parser) parseA() { s := "("; p.expectSymbol(s) }`:                                                         "expectSymbol with a symbol that is not a literal",
+		`func (p *parser) parseA() { if p.atSymbol("[") { p.next() } }`:                                                     "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { if isSymbol(p.tok(), "{") { p.next() } }`:                                              "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { if p.peekSymbol(0, "<~[") { p.next() } }`:                                              "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { p.expectSymbol(","); p.acceptSymbol("::") }`:                                           "",
+		`func (p *parser) parseA() { if p.atSymbol("(") { p.openBracket("(") } }`:                                           "",
+		`func (p *parser) parseA() { if p.atSymbol("(") { p.next(); p.descend(p.prev) } }`:                                  "",
+		`func (p *parser) aheadA() bool { return p.atSymbol("(") && p.peekSymbol(1, ")") }`:                                 "",
+		`func init() { f(func(p *parser) bool { return p.atSymbol("(") }, func(p *parser) { p.next() }) }`:                  "",
+		`func init() { f(func(p *parser) { if p.atSymbol("<") { p.next() } }); g(func(p *parser) { p.openBracket("{") }) }`: "init (function literal) tests for a bracket",
+		`func (p *parser) parseA() { if p.atSymbol("/->") { p.next() } }`:                                                   "parseA tests for a bracket",
 	} {
 		got := read("a.go", body)
 		if want == "" {

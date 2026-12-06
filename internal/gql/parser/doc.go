@@ -77,24 +77,37 @@
 // counts nothing: < is a comparison as often as a bracket, and / a division as
 // often as a separator (review findings 1 and 2, PR #3187).
 //
-// The gate holds every area to that: outside parser.go, a bracket passed to
+// The cursor enforces the half of that it can see: next, and so expectSymbol
+// and acceptSymbol, refuses a bracket token with a panic, so ( ) [ ] { } and
+// the arc and simplified-path delimiters (-[ ]-> -/ /-> and the rest,
+// bracketTokens) are consumed by openBracket and closeBracket alone, and every
+// one counts towards MaxDepth, however the production found it (bd
+// gqlc-ie2fj.2.15). It cannot do that for < and >, which are comparison
+// operators as often as brackets: a production that takes one as a bracket,
+// such as the angle brackets of a list type, counts it with descend and
+// ascend, and nothing at run time holds it to that. A lint in the gate gives
+// early warning for both: outside parser.go, a bracket or < > passed to
 // expectSymbol or acceptSymbol, a symbol given to either that is not a
-// literal, or a function that tests for a bracket and consumes it with next
-// without openBracket, closeBracket or descend fails it (bd gqlc-ie2fj.2.15).
-// So a new recursive production cannot open a bracket MaxDepth does not see.
+// literal, or a function, or a function literal, that tests for one and
+// consumes with next without openBracket, closeBracket or descend fails the
+// gate. The lint misses a test made in another function, a test of the
+// token's text, a bracket named by a constant, and a descend elsewhere in the
+// same function (review round 3; a floor, not a census), so for < and > it is
+// a check, not a guarantee.
 //
 // Tests use testProduction (helpers_test.go): a table of source text and
 // either the golden tree, as ast.Dump prints it, or the exact error text, whose
 // line:col pins the position. A row may expect its own area's ErrUnimplemented
 // but not another area's, which would go red when that area lands. A row whose
-// parse runs on into another area sets pending, naming the hand-overs it knows
-// of at their positions, and states its eventual result. testProduction then
-// lets it stop at any stub of another area's that is still absent, the ones it
-// names at their pinned positions, since a hand-over further along a chain is
-// decided by the area in the middle; and never at a landed stub or one of its
-// own area's (productionCase). So every area's tests hold in any landing
-// order: a landing moves a row's stop further along its chain or to its
-// eventual result, and either is accepted with no edit to the row.
+// parse runs on into another area sets pending, naming the stops it reaches
+// when written, at their positions, and states its eventual result. While
+// nothing pending names has landed the parse must stop at one of them; once
+// one has, it may stop at any stub still absent further along, another area's
+// or back in its own, since that is decided by code its author did not write;
+// it never passes by stopping at a landed stub (productionCase). So a landing
+// in any order moves a row's stop further along its chain or to its eventual
+// result, and either is accepted with no edit to the row, provided the areas
+// on its path parse what ISO says, which is what the eventual result states.
 //
 // # Value expressions
 //
