@@ -97,9 +97,13 @@ type AbsoluteDirectoryPath struct {
 }
 
 // RelativeDirectoryPath is a <relative directory path>: Parents double periods,
-// separated by solidi, and, when Path is set, a <simple directory path>. ISO
-// allows a solidus and a simple directory path only after two double periods or
-// more, so Parents is at least 1, and Path is nil when it is 1.
+// separated by solidi, and, when Path is set, a <simple directory path>.
+// Parents is at least 1. ISO's BNF, read literally, allows the closing solidus
+// and a simple directory path only after two double periods or more; gqlc also
+// reads them after one (bd gqlc-ie2fj.2.23, relativeDirectoryPath in the
+// parser), so Path may be set whatever Parents is: ../a/s has Parents 1 and
+// directory a. The tree does not record whether a single double period was
+// followed by a solidus, so ../s and ..s read alike (bd gqlc-ie2fj.2.25).
 type RelativeDirectoryPath struct {
 	Pos
 	Parents int

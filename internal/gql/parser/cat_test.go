@@ -659,6 +659,46 @@ func TestCreateGraphParentEndsBeforeTheType(t *testing.T) {
 			        Name: "gt"
 			        Form: regular
 		`},
+		// The longer parent stands before each other way the created graph's
+		// type opens: LIKE, and a nested specification with no keywords.
+		{name: "schema, graph, like type", src: "CREATE GRAPH /s g LIKE h", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Of: GraphTypeLikeGraph @1:19
+			    Graph: Identifier @1:24
+			      Name: "h"
+			      Form: regular
+		`},
+		{name: "schema, graph, nested type", src: "CREATE GRAPH /s g {(a)}", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Of: TypedNestedGraphTypeSpecification @1:19
+			    Specification: NestedGraphTypeSpecification @1:19
+			      Body: ElementTypeList @1:20
+			        Elements: [1]
+			          [0] NodeTypePattern @1:20
+			            Alias: Identifier @1:21
+			              Name: "a"
+			              Form: regular
+		`},
 		// Both readings parse here. [PROPERTY] GRAPH and a brace are the
 		// keywords of a nested graph type specification, not a graph named
 		// PROPERTY or GRAPH.
