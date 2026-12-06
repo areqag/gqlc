@@ -12,11 +12,15 @@ import (
 // of the expression engine (expr.go), registered below: the aggregate
 // functions, <element_id function>, the list value functions, the three
 // constructors and <binding variable reference> as primaries, and <property
-// reference>'s . name as a postfix form. A production that is a value
-// expression at one operator level is the engine at that level: <list value
-// expression> and <path value expression> at ||, <numeric value expression> at
-// + and -, <value expression primary> at the postfix forms, and <value
-// expression> at OR. The engine's primaries are every area's, so those reach
+// reference>'s . name as a postfix form, whose <property source> is
+// setPrimary. A production that is a value expression of one of the engine's
+// operand sets is the engine at that set: <list value expression> and <path
+// value expression> at setStringValueExpression, <numeric value expression>
+// at setNumericValueExpression, <value expression primary> (and <list
+// primary>, <path value primary>, the reference value expressions) at
+// setPrimary, and <value expression> at setValueExpression. The primaries
+// build at bpPrimary: the list value functions are <list primary>s, which
+// setPrimary covers. The engine's primaries are every area's, so those reach
 // other areas' productions through the rules those areas register.
 //
 // Two of ISO's ambiguities are decided here, on the engine's rule that
@@ -34,44 +38,44 @@ import (
 //     where ISO names a <literal> outright.
 
 func init() {
-	registerPrimary(primaryRule{production: "aggregate function", at: (*parser).atAggregateFunction, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parseAggregateFunction())
+	registerPrimary(primaryRule{production: "aggregate function", at: (*parser).atAggregateFunction, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parseAggregateFunction())
 	}})
 	registerPrimary(primaryRule{production: "element_id function", at: func(p *parser) bool {
 		return p.atKeyword("ELEMENT_ID") && p.peekSymbol(1, "(")
-	}, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parseElementIDFunction())
+	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parseElementIDFunction())
 	}})
 	registerPrimary(primaryRule{production: "list value function", at: func(p *parser) bool {
 		return p.atTrimListFunction() || p.atElementsFunction()
-	}, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parseListValueFunction())
+	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parseListValueFunction())
 	}})
-	registerPrimary(primaryRule{production: "list value constructor", at: (*parser).atListValueConstructor, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parseListValueConstructor())
+	registerPrimary(primaryRule{production: "list value constructor", at: (*parser).atListValueConstructor, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parseListValueConstructor())
 	}})
 	registerPrimary(primaryRule{production: "path value constructor", at: func(p *parser) bool {
 		return p.atKeyword("PATH") && p.peekSymbol(1, "[")
-	}, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parsePathValueConstructor())
+	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parsePathValueConstructor())
 	}})
 	registerPrimary(primaryRule{production: "record constructor", at: func(p *parser) bool {
 		return p.atKeyword("RECORD") || p.atSymbol("{")
-	}, parse: func(p *parser) (ast.ValueExpression, error) {
-		return widen[ast.ValueExpression](p.parseRecordConstructor())
+	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		return primary(p.parseRecordConstructor())
 	}})
 	registerPrimary(primaryRule{
 		production: "binding variable reference",
 		at:         func(p *parser) bool { t := p.tok(); return t.kind == tokWord && !isReserved(t.text) },
-		parse: func(p *parser) (ast.ValueExpression, error) {
-			return widen[ast.ValueExpression](p.parseBindingVariableReference())
+		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+			return primary(p.parseBindingVariableReference())
 		},
 		fallback: true,
 	})
 	registerPostfix(postfixRule{
 		production: "property reference",
 		bp:         bpPostfix,
-		operand:    bpPostfix,
+		operands:   setPrimary,
 		at:         func(p *parser) bool { return p.atSymbol(".") },
 		parse:      (*parser).propertyReferenceAfter,
 	})
@@ -80,7 +84,14 @@ func init() {
 // valueExpressionPrimary reads a <value expression primary>: a primary and
 // the postfix forms that give a primary, such as a property reference.
 func (p *parser) valueExpressionPrimary() (ast.ValueExpression, error) {
-	return p.expression(bpPostfix)
+	return p.expression(setPrimary)
+}
+
+// primary widens a primary's node for a primary rule, which builds at the
+// rule's level.
+func primary[N ast.Node](n N, err error) (ast.ValueExpression, bindingPower, error) {
+	e, err := widen[ast.ValueExpression](n, err)
+	return e, 0, err
 }
 
 // generalSetFunctionTypes and binarySetFunctionTypes are the keywords of
@@ -135,7 +146,7 @@ func (p *parser) parseGeneralSetFunction() (*ast.GeneralSetFunction, error) {
 			return nil, err
 		}
 	}
-	if f.Operand, err = p.expression(bpDisjunction); err != nil {
+	if f.Operand, err = p.expression(setValueExpression); err != nil {
 		return nil, err
 	}
 	if err := p.closeBracket(")"); err != nil {
@@ -188,10 +199,6 @@ func (p *parser) parseBinarySetFunctionType() (*ast.BinarySetFunctionType, error
 	return &ast.BinarySetFunctionType{Pos: t.pos, Keyword: asciiUpper(t.text)}, nil
 }
 
-// atSetQuantifier reports whether a <set quantifier> opens at the current
-// token.
-func (p *parser) atSetQuantifier() bool { return p.atKeyword("DISTINCT") || p.atKeyword("ALL") }
-
 // parseSetQuantifier parses a <set quantifier>: DISTINCT or ALL. Areas QLIN and
 // QRES call it.
 func (p *parser) parseSetQuantifier() (*ast.SetQuantifier, error) {
@@ -212,7 +219,7 @@ func (p *parser) parseDependentValueExpression() (*ast.DependentValueExpression,
 			return nil, err
 		}
 	}
-	if d.Expression, err = p.expression(bpAdditive); err != nil {
+	if d.Expression, err = p.expression(setNumericValueExpression); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -221,7 +228,7 @@ func (p *parser) parseDependentValueExpression() (*ast.DependentValueExpression,
 // parseIndependentValueExpression parses an <independent value expression>,
 // which is a <numeric value expression>.
 func (p *parser) parseIndependentValueExpression() (ast.ValueExpression, error) {
-	return p.expression(bpAdditive)
+	return p.expression(setNumericValueExpression)
 }
 
 // parseElementIDFunction parses an <element_id function>. Area VEXP calls it.
@@ -295,14 +302,14 @@ func (p *parser) parseBindingVariableReference() (*ast.BindingVariableReference,
 // parsePathValueExpression parses a <path value expression>: path value
 // primaries joined by ||. Areas BNUM and VEXP call it.
 func (p *parser) parsePathValueExpression() (ast.ValueExpression, error) {
-	return p.expression(bpConcatenation)
+	return p.expression(setStringValueExpression)
 }
 
 // parsePathValueConcatenation parses a <path value concatenation>: a path
 // value expression, ||, and a path value primary. It is a path value
 // expression whose last operator is ||.
 func (p *parser) parsePathValueConcatenation() (ast.ValueExpression, error) {
-	return p.concatenation(p.parsePathValueExpression)
+	return p.concatenation()
 }
 
 // parsePathValueExpression1 parses a <path value expression 1>, which is a
@@ -317,15 +324,15 @@ func (p *parser) parsePathValuePrimary() (ast.ValueExpression, error) {
 	return p.valueExpressionPrimary()
 }
 
-// concatenation reads a value expression with parse and requires its top
-// operator to be ||, as <path value concatenation> and <list concatenation>
-// are.
-func (p *parser) concatenation(parse func() (ast.ValueExpression, error)) (ast.ValueExpression, error) {
-	e, err := parse()
+// concatenation reads a <path value concatenation> or <list concatenation>:
+// an expression in the string value expression set, built at the level of ||.
+// A primary, a parenthesized concatenation among them, is not one.
+func (p *parser) concatenation() (ast.ValueExpression, error) {
+	e, level, err := p.expressionAt(setStringValueExpression)
 	if err != nil {
 		return nil, err
 	}
-	if b, ok := e.(*ast.BinaryExpression); !ok || b.Operator != "||" {
+	if level != bpConcatenation {
 		return nil, p.unexpected(quoteSymbol("||"))
 	}
 	return e, nil
@@ -413,14 +420,14 @@ func (p *parser) parsePathElementListStep() (*ast.PathElementListStep, error) {
 // parseListValueExpression parses a <list value expression>: list primaries
 // joined by ||. Areas BNUM, QLIN and VEXP call it.
 func (p *parser) parseListValueExpression() (ast.ValueExpression, error) {
-	return p.expression(bpConcatenation)
+	return p.expression(setStringValueExpression)
 }
 
 // parseListConcatenation parses a <list concatenation>: a list value
 // expression, ||, and a list primary. It is a list value expression whose last
 // operator is ||.
 func (p *parser) parseListConcatenation() (ast.ValueExpression, error) {
-	return p.concatenation(p.parseListValueExpression)
+	return p.concatenation()
 }
 
 // parseListValueExpression1 parses a <list value expression 1>, which is a
@@ -569,7 +576,7 @@ func (p *parser) parseTrimListFunction() (*ast.TrimListFunction, error) {
 	if _, err := p.expectSymbol(","); err != nil {
 		return nil, err
 	}
-	count, err := p.expression(bpAdditive)
+	count, err := p.expression(setNumericValueExpression)
 	if err != nil {
 		return nil, err
 	}
@@ -661,7 +668,7 @@ func (p *parser) parseListElementList() (*ast.ListElementList, error) {
 
 // parseListElement parses a <list element>, which is a <value expression>.
 func (p *parser) parseListElement() (ast.ValueExpression, error) {
-	return p.expression(bpDisjunction)
+	return p.expression(setValueExpression)
 }
 
 // parseRecordConstructor parses a <record constructor>: an optional RECORD,
@@ -718,7 +725,7 @@ func (p *parser) parseField() (*ast.Field, error) {
 	if _, err := p.expectSymbol(":"); err != nil {
 		return nil, err
 	}
-	value, err := p.expression(bpDisjunction)
+	value, err := p.expression(setValueExpression)
 	if err != nil {
 		return nil, err
 	}

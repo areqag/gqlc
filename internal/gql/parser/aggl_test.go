@@ -428,6 +428,7 @@ func TestParsePathValueExpression(t *testing.T) {
 			      Name: "q"
 			      Form: regular
 		`},
+		{name: "a sum is not one", src: "p + q", err: `1:6: syntax error: found end of input`},
 		{name: "primary alone", src: "p", err: `1:2: syntax error: found end of input, expected "||"`},
 	})
 	testProduction(t, (*parser).parsePathValueExpression1, []productionCase{
@@ -589,6 +590,8 @@ func TestParseListValueExpression(t *testing.T) {
 			        Name: "n"
 			        Form: regular
 		`},
+		{name: "a sum is not one", src: "l + m", err: `1:6: syntax error: found end of input`},
+		{name: "the right operand of || is a list primary", src: "l || m + n", err: `1:8: syntax error: found "+"`},
 		{name: "not a comparison", src: "l = m", err: `1:3: syntax error: found "=", expected end of input`},
 	})
 	testProduction(t, (*parser).parseListConcatenation, []productionCase{
