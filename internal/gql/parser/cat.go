@@ -55,8 +55,7 @@ func (p *parser) parseCallCatalogModifyingProcedureStatement() (*ast.CallCatalog
 
 // parsePrimitiveCatalogModifyingStatement parses a <primitive catalog-modifying
 // statement>. primitiveAhead decides which of the six statements opens here;
-// the graph type statements go to area STMT, and the schema and graph
-// statements are not written.
+// the graph type statements go to area STMT.
 func (p *parser) parsePrimitiveCatalogModifyingStatement() (ast.PrimitiveCatalogModifyingStatement, error) {
 	which, err := p.primitiveAhead()
 	if err != nil {
@@ -68,13 +67,13 @@ func (p *parser) parsePrimitiveCatalogModifyingStatement() (ast.PrimitiveCatalog
 	case "drop graph type statement":
 		return widen[ast.PrimitiveCatalogModifyingStatement](p.parseDropGraphTypeStatement())
 	case "create schema statement":
-		return nil, p.unimplemented("create schema statement")
+		return widen[ast.PrimitiveCatalogModifyingStatement](p.parseCreateSchemaStatement())
 	case "drop schema statement":
-		return nil, p.unimplemented("drop schema statement")
+		return widen[ast.PrimitiveCatalogModifyingStatement](p.parseDropSchemaStatement())
 	case "create graph statement":
-		return nil, p.unimplemented("create graph statement")
+		return widen[ast.PrimitiveCatalogModifyingStatement](p.parseCreateGraphStatement())
 	}
-	return nil, p.unimplemented("drop graph statement")
+	return widen[ast.PrimitiveCatalogModifyingStatement](p.parseDropGraphStatement())
 }
 
 // primitiveAhead reads ahead from the CREATE or DROP at the current token,
@@ -150,18 +149,458 @@ func (p *parser) atGraphTypeNameAhead(n int) bool {
 	return isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, ".")
 }
 
-// parseBindingTableReference parses a <binding table reference>. Area PROC
-// calls it.
-func (p *parser) parseBindingTableReference() (ast.BindingTableReference, error) {
-	return nil, p.unimplemented("binding table reference")
+// parseCreateSchemaStatement parses a <create schema statement>.
+func (p *parser) parseCreateSchemaStatement() (*ast.CreateSchemaStatement, error) {
+	t, err := p.expectKeywords("CREATE", "SCHEMA")
+	if err != nil {
+		return nil, err
+	}
+	stmt := &ast.CreateSchemaStatement{Pos: t.pos}
+	if stmt.IfNotExists, err = p.ifNotExists(); err != nil {
+		return nil, err
+	}
+	if stmt.Schema, err = p.parseCatalogSchemaParentAndName(); err != nil {
+		return nil, err
+	}
+	return stmt, nil
 }
 
-// parseGraphReference parses a <graph reference>. Area STMT calls it.
+// parseDropSchemaStatement parses a <drop schema statement>.
+func (p *parser) parseDropSchemaStatement() (*ast.DropSchemaStatement, error) {
+	t, err := p.expectKeywords("DROP", "SCHEMA")
+	if err != nil {
+		return nil, err
+	}
+	stmt := &ast.DropSchemaStatement{Pos: t.pos}
+	if stmt.IfExists, err = p.ifExists(); err != nil {
+		return nil, err
+	}
+	if stmt.Schema, err = p.parseCatalogSchemaParentAndName(); err != nil {
+		return nil, err
+	}
+	return stmt, nil
+}
+
+// parseCatalogSchemaParentAndName parses a <catalog schema parent and name>: an
+// <absolute directory path> (area REF) and a <schema name>. The directory path
+// takes every directory and solidus there is, which leaves the schema name the
+// last name, the one no solidus follows.
+//
+// A directory path always opens with a solidus, which is checked here, before
+// area REF is called, so that the refusal of anything else reads the same
+// whether or not area REF has landed.
+func (p *parser) parseCatalogSchemaParentAndName() (*ast.CatalogSchemaParentAndName, error) {
+	t := p.tok()
+	if !isSymbol(t, "/") {
+		return nil, p.unexpected(quoteSymbol("/"))
+	}
+	dir, err := p.parseAbsoluteDirectoryPath()
+	if err != nil {
+		return nil, err
+	}
+	name, err := p.parseSchemaName()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogSchemaParentAndName{Pos: t.pos, Directory: dir, Name: name}, nil
+}
+
+// parseCreateGraphStatement parses a <create graph statement>: CREATE, then
+// [PROPERTY] GRAPH [IF NOT EXISTS] or OR REPLACE [PROPERTY] GRAPH, the graph,
+// its type, open or of, and an optional source.
+func (p *parser) parseCreateGraphStatement() (*ast.CreateGraphStatement, error) {
+	stmt, err := p.createGraphHead()
+	if err != nil {
+		return nil, err
+	}
+	if stmt.Graph, err = p.parseCatalogGraphParentAndName(); err != nil {
+		return nil, err
+	}
+	if stmt.Open, stmt.Of, err = p.createdGraphType(); err != nil {
+		return nil, err
+	}
+	if p.atKeyword("AS") {
+		if stmt.Source, err = p.parseGraphSource(); err != nil {
+			return nil, err
+		}
+	}
+	return stmt, nil
+}
+
+// createGraphHead reads a <create graph statement> up to the graph: CREATE,
+// and [PROPERTY] GRAPH [IF NOT EXISTS] or OR REPLACE [PROPERTY] GRAPH.
+func (p *parser) createGraphHead() (*ast.CreateGraphStatement, error) {
+	t, err := p.expectKeyword("CREATE")
+	if err != nil {
+		return nil, err
+	}
+	stmt := &ast.CreateGraphStatement{Pos: t.pos}
+	if p.acceptKeyword("OR") {
+		if _, err := p.expectKeyword("REPLACE"); err != nil {
+			return nil, err
+		}
+		stmt.OrReplace = true
+	}
+	if stmt.Property, err = p.propertyGraph(); err != nil {
+		return nil, err
+	}
+	if !stmt.OrReplace {
+		if stmt.IfNotExists, err = p.ifNotExists(); err != nil {
+			return nil, err
+		}
+	}
+	return stmt, nil
+}
+
+// createdGraphType reads the type of a <create graph statement>: an <open
+// graph type> or an <of graph type>, of which exactly one is returned. Past a
+// <typed>, ANY decides between them.
+func (p *parser) createdGraphType() (*ast.OpenGraphType, ast.OfGraphType, error) {
+	n := p.typedAhead()
+	switch {
+	case p.peekKeyword(n, "ANY"):
+		open, err := p.parseOpenGraphType()
+		return open, nil, err
+	case p.ofGraphTypeAhead(n):
+		of, err := p.parseOfGraphType()
+		return nil, of, err
+	case n == 0:
+		return nil, nil, p.unexpected(production("open graph type"), production("of graph type"))
+	}
+	return nil, nil, p.unexpectedAhead(n, "ANY", "PROPERTY", "GRAPH", quoteSymbol("{"), production("graph type reference"))
+}
+
+// parseOpenGraphType parses an <open graph type>: an optional <typed> (area
+// STMT), ANY, and an optional [PROPERTY] GRAPH.
+func (p *parser) parseOpenGraphType() (*ast.OpenGraphType, error) {
+	open := &ast.OpenGraphType{Pos: p.pos()}
+	switch n := p.typedAhead(); {
+	case n == 0 && !p.atKeyword("ANY"):
+		return nil, p.unexpected(quoteSymbol("::"), "TYPED", "ANY")
+	case !p.peekKeyword(n, "ANY"):
+		return nil, p.unexpectedAhead(n, "ANY")
+	case n > 0:
+		typed, err := p.parseTyped()
+		if err != nil {
+			return nil, err
+		}
+		open.Typed = typed
+	}
+	p.next() // ANY
+	if p.atKeyword("PROPERTY") || p.atKeyword("GRAPH") {
+		property, err := p.propertyGraph()
+		if err != nil {
+			return nil, err
+		}
+		open.Graph, open.Property = true, property
+	}
+	return open, nil
+}
+
+// parseOfGraphType parses an <of graph type>: a <graph type like graph> (area
+// STMT), or an optional <typed> and then a <graph type reference> (area REF) or
+// an optional [PROPERTY] GRAPH and a <nested graph type specification> (area
+// NEST).
+//
+// PROPERTY and GRAPH are non-reserved, so they can also name a graph type: they
+// are the keywords only before the left brace that opens the nested
+// specification, and otherwise the start of a graph type reference.
+func (p *parser) parseOfGraphType() (ast.OfGraphType, error) {
+	t := p.tok()
+	n := p.typedAhead()
+	if !p.ofGraphTypeAhead(n) {
+		if n == 0 {
+			return nil, p.unexpected(production("of graph type"))
+		}
+		return nil, p.unexpectedAhead(n, "PROPERTY", "GRAPH", quoteSymbol("{"), production("graph type reference"))
+	}
+	if n == 0 && p.atKeyword("LIKE") {
+		return widen[ast.OfGraphType](p.parseGraphTypeLikeGraph())
+	}
+	var typed *ast.Typed
+	if n > 0 {
+		var err error
+		if typed, err = p.parseTyped(); err != nil {
+			return nil, err
+		}
+	}
+	if m := p.nestedGraphTypeAhead(0); m >= 0 {
+		return widen[ast.OfGraphType](p.typedNestedGraphTypeSpecification(t.pos, typed, m))
+	}
+	ref, err := p.parseGraphTypeReference()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.TypedGraphTypeReference{Pos: t.pos, Typed: typed, Reference: ref}, nil
+}
+
+// typedNestedGraphTypeSpecification reads the rest of an <of graph type> that
+// starts at pos with typed, or with no <typed> when typed is nil: keywords
+// PROPERTY GRAPH, GRAPH or none, as nestedGraphTypeAhead counted them, and
+// the <nested graph type specification> (area NEST).
+func (p *parser) typedNestedGraphTypeSpecification(pos ast.Pos, typed *ast.Typed, keywords int) (*ast.TypedNestedGraphTypeSpecification, error) {
+	nested := &ast.TypedNestedGraphTypeSpecification{Pos: pos, Typed: typed, Graph: keywords > 0, Property: keywords > 1}
+	for range keywords {
+		p.next() // PROPERTY, GRAPH
+	}
+	spec, err := p.parseNestedGraphTypeSpecification()
+	if err != nil {
+		return nil, err
+	}
+	nested.Specification = spec
+	return nested, nil
+}
+
+// typedAhead returns how many tokens a <typed> at the current token takes: 1
+// for the double colon or TYPED, and 0 when there is none.
+func (p *parser) typedAhead() int {
+	if p.atSymbol("::") || p.atKeyword("TYPED") {
+		return 1
+	}
+	return 0
+}
+
+// ofGraphTypeAhead reports whether what stands n tokens ahead, past a <typed>
+// of n tokens, opens the rest of an <of graph type>: LIKE when there is no
+// <typed>, a nested graph type specification, or a graph type reference.
+func (p *parser) ofGraphTypeAhead(n int) bool {
+	return (n == 0 && p.peekKeyword(n, "LIKE")) || p.nestedGraphTypeAhead(n) >= 0 || p.catalogReferenceAhead(n)
+}
+
+// nestedGraphTypeAhead reports whether n tokens ahead stand an optional
+// [PROPERTY] GRAPH and the left brace of a <nested graph type specification>,
+// returning how many keywords come before the brace, or -1 when they do not.
+func (p *parser) nestedGraphTypeAhead(n int) int {
+	switch {
+	case p.peekSymbol(n, "{"):
+		return 0
+	case p.peekKeyword(n, "GRAPH") && p.peekSymbol(n+1, "{"):
+		return 1
+	case p.peekKeyword(n, "PROPERTY") && p.peekKeyword(n+1, "GRAPH") && p.peekSymbol(n+2, "{"):
+		return 2
+	}
+	return -1
+}
+
+// catalogReferenceAhead reports whether the token n places ahead can open a
+// reference to a catalog object, such as a <graph type reference>: an
+// identifier, a $$ parameter, or the / .. . HOME_SCHEMA and CURRENT_SCHEMA
+// that open a schema reference.
+func (p *parser) catalogReferenceAhead(n int) bool {
+	t := p.peek(n)
+	return t.kind == tokDelimited || t.kind == tokSubstitutedParameter ||
+		(t.kind == tokWord && !isReserved(t.text)) || opensNamedSchemaReference(t)
+}
+
+// parseGraphSource parses a <graph source>: AS COPY OF and a <graph expression>
+// (area STMT).
+func (p *parser) parseGraphSource() (*ast.GraphSource, error) {
+	t, err := p.expectKeywords("AS", "COPY", "OF")
+	if err != nil {
+		return nil, err
+	}
+	g, err := p.parseGraphExpression()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.GraphSource{Pos: t.pos, Graph: g}, nil
+}
+
+// parseDropGraphStatement parses a <drop graph statement>.
+func (p *parser) parseDropGraphStatement() (*ast.DropGraphStatement, error) {
+	t, err := p.expectKeyword("DROP")
+	if err != nil {
+		return nil, err
+	}
+	stmt := &ast.DropGraphStatement{Pos: t.pos}
+	if stmt.Property, err = p.propertyGraph(); err != nil {
+		return nil, err
+	}
+	if stmt.IfExists, err = p.ifExists(); err != nil {
+		return nil, err
+	}
+	if stmt.Graph, err = p.parseCatalogGraphParentAndName(); err != nil {
+		return nil, err
+	}
+	return stmt, nil
+}
+
+// propertyGraph consumes an optional PROPERTY and then GRAPH, and reports
+// whether PROPERTY was there.
+func (p *parser) propertyGraph() (bool, error) {
+	property := p.acceptKeyword("PROPERTY")
+	if _, err := p.expectKeyword("GRAPH"); err != nil {
+		return false, err
+	}
+	return property, nil
+}
+
+// ifNotExists consumes an optional IF NOT EXISTS, and reports whether it was
+// there.
+func (p *parser) ifNotExists() (bool, error) {
+	if !p.atKeyword("IF") {
+		return false, nil
+	}
+	if _, err := p.expectKeywords("IF", "NOT", "EXISTS"); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// ifExists consumes an optional IF EXISTS, and reports whether it was there.
+func (p *parser) ifExists() (bool, error) {
+	if !p.atKeyword("IF") {
+		return false, nil
+	}
+	if _, err := p.expectKeywords("IF", "EXISTS"); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// parseGraphReference parses a <graph reference>: HOME_GRAPH or
+// HOME_PROPERTY_GRAPH, a <catalog object parent reference> (area REF) and a
+// graph name, a delimited graph name alone, or a $$ <reference parameter
+// specification> (area REF). Area STMT calls it.
+//
+// A regular identifier alone is not a graph reference: where a graph
+// expression wants one, it is an <object name or binding variable>.
 func (p *parser) parseGraphReference() (ast.GraphReference, error) {
-	return nil, p.unimplemented("graph reference")
+	switch {
+	case p.atKeyword("HOME_GRAPH") || p.atKeyword("HOME_PROPERTY_GRAPH"):
+		return widen[ast.GraphReference](p.parseHomeGraph())
+	case p.catalogParentAhead() || p.tok().kind == tokDelimited:
+		return widen[ast.GraphReference](p.parseCatalogGraphParentAndName())
+	case p.tok().kind == tokSubstitutedParameter:
+		return widen[ast.GraphReference](p.parseReferenceParameterSpecification())
+	}
+	return nil, p.unexpected(production("graph reference"))
 }
 
-// parseProcedureReference parses a <procedure reference>. Area QRES calls it.
+// parseCatalogGraphParentAndName parses a <catalog graph parent and name>: an
+// optional <catalog object parent reference> (area REF), and a <graph name>.
+func (p *parser) parseCatalogGraphParentAndName() (*ast.CatalogGraphParentAndName, error) {
+	pos, parent, name, err := p.catalogParentAndName("catalog graph parent and name", p.parseGraphName)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogGraphParentAndName{Pos: pos, Parent: parent, Name: name}, nil
+}
+
+// parseHomeGraph parses a <home graph>: HOME_GRAPH or HOME_PROPERTY_GRAPH.
+func (p *parser) parseHomeGraph() (*ast.HomeGraph, error) {
+	t := p.tok()
+	switch {
+	case isKeyword(t, "HOME_GRAPH"):
+		p.next()
+		return &ast.HomeGraph{Pos: t.pos}, nil
+	case isKeyword(t, "HOME_PROPERTY_GRAPH"):
+		p.next()
+		return &ast.HomeGraph{Pos: t.pos, Property: true}, nil
+	}
+	return nil, p.unexpected("HOME_GRAPH", "HOME_PROPERTY_GRAPH")
+}
+
+// parseBindingTableReference parses a <binding table reference>: a <catalog
+// object parent reference> (area REF) and a binding table name, a delimited
+// binding table name alone, or a $$ <reference parameter specification> (area
+// REF). Area PROC calls it.
+func (p *parser) parseBindingTableReference() (ast.BindingTableReference, error) {
+	switch {
+	case p.catalogParentAhead() || p.tok().kind == tokDelimited:
+		return widen[ast.BindingTableReference](p.parseCatalogBindingTableParentAndName())
+	case p.tok().kind == tokSubstitutedParameter:
+		return widen[ast.BindingTableReference](p.parseReferenceParameterSpecification())
+	}
+	return nil, p.unexpected(production("binding table reference"))
+}
+
+// parseCatalogBindingTableParentAndName parses a <catalog binding table parent
+// and name>: an optional <catalog object parent reference> (area REF), and a
+// <binding table name>.
+func (p *parser) parseCatalogBindingTableParentAndName() (*ast.CatalogBindingTableParentAndName, error) {
+	pos, parent, name, err := p.catalogParentAndName("catalog binding table parent and name", p.parseBindingTableName)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogBindingTableParentAndName{Pos: pos, Parent: parent, Name: name}, nil
+}
+
+// parseProcedureReference parses a <procedure reference>: a <catalog procedure
+// parent and name>, or a $$ <reference parameter specification> (area REF).
+// Area QRES calls it.
 func (p *parser) parseProcedureReference() (ast.ProcedureReference, error) {
-	return nil, p.unimplemented("procedure reference")
+	switch {
+	case p.catalogParentAhead() || p.atIdentifier():
+		return widen[ast.ProcedureReference](p.parseCatalogProcedureParentAndName())
+	case p.tok().kind == tokSubstitutedParameter:
+		return widen[ast.ProcedureReference](p.parseReferenceParameterSpecification())
+	}
+	return nil, p.unexpected(production("procedure reference"))
+}
+
+// parseCatalogProcedureParentAndName parses a <catalog procedure parent and
+// name>: an optional <catalog object parent reference> (area REF), and a
+// <procedure name>.
+func (p *parser) parseCatalogProcedureParentAndName() (*ast.CatalogProcedureParentAndName, error) {
+	pos, parent, name, err := p.catalogParentAndName("catalog procedure parent and name", p.parseProcedureName)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogProcedureParentAndName{Pos: pos, Parent: parent, Name: name}, nil
+}
+
+// catalogParentAndName parses the optional <catalog object parent reference>
+// (area REF) and the name of one of the <catalog ... parent and name>
+// productions, the production named prod, whose name name reads. It returns
+// where the production starts.
+//
+// When neither a parent nor a name opens here, the refusal expects prod; once a
+// parent has been read, the name's own refusal names what is missing.
+func (p *parser) catalogParentAndName(prod string, name func() (*ast.Identifier, error)) (ast.Pos, ast.CatalogObjectParentReference, *ast.Identifier, error) {
+	pos := p.pos()
+	var parent ast.CatalogObjectParentReference
+	switch {
+	case p.catalogParentAhead():
+		var err error
+		if parent, err = p.parseCatalogObjectParentReference(); err != nil {
+			return pos, nil, nil, err
+		}
+	case !p.atIdentifier():
+		return pos, nil, nil, p.unexpected(production(prod))
+	}
+	n, err := name()
+	if err != nil {
+		return pos, nil, nil, err
+	}
+	return pos, parent, n, nil
+}
+
+// catalogParentAhead reports whether a <catalog object parent reference> opens
+// at the current token, where one may stand before the name of a catalog
+// object: the / .. . HOME_SCHEMA or CURRENT_SCHEMA that open a <schema
+// reference>, a $$ parameter followed by a solidus or a name, or an <object
+// name> followed by a period.
+//
+// A $$ parameter followed by anything else is a whole reference, a <reference
+// parameter specification>, where the production allows one: $$p( is the
+// procedure $$p and its arguments.
+func (p *parser) catalogParentAhead() bool {
+	t := p.tok()
+	switch {
+	case opensNamedSchemaReference(t):
+		return true
+	case t.kind == tokSubstitutedParameter:
+		next := p.peek(1)
+		return isSymbol(next, "/") || next.kind == tokDelimited || (next.kind == tokWord && !isReserved(next.text))
+	}
+	return p.atIdentifier() && p.peekSymbol(1, ".")
+}
+
+// opensNamedSchemaReference reports whether t opens a <schema reference> other
+// than a <reference parameter specification>: / .. . HOME_SCHEMA or
+// CURRENT_SCHEMA.
+func opensNamedSchemaReference(t token) bool {
+	return isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, ".") ||
+		isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA")
 }
