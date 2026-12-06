@@ -915,6 +915,10 @@ func TestTypeConnectingWindow(t *testing.T) {
 		{"DIRECTED EDGE TYPE CONNECTING (:TO)-[=>]->(b)", pattern},
 		{"DIRECTED EDGE TYPE CONNECTING (LABEL TO)-[=>]->(b)", pattern},
 		{"DIRECTED EDGE TYPE CONNECTING ({TO INT})-[=>]->(b)", pattern},
+		// UUID is not reserved, so TO UUID is identifier, identifier: only
+		// the parenthesis' first token, a brace, keeps this from the window
+		// (review of PR #3270, round 2, finding 2).
+		{"DIRECTED EDGE TYPE CONNECTING ({TO UUID})-[=>]->(b)", pattern},
 		{"DIRECTED EDGE TYPE CONNECTING (:A {a INT})<-[=>]-(b)", pattern},
 	} {
 		p, err := newParser([]byte(c.src), nil)

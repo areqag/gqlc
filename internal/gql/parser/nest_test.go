@@ -186,8 +186,13 @@ func TestElementReadsNoFurtherThanItsParse(t *testing.T) {
 // type pattern, or through area EDGE's parseEdgeTypeSpecification, which reads
 // it as a node type reference. Only the first reference is read differently;
 // everything after the arc is EDGE's edgeTypePatternEndpointsAfter on both.
-// An input both refuse is refused at the same position, in words that may
-// differ (parenthesizedElementType's decision).
+//
+// That holds for input both accept. Input both refuse may be refused at
+// another position as well as in other words, since a node type pattern and
+// a node type reference read a bad parenthesis differently
+// (parenthesizedElementType's decision); the refused rows pin each path's
+// error, so a change that moves either is seen. They are a record of the
+// shapes measured, not a census of where the two differ.
 func TestParenthesizedEdgeMatchesEdge(t *testing.T) {
 	for _, src := range []string{
 		"()-[:E]->()",
@@ -201,14 +206,26 @@ func TestParenthesizedEdgeMatchesEdge(t *testing.T) {
 		"(=> :A {p :: (:B)-[:E]->(c)})-[:E]->(b)",
 		"(IMPLIES)-[=>]->()",
 		"({})-[{}]->({})",
-		"(`a`)-[:E]->(b)",
-		"(a :L)-[:E]->(b)",
-		"(a)-[:E]->",
-		"(a)-[:E]-(b)",
 	} {
 		got := dumpOrError(t, src, (*parser).parseElementTypeSpecification)
 		want := dumpOrError(t, src, (*parser).parseEdgeTypeSpecification)
+		mustTrue(t, !strings.HasPrefix(want, "refused: "), "%q: EDGE refuses it: %s", src, want)
 		mustEqual(t, want, got, "%q", src)
+	}
+	for _, c := range []struct{ src, edge, nest string }{
+		// The same refusal.
+		{"(a :L)-[:E]->(b)", `1:2: syntax error: found "a", expected <node type filler>`, `1:2: syntax error: found "a", expected <node type filler>`},
+		{"(a)-[:E]->", `1:11: syntax error: found end of input, expected "("`, `1:11: syntax error: found end of input, expected "("`},
+		{"(a)-[:E]-(b)", `1:8: syntax error: found "]-", expected "]->"`, `1:8: syntax error: found "]-", expected "]->"`},
+		// Same position, other words.
+		{"(`a`)-[:E]->(b)", "1:2: syntax error: found \"`a`\", expected <node type filler>", "1:2: syntax error: found \"`a`\", expected <local node type alias>, <node type filler> or \")\""},
+		// Another position (review of PR #3270, round 2, finding 1).
+		{"(a b)-[:E]->(b)", `1:2: syntax error: found "a", expected <node type filler>`, `1:4: syntax error: found "b", expected <node type filler> or ")"`},
+		{"(LABEL LABEL x)-[:E]->(b)", `1:14: syntax error: found "x", expected ")"`, `1:2: syntax error: found "LABEL", expected <node type filler>`},
+		{"(a", `1:2: syntax error: found "a", expected <node type filler>`, `1:3: syntax error: found end of input, expected <node type filler> or ")"`},
+	} {
+		mustEqual(t, "refused: "+c.edge, dumpOrError(t, c.src, (*parser).parseEdgeTypeSpecification), "EDGE %q", c.src)
+		mustEqual(t, "refused: "+c.nest, dumpOrError(t, c.src, (*parser).parseElementTypeSpecification), "NEST %q", c.src)
 	}
 }
 
@@ -218,9 +235,7 @@ func dumpOrError[N ast.Node](t *testing.T, src string, parse func(*parser) (N, e
 	mustNoError(t, err)
 	n, err := parse(p)
 	if err = p.finish(err); err != nil {
-		var se *SyntaxError
-		mustErrorAs(t, err, &se)
-		return "refused at " + se.Pos.String()
+		return "refused: " + err.Error()
 	}
 	mustEqual(t, tokEOF, p.tok().kind, "%q: read whole", src)
 	return ast.Dump(n)

@@ -81,11 +81,14 @@ func (p *parser) parseElementTypeSpecification() (ast.ElementTypeSpecification, 
 // matching ) by lookahead before parsing either, lexed and buffered every
 // token to that ), or to the end of input when there is none, so a graph type
 // refused at its start still read all of its input first. The cost of the
-// decision is in the errors: a parenthesis that fails inside reports a node
-// type pattern's error, at the position a node type reference's would have
-// but possibly in other words. One that holds an alias and a filler and is
-// followed by an arc fails at the alias, as nodeTypeReference fails it
-// (TestParenthesizedElement, TestParenthesizedEdgeMatchesEdge).
+// decision is in the errors. Input an edge accepts gives the tree EDGE's own
+// parse gives, but a parenthesis that fails inside reports a node type
+// pattern's error, which may stand at another position, and in other words,
+// than the error a node type reference would have reported: (a b) fails at b
+// rather than at a, (LABEL LABEL x) at the first LABEL rather than at x. One
+// that holds an alias and a filler and is followed by an arc fails at the
+// alias, as nodeTypeReference fails it (TestParenthesizedElement,
+// TestParenthesizedEdgeMatchesEdge).
 func (p *parser) parenthesizedElementType() (ast.ElementTypeSpecification, error) {
 	pos := p.pos()
 	n, err := p.parseNodeTypePattern()
