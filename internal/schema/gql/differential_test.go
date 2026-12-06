@@ -128,20 +128,6 @@ type divergence struct {
 
 // Reasons shared by several rows.
 const (
-	// The ISO parser follows the free BNF, in which a <relative directory
-	// path> reaches a solidus and directories only after two double periods
-	// or more: ../s/gt is not derivable (..s/gt is), and ../../s/gt is.
-	// GQL.g4 admits ../s/gt, and the corpus and loader tests spell a one-level
-	// climb that way. Whether gqlc keeps reading it is a parser question.
-	reasonRelativePath = "ISO's <relative directory path> admits no ../ before a single climb's directories; GQL.g4 does"
-
-	// UNDIRECTED EDGE ... CONNECTING (a TO b): TO is a <connector pointing
-	// right> and a <connector undirected> both. GQL.g4 takes its first
-	// alternative, so the pair is always directed and contradicts the kind
-	// (ErrEdgeKindArcMismatch); the ISO parser reads TO by the phrase's kind
-	// (internal/gql/parser/edge.go), so the edge is a consistently undirected
-	// one and is refused as that (ErrUndirectedEdge). The mismatch is an
-	// artefact of ANTLR's rule order: an ANTLR defect.
 	reasonPrescan = "ANTLR defect: its bracket-depth pre-scan refuses before the parser runs, so input that is not GQL from its first token is reported as too deep; the ISO parser reports the syntax error, and the pre-scan goes at cutover (ADR 0052 Phasing 3)"
 
 	// Invalid UTF-8 (bd gqlc-ie2fj.2.11). ANTLR's input stream turns a byte
@@ -157,15 +143,6 @@ const (
 
 // knownDivergences is keyed by input name, as the test names it.
 var knownDivergences = map[string]divergence{
-	"corpus/17-references/copy_of_relative_up.gql": {
-		antlr: "ErrReferenceOutsideCatalogue", iso: "syntax", reason: reasonRelativePath, bead: relativePathBead,
-	},
-	"corpus/17-references/copy_of_chain_climb.gql": {
-		antlr: "accept", iso: "syntax", reason: reasonRelativePath, bead: relativePathBead,
-	},
-	"corpus/17-references/sub/climber.gql": {
-		antlr: "ErrReferenceOutsideCatalogue", iso: "syntax", reason: reasonRelativePath, bead: relativePathBead,
-	},
 	"fuzz/FuzzGQLParse/gqlc-jjot2.31": {
 		antlr: "ErrNestingTooDeep", iso: "syntax", reason: reasonPrescan, bead: cutoverBead,
 	},
@@ -185,9 +162,8 @@ var knownDivergences = map[string]divergence{
 
 // The beads the rows name.
 const (
-	relativePathBead = "gqlc-ie2fj.2.23"
-	utf8Bead         = "gqlc-ie2fj.2.11"
-	cutoverBead      = "gqlc-ie2fj.4"
+	utf8Bead    = "gqlc-ie2fj.2.11"
+	cutoverBead = "gqlc-ie2fj.4"
 )
 
 // differentialInput is one input: a name, and how to run it on a pipeline.

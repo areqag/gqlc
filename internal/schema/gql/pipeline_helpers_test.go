@@ -2,9 +2,7 @@ package gql_test
 
 import (
 	"errors"
-	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/stretchr/testify/require"
 
@@ -40,15 +38,6 @@ func skipPending(t *testing.T, err error) {
 	}
 }
 
-// skipDivergence skips a test whose input is a known divergence of a parser
-// question still open (knownDivergences names the bead), on the ISO parser.
-func skipDivergence(t *testing.T, bead string) {
-	t.Helper()
-	if gql.UseISO {
-		t.Skipf("known divergence, open parser question %s", bead)
-	}
-}
-
 // errSyntax stands for "a syntax error" where a test names the error it wants.
 var errSyntax = errors.New("a syntax error")
 
@@ -77,24 +66,9 @@ func isoWant(want, iso error) error {
 }
 
 // requireDivergence checks an input with a knownDivergences row on the ISO
-// parser: a parser question still open is skipped, and an ANTLR defect must
-// give the ISO outcome the row records, the one the cutover keeps.
+// parser: it must give the ISO outcome the row records, the one the cutover
+// keeps.
 func requireDivergence(t *testing.T, row divergence, got schema.Schema, err error) {
 	t.Helper()
-	if row.bead != cutoverBead && row.bead != utf8Bead {
-		skipDivergence(t, row.bead)
-	}
 	require.Equal(t, row.iso, classify(got, err).class, "%s: %s", row.bead, row.reason)
-}
-
-// skipOneLevelClimb skips, on the ISO parser, a catalogue that spells a
-// one-level climb as ../s/gt, which the parser refuses pending
-// relativePathBead.
-func skipOneLevelClimb(t *testing.T, fsys fstest.MapFS) {
-	t.Helper()
-	for _, f := range fsys {
-		if i := strings.Index(string(f.Data), "COPY OF ../"); i >= 0 && !strings.HasPrefix(string(f.Data[i+len("COPY OF ../"):]), "../") {
-			skipDivergence(t, relativePathBead)
-		}
-	}
 }
