@@ -1710,7 +1710,7 @@ adding a schema fixture just for one test.
   `var_length_edge_property_projection`,
   `union_column_count_mismatch`, `union_column_name_mismatch`,
   `union_column_type_mismatch`,
-  `union_column_nullability_mismatch`,
+  `union_column_nullability_mismatch` (valid since 2026-12-06, R5 §4.3 amendment),
   `union_unknown_label_branch`, `part_binding_type_conflict`,
   `part_binding_type_conflict_edge`.
 
@@ -1886,7 +1886,7 @@ R5's out-of-scope table survives with revisions:
 | Unlabelled node with an empty candidate set from R3-widened touching edges | `ErrUnknownLabel` | (unchanged) |
 | Unlabelled node with a multi-candidate set that survives Phase B fixed-point | `ErrAmbiguousBinding` | (unchanged) |
 | Parameter Uses that do not unify | `ErrParameterTypeConflict` | (unchanged) |
-| UNION branches disagree on column count, names, types, or nullability | `ErrUnionColumnMismatch` | (unchanged; R6 exercises the mixed writes/reads column-count failure) |
+| UNION branches disagree on column count, names, or types (nullability widens since the 2026-12-06 R5 §4.3 amendment) | `ErrUnionColumnMismatch` | (unchanged; R6 exercises the mixed writes/reads column-count failure) |
 | Part K > 0 re-declares a carried variable with a conflicting labelled binding | `ErrPartBindingTypeConflict` | (unchanged) |
 | SET / REMOVE property on schema-unknown property | `ErrUnknownProperty` | **R6 (this stage)** |
 | SET / REMOVE labels with schema-undeclared label | `ErrUnknownLabel` | **R6 (this stage)** |
