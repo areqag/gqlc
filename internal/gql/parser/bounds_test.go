@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	gqlast "github.com/chibidi-io/gqlc/internal/gql/ast"
 	"github.com/chibidi-io/gqlc/internal/gql/parser"
 )
 
@@ -119,6 +120,40 @@ var depthRows = []boundRow{
 		base: 3, at: 8, found: `"|"`,
 	},
 	{
+		name: "postfix list types", prefix: "CREATE GRAPH TYPE g { (:A {p INT", unit: " LIST", suffix: "}) }",
+		base: 3, at: 1, found: `"LIST"`,
+	},
+	{
+		name: "postfix array types one per line", prefix: "CREATE GRAPH TYPE g {\n  (:A {p INT", unit: "\n    ARRAY", suffix: "\n  })\n}",
+		base: 3, at: 5, found: `"ARRAY"`,
+	},
+	{
+		name: "postfix group lists", prefix: "CREATE GRAPH TYPE g { (:A {p INT", unit: " GROUP LIST", suffix: "}) }",
+		base: 3, at: 1, found: `"GROUP"`,
+	},
+	{
+		// The max length bracket opens one below the lists before it, so it is
+		// the token past the bound.
+		name: "postfix lists with a bound and NOT NULL", prefix: "CREATE GRAPH TYPE g { (:A {p INT", unit: " LIST[2] NOT NULL", suffix: "}) }",
+		base: 3, at: 5, found: `"["`,
+	},
+	{
+		name: "postfix lists after a prefix list", prefix: "CREATE GRAPH TYPE g { (:A {p LIST", unit: " LIST", suffix: "}) }",
+		base: 3, at: 1, found: `"LIST"`,
+	},
+	{
+		name: "postfix lists after an angled list", prefix: "CREATE GRAPH TYPE g { (:A {p LIST<INT>", unit: " LIST", suffix: "}) }",
+		base: 3, at: 1, found: `"LIST"`,
+	},
+	{
+		name: "postfix lists of a union member", prefix: "CREATE GRAPH TYPE g { (:A {p INT | INT", unit: " LIST", suffix: "}) }",
+		base: 4, at: 1, found: `"LIST"`,
+	},
+	{
+		name: "postfix lists inside an angled list", prefix: "CREATE GRAPH TYPE g { (:A {p LIST<INT", unit: " LIST", suffix: ">}) }",
+		base: 4, at: 1, found: `"LIST"`,
+	},
+	{
 		name: "array types", prefix: "CREATE GRAPH TYPE g { (:A {p ", unit: "ARRAY<", mid: "INT", closing: ">[2]", suffix: "}) }",
 		base: 3, at: 5, found: `"<"`,
 	},
@@ -197,6 +232,79 @@ func TestMaxDepthFailsAtTheExactPosition(t *testing.T) {
 				checkBound(t, r, bound, parser.ErrTooDeep, opts)
 			})
 		}
+	}
+}
+
+// TestMaxDepthBoundsListNestingQuadratically pins what vcon.go's decision 5
+// bounds: each run of postfix lists counts from where it opens and gives its
+// levels back at its end, so runs inside nested LIST< > add up. k angle
+// brackets deep, at default bounds, a run may hold 125 - k lists (the prefix
+// opens 3 levels), so 64 brackets, each closing on the longest run it admits,
+// then one more run of 125 outside them, nest 64 + 5920 + 125 = 6109 lists on
+// one path: about MaxDepth²/2, not MaxDepth. One more list in the innermost
+// run fails with ErrTooDeep.
+func TestMaxDepthBoundsListNestingQuadratically(t *testing.T) {
+	const angles = 64
+	build := func(extra int) string {
+		var b strings.Builder
+		b.WriteString("CREATE GRAPH TYPE g { (:A {p ")
+		b.WriteString(strings.Repeat("LIST<", angles))
+		b.WriteString("INT")
+		for k := angles; k >= 1; k-- {
+			n := 125 - k
+			if k == angles {
+				n += extra
+			}
+			b.WriteString(strings.Repeat(" LIST", n))
+			b.WriteString(">")
+		}
+		b.WriteString(strings.Repeat(" LIST", 125))
+		b.WriteString("}) }")
+		return b.String()
+	}
+	prog, err := parser.ParseProgram([]byte(build(0)))
+	if err != nil {
+		t.Fatalf("the construction failed at the default MaxDepth: %v", err)
+	}
+	// Every list in the construction is the element type of the next, so the
+	// number of list types is the depth of the path they make.
+	if got := strings.Count(gqlast.Dump(prog), "ListValueType @"); got != 6109 {
+		t.Fatalf("the construction nests %d list types, want 6109", got)
+	}
+	if _, err := parser.ParseProgram([]byte(build(1))); !errors.Is(err, parser.ErrTooDeep) {
+		t.Fatalf("one more list in the innermost run: got %v, want ErrTooDeep", err)
+	}
+}
+
+// operatorChains are left-associative chains that the expression engine reads
+// in a loop. Each link wraps the chain so far one level deeper in the tree, as
+// a postfix list does, but MaxDepth does not count them (options.go): a long
+// OR or || chain is how generated programs are written, and counting it would
+// refuse them. A walker of an expression must take a left spine as deep as the
+// chain is long. The prefix opens two levels.
+var operatorChains = []struct{ name, prefix, unit, suffix string }{
+	{"property references", "INSERT (a {p: a", ".p", "})"},
+	{"concatenation", "INSERT (a {p: 'a'", " || 'a'", "})"},
+	{"addition", "INSERT (a {p: 1", " + 1", "})"},
+	{"disjunction", "INSERT (a {p: TRUE", " OR TRUE", "})"},
+}
+
+// TestMaxDepthDoesNotCountOperatorChains pins that decision: at MaxDepth(2),
+// the levels its prefix opens, a chain of 1000 links parses, and the same
+// chain with one parenthesis after it fails with ErrTooDeep, which shows the
+// prefix leaves no level spare.
+func TestMaxDepthDoesNotCountOperatorChains(t *testing.T) {
+	for _, c := range operatorChains {
+		t.Run(c.name, func(t *testing.T) {
+			chain := c.prefix + strings.Repeat(c.unit, 1000)
+			if _, err := parser.ParseProgram([]byte(chain+c.suffix), parser.MaxDepth(2)); err != nil {
+				t.Fatalf("a 1000-link chain failed at MaxDepth(2): %v", err)
+			}
+			past := chain + " = (1)" + c.suffix
+			if _, err := parser.ParseProgram([]byte(past), parser.MaxDepth(2)); !errors.Is(err, parser.ErrTooDeep) {
+				t.Fatalf("one parenthesis after the chain: got %v, want ErrTooDeep", err)
+			}
+		})
 	}
 }
 

@@ -21,7 +21,7 @@ import (
 // # Decisions
 //
 // ISO's BNF is ambiguous in four places here. Each is settled the way written
-// below, and vcon_test.go pins each decision:
+// below, and vcon_test.go pins each decision (bounds_test.go pins decision 5):
 //
 //  1. A list suffix binds tighter than a vertical bar: INT | STRING LIST is a
 //     union of INT and a list of STRING. The bare union form cannot take a
@@ -43,6 +43,26 @@ import (
 // are read and are then flattened (decision 2). Each bar counts one level of
 // nesting against MaxDepth, which keeps the recursion bounded. The cost is
 // that a bare union of more than MaxDepth components fails with ErrTooDeep.
+//
+// One more decision is about MaxDepth rather than the BNF:
+//
+//  5. Each postfix list counts one level against MaxDepth, reported at its
+//     list value type name, as each bar of a bare union does. INT LIST LIST
+//     nests a list in a list without a bracket: the parser reads the run in a
+//     loop, but the tree it builds is as deep as the run is long, and a
+//     recursive walker of the tree (Dump, lowering) recurses that deep (bd
+//     gqlc-ie2fj.5.3). The levels are held until the run ends, so a run that
+//     opens d deep fails at its list past MaxDepth - d, and a list's max
+//     length bracket opens one below the lists before it. They are not held
+//     past the run: in LIST<INT LIST> LIST each run counts from where it
+//     opens, so no single run or bracket passes MaxDepth but their sum can.
+//     Runs inside nested angle brackets add up: k brackets deep, a run may be
+//     MaxDepth - k long, so a list type nests at most about MaxDepth²/2 deep,
+//     6109 lists on one path at the default (bounds_test.go). Carrying a
+//     run's levels out through the brackets around it would make the bound
+//     MaxDepth; it is quadratic instead, which bounds a walker's recursion
+//     independently of the input's length. A left-associative operator chain
+//     is not counted at all; options.go says why.
 
 func init() {
 	registerValueTypeSuffix(valueTypeSuffix{
@@ -148,10 +168,8 @@ func (p *parser) parseListValueType() (*ast.ListValueType, error) {
 	}
 	// LIST LIST is a list of lists: the first LIST is the element type of a
 	// postfix list.
-	for p.atListValueTypeName() {
-		if l, err = p.listValueTypeSuffix(l); err != nil {
-			return nil, err
-		}
+	if p.atListValueTypeName() {
+		return p.listValueTypeSuffix(l)
 	}
 	return l, nil
 }
@@ -169,16 +187,41 @@ func (p *parser) postfixListValueType() (*ast.ListValueType, error) {
 	return nil, p.unexpected(production("list value type name"))
 }
 
-// listValueTypeSuffix reads a postfix <list value type> whose element type,
-// left, has been read: the list value type name and the rest. Area VPRE
-// registers it as a suffix of <value type>, opened where atListValueTypeName
-// holds.
+// listValueTypeSuffix reads the run of postfix <list value type>s that
+// follows left, an element type already read: each a list value type name and
+// the rest, and each the element type of the next. It is called where
+// atListValueTypeName holds, and area VPRE registers it as a suffix of <value
+// type>. Each list of the run counts one level against MaxDepth, reported at
+// its name and held until the run ends (decision 5).
 func (p *parser) listValueTypeSuffix(left ast.ValueType) (*ast.ListValueType, error) {
-	name, err := p.parseListValueTypeName()
-	if err != nil {
-		return nil, err
+	held := 0
+	defer func() {
+		for range held {
+			p.ascend()
+		}
+	}()
+	for {
+		at := p.tok()
+		name, err := p.parseListValueTypeName()
+		if err != nil {
+			return nil, err
+		}
+		l, err := p.listValueTypeTail(&ast.ListValueType{Pos: left.Position(), Name: name, ElementType: left, Postfix: true})
+		if err != nil {
+			return nil, err
+		}
+		// Counted after the tail, so the tail's max length bracket opens at
+		// the depth the list does: the bracket is the list's own, not a level
+		// below it.
+		if err := p.descend(at); err != nil {
+			return nil, err
+		}
+		held++
+		if !p.atListValueTypeName() {
+			return l, nil
+		}
+		left = l
 	}
-	return p.listValueTypeTail(&ast.ListValueType{Pos: left.Position(), Name: name, ElementType: left, Postfix: true})
 }
 
 // listValueTypeTail reads what ends every form of <list value type>: the
