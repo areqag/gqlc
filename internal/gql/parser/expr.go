@@ -49,6 +49,12 @@ const (
 	// NULL = b, the left operand of the second operator is a predicate, which a
 	// <comparison predicand> is not.
 	bpComparison
+	// bpReferenceValue is the keyword forms of a <reference value
+	// expression>, [ PROPERTY ] GRAPH and [ BINDING ] TABLE, which area VEXP
+	// registers. Each is a <common value expression> and no operator's operand
+	// but a comparison's: GRAPH g = GRAPH h is a comparison, and GRAPH g || x
+	// and NOT TABLE t are errors.
+	bpReferenceValue
 	// bpConcatenation is ||: <character string concatenation>, <byte string
 	// concatenation>, <list concatenation>, <path value concatenation>.
 	bpConcatenation
@@ -138,9 +144,13 @@ var (
 	// string value expression>, <list value expression> and <path value
 	// expression>: a concatenation or a primary, never a sum.
 	setStringValueExpression = setNumericPrimary | levels(bpConcatenation)
+	// setCommonValueExpression is <common value expression>: a numeric,
+	// string, datetime, duration, list or path value expression, a <record
+	// expression>, or a <reference value expression>.
+	setCommonValueExpression = setNumericValueExpression | setStringValueExpression | levels(bpReferenceValue)
 	// setComparisonPredicand is <comparison predicand>: a <common value
 	// expression> or a <boolean predicand>, never a predicate.
-	setComparisonPredicand = setNumericValueExpression | setStringValueExpression | setBooleanPredicand
+	setComparisonPredicand = setCommonValueExpression | setBooleanPredicand
 	// setBooleanPrimary is <boolean primary>: a <predicate> or a <boolean
 	// predicand>, never a sum, a concatenation or a parenthesized one.
 	setBooleanPrimary = setBooleanPredicand | levels(bpComparison)
