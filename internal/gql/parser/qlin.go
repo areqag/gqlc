@@ -72,6 +72,25 @@ func (p *parser) parseCompositeQueryExpression() (*ast.CompositeQueryExpression,
 	if err != nil {
 		return nil, err
 	}
+	return p.compositeQueryExpressionAfter(pos, primary)
+}
+
+// compositeQueryStatementAfter finishes a <composite query statement> at pos
+// whose first <composite query primary> has been read. Area PROC calls it,
+// once it has read the statements a query shares with a data-modifying
+// statement (bd gqlc-ie2fj.6.18).
+func (p *parser) compositeQueryStatementAfter(pos ast.Pos, primary ast.LinearQueryStatement) (*ast.CompositeQueryStatement, error) {
+	expr, err := p.compositeQueryExpressionAfter(pos, primary)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CompositeQueryStatement{Pos: pos, Expression: expr}, nil
+}
+
+// compositeQueryExpressionAfter finishes a <composite query expression> at pos
+// whose first primary has been read: any number of query conjunctions, each
+// followed by a primary.
+func (p *parser) compositeQueryExpressionAfter(pos ast.Pos, primary ast.LinearQueryStatement) (*ast.CompositeQueryExpression, error) {
 	expr := &ast.CompositeQueryExpression{Pos: pos, Primary: primary}
 	for p.atQueryConjunction() {
 		conj, err := p.parseQueryConjunction()
@@ -295,14 +314,24 @@ func (p *parser) parseAmbientLinearQueryStatement() (ast.AmbientLinearQueryState
 	if p.atSymbol("{") {
 		return widen[ast.AmbientLinearQueryStatement](p.parseNestedQuerySpecification())
 	}
-	stmt := &ast.AmbientLinearQueryAndPrimitiveResult{Pos: p.pos()}
+	pos := p.pos()
+	var simple *ast.SimpleLinearQueryStatement
 	if p.atSimpleQueryStatement() {
 		s, err := p.parseSimpleLinearQueryStatement()
 		if err != nil {
 			return nil, err
 		}
-		stmt.Statement = s
+		simple = s
 	}
+	return widen[ast.AmbientLinearQueryStatement](p.ambientLinearQueryAfter(pos, simple))
+}
+
+// ambientLinearQueryAfter finishes the second alternative of an <ambient
+// linear query statement> at pos, whose <simple linear query statement>, nil
+// when there is none, has been read: a <primitive result statement> must
+// follow. Area PROC calls it (bd gqlc-ie2fj.6.18).
+func (p *parser) ambientLinearQueryAfter(pos ast.Pos, simple *ast.SimpleLinearQueryStatement) (*ast.AmbientLinearQueryAndPrimitiveResult, error) {
+	stmt := &ast.AmbientLinearQueryAndPrimitiveResult{Pos: pos, Statement: simple}
 	if !p.atPrimitiveResultStatement() {
 		if stmt.Statement == nil {
 			return nil, p.unexpected(production("simple query statement"), production("primitive result statement"),
