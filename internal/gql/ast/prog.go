@@ -194,6 +194,17 @@ func (t SessionResetTarget) String() string {
 // alternative was written. All records an ALL before PARAMETERS or
 // CHARACTERISTICS, Property a PROPERTY before GRAPH, and Keyword a PARAMETER
 // before a parameter, which Parameter then holds.
+//
+// gqlc's decision (bd gqlc-ie2fj.6.1.1): the six-alternative choice stays one
+// struct with a Target enum rather than a sealed interface. Every alternative
+// is keywords but one, so six node types would carry almost no fields between
+// them, and the flat shape is lossless, as IsOrColon and Typed are. The cost is
+// that the struct can hold states ISO cannot spell, such as All with
+// ResetSchema or Parameter with ResetGraph. The parser never builds one: it
+// sets All only with ResetParameters or ResetCharacteristics, Property only
+// with ResetGraph, and Keyword and Parameter only with ResetParameter, and
+// TestParseSessionResetArguments pins the whole tree of every alternative. A
+// consumer may rely on that and switch on Target alone.
 type SessionResetArguments struct {
 	Pos
 	Target    SessionResetTarget

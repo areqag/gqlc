@@ -62,6 +62,16 @@ type parser struct {
 	// (parenthesizedPrimary), so this is how a node built on the expression
 	// finds its first token (startOf), and how a rule tells (a) from a.
 	parenStart map[ast.ValueExpression]ast.Pos
+
+	// queryInBraces holds queryStatementInBraces's answer for each bracket its
+	// scans have closed, or reached the end of input in, by the offset of the
+	// bracket. Area PRED keeps it (pred.go), so a nested EXISTS reads no text
+	// an enclosing one has scanned.
+	queryInBraces map[int]bool
+
+	// peeks counts calls to peek, for tests that hold a lookahead to a bounded
+	// number of looks per token.
+	peeks int
 }
 
 func newParser(src []byte, opts []Option) (*parser, error) {
@@ -88,6 +98,7 @@ func (p *parser) finish(err error) error {
 // matches nothing. Once it is the current token, the parse has reached it: it
 // becomes the parse's error, and the cursor reports end of input from then on.
 func (p *parser) peek(n int) token {
+	p.peeks++
 	for len(p.buf) <= n {
 		p.buf = append(p.buf, p.lx.next())
 	}

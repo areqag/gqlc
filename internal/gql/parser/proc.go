@@ -705,6 +705,9 @@ func (p *parser) parseBindingTableExpression() (ast.BindingTableExpression, erro
 	case isSymbol(t, "{") && !p.recordAhead():
 		return widen[ast.BindingTableExpression](p.parseNestedBindingTableQuerySpecification())
 	case isKeyword(t, "VARIABLE"), isSymbol(t, "("):
+		// The fall-through below reads these too (VARIABLE is reserved, and a
+		// parenthesis is no word), so this case only names them; it is kept
+		// as documentation (bd gqlc-ie2fj.6.2.1).
 		return widen[ast.BindingTableExpression](p.parseObjectExpressionPrimary())
 	case p.atCatalogReference():
 		return widen[ast.BindingTableExpression](p.parseBindingTableReference())

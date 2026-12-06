@@ -245,18 +245,15 @@ func (p *parser) createdGraphName() (*ast.CatalogGraphParentAndName, error) {
 // graphNameThenTypeAhead reports whether a graph name can stand n tokens ahead
 // with the created graph's type after it: the name is not the [PROPERTY] GRAPH
 // that opens a nested graph type specification, and what follows it opens an
-// <open graph type> or an <of graph type>.
+// <open graph type> or an <of graph type>, as createdGraphType decides it
+// (createdGraphTypeAhead), so the parent split and the type parser cannot
+// disagree (bd gqlc-ie2fj.2.26; TestGraphNameThenTypeMatchesCreatedGraphType).
 func (p *parser) graphNameThenTypeAhead(n int) bool {
 	if p.nestedGraphTypeAhead(n) > 0 {
 		return false
 	}
-	n++
-	typed := p.peekSymbol(n, "::") || p.peekKeyword(n, "TYPED")
-	if typed {
-		n++
-	}
-	return p.peekKeyword(n, "ANY") || (!typed && p.peekKeyword(n, "LIKE")) ||
-		p.nestedGraphTypeAhead(n) >= 0 || p.catalogReferenceAhead(n)
+	_, open, of := p.createdGraphTypeAhead(n + 1)
+	return open || of
 }
 
 // createGraphHead reads a <create graph statement> up to the graph: CREATE,
@@ -288,18 +285,28 @@ func (p *parser) createGraphHead() (*ast.CreateGraphStatement, error) {
 // graph type> or an <of graph type>, of which exactly one is returned. Past a
 // <typed>, ANY decides between them.
 func (p *parser) createdGraphType() (*ast.OpenGraphType, ast.OfGraphType, error) {
-	n := p.typedAhead()
+	n, open, of := p.createdGraphTypeAhead(0)
 	switch {
-	case p.peekKeyword(n, "ANY"):
-		open, err := p.parseOpenGraphType()
-		return open, nil, err
-	case p.ofGraphTypeAhead(n):
+	case open:
+		t, err := p.parseOpenGraphType()
+		return t, nil, err
+	case of:
 		of, err := p.parseOfGraphType()
 		return nil, of, err
 	case n == 0:
 		return nil, nil, p.unexpected(production("open graph type"), production("of graph type"))
 	}
 	return nil, nil, p.unexpectedAhead(n, "ANY", "PROPERTY", "GRAPH", quoteSymbol("{"), production("graph type reference"))
+}
+
+// createdGraphTypeAhead looks at the type of a <create graph statement> that
+// opens n tokens ahead: it returns how many tokens its <typed> takes, and
+// whether ANY after that opens an <open graph type> or the rest opens an <of
+// graph type>. createdGraphType and graphNameThenTypeAhead both decide by it.
+func (p *parser) createdGraphTypeAhead(n int) (typed int, open, of bool) {
+	typed = p.typedAt(n)
+	open = p.peekKeyword(n+typed, "ANY")
+	return typed, open, !open && p.ofGraphTypeAt(n+typed, typed > 0)
 }
 
 // parseOpenGraphType parses an <open graph type>: an optional <typed> (area
@@ -386,17 +393,29 @@ func (p *parser) typedNestedGraphTypeSpecification(pos ast.Pos, typed *ast.Typed
 // typedAhead returns how many tokens a <typed> at the current token takes: 1
 // for the double colon or TYPED, and 0 when there is none.
 func (p *parser) typedAhead() int {
-	if p.atSymbol("::") || p.atKeyword("TYPED") {
+	return p.typedAt(0)
+}
+
+// typedAt returns how many tokens a <typed> n tokens ahead takes: 1 for the
+// double colon or TYPED, and 0 when there is none.
+func (p *parser) typedAt(n int) int {
+	if p.peekSymbol(n, "::") || p.peekKeyword(n, "TYPED") {
 		return 1
 	}
 	return 0
 }
 
 // ofGraphTypeAhead reports whether what stands n tokens ahead, past a <typed>
-// of n tokens, opens the rest of an <of graph type>: LIKE when there is no
-// <typed>, a nested graph type specification, or a graph type reference.
+// of n tokens, opens the rest of an <of graph type> (ofGraphTypeAt).
 func (p *parser) ofGraphTypeAhead(n int) bool {
-	return (n == 0 && p.peekKeyword(n, "LIKE")) || p.nestedGraphTypeAhead(n) >= 0 || p.catalogReferenceAhead(n)
+	return p.ofGraphTypeAt(n, n > 0)
+}
+
+// ofGraphTypeAt reports whether what stands n tokens ahead opens the rest of
+// an <of graph type>, after a <typed> when typed is set: LIKE when there is no
+// <typed>, a nested graph type specification, or a graph type reference.
+func (p *parser) ofGraphTypeAt(n int, typed bool) bool {
+	return (!typed && p.peekKeyword(n, "LIKE")) || p.nestedGraphTypeAhead(n) >= 0 || p.catalogReferenceAhead(n)
 }
 
 // nestedGraphTypeAhead reports whether n tokens ahead stand an optional

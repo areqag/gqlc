@@ -200,6 +200,11 @@ func TestParseCharacterStringLiteral(t *testing.T) {
 		{name: "surrogate", src: `'\uD800'`, err: `1:2: syntax error: escape in a character string literal denotes no character: found "\\uD800"`},
 		{name: "past Unicode", src: `'\U110000'`, err: `1:2: syntax error: escape in a character string literal denotes no character: found "\\U110000"`},
 		{name: "escape position counts code points", src: "'é\\z'", err: `1:3: syntax error: unrecognised escape in a character string literal: found "\\z"`},
+		// Found ends with the escaped character, not inside it (bd
+		// gqlc-ie2fj.6.15.1).
+		{name: "escape of a two-byte character", src: `'\é'`, err: `1:2: syntax error: unrecognised escape in a character string literal: found "\\é"`},
+		{name: "escape of a four-byte character", src: "'a\\\U0001F600'", err: `1:3: syntax error: unrecognised escape in a character string literal: found "\\😀"`},
+		{name: "a broken byte after an escape is the lexer's", src: "'\\\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
 		{name: "escape on a later line", src: "\n  'a\\z'", err: `2:5: syntax error: unrecognised escape in a character string literal: found "\\z"`},
 		{name: "unclosed", src: "'abc", err: `1:1: syntax error: string literal is not closed on its line: found "'"`},
 		{name: "line break", src: "'a\nb'", err: `1:1: syntax error: string literal is not closed on its line: found "'"`},
@@ -495,7 +500,7 @@ func TestISO8601Duration(t *testing.T) {
 		"P1Y":            ym("1", ""),
 		"P2M":            ym("", "2"),
 		"P1Y2M":          ym("1", "2"),
-		"p-1y-2m":        ym("-1", "-2"),
+		"P-1Y-2M":        ym("-1", "-2"),
 		"P1_0Y":          ym("10", ""),
 		"PT":             dt("", "", "", ""),
 		"P3DT":           dt("3", "", "", ""),
@@ -504,7 +509,6 @@ func TestISO8601Duration(t *testing.T) {
 		"PT6S":           dt("", "", "", "6"),
 		"PT6.25S":        dt("", "", "", "6.25"),
 		"P1DT-2H3M-4S":   dt("1", "-2", "3", "-4"),
-		"pt1h":           dt("", "1", "", ""),
 		"P1D":            nil, // days need the T
 		"P1M1Y":          nil, // years come first
 		"P1Y1D":          nil, // the forms do not mix
@@ -518,6 +522,15 @@ func TestISO8601Duration(t *testing.T) {
 		"1Y":             nil,
 		"":               nil,
 		"P1Y2M3DT4H5M6S": nil, // ISO 8601 allows it; GQL's BNF spells no such form
+		// The designators are upper case only (bd gqlc-ie2fj.6.15.2): they
+		// are characters of a string's value, where the lexer's case rule for
+		// key words does not reach.
+		"p-1y-2m": nil,
+		"pt1h":    nil,
+		"p1y":     nil,
+		"P1y":     nil,
+		"PT1h":    nil,
+		"Pt1H":    nil,
 	} {
 		mustEqual(t, want, iso8601Duration(s), "%q", s)
 	}

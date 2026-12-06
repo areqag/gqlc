@@ -750,8 +750,15 @@ func (p *parser) parseDurationString() (*ast.DurationString, error) {
 // iso8601Duration reads s as an <iso8601 years and months> or an <iso8601 days
 // and time>, the whole of it, and returns nil when it is neither. The BNF
 // defines both and names them in no other production: a duration string's
-// value is the place they describe. The designators P, T, Y, M, D, H and S
-// match in either case, as the lexer matches a numeric literal's E and suffix.
+// value is the place they describe.
+//
+// The designators P, T, Y, M, D, H and S match in upper case only (bd
+// gqlc-ie2fj.6.15.2). The lexer folds the case of a key word, a numeric
+// literal's E and its suffix, which are letters of tokens; a designator is a
+// character of a string's value, where that rule does not reach, and the BNF
+// spells each one upper case. ISO8601 is a claim a consumer may trust, so it is
+// made only for the spelling the BNF gives: 'p1y' is still a duration string,
+// with ISO8601 nil. TestISO8601Duration pins it.
 func iso8601Duration(s string) *ast.ISO8601Duration {
 	for _, read := range []func(*iso8601Reader) (*ast.ISO8601Duration, bool){
 		(*iso8601Reader).iso8601YearsAndMonths,
@@ -773,9 +780,9 @@ type iso8601Reader struct {
 	i int
 }
 
-// designator moves past the designator c, in either case, when it is next.
+// designator moves past the designator c, upper case, when it is next.
 func (r *iso8601Reader) designator(c byte) bool {
-	if r.i < len(r.s) && (r.s[r.i] == c || r.s[r.i] == c+'a'-'A') {
+	if r.i < len(r.s) && r.s[r.i] == c {
 		r.i++
 		return true
 	}

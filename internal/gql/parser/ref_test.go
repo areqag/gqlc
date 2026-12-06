@@ -60,6 +60,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 1
+			    Solidus: true
 			  Schema: Identifier @1:4
 			    Name: "s"
 			    Form: regular
@@ -68,6 +69,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 1
+			    Solidus: true
 			    Path: SimpleDirectoryPath @1:4
 			      Directories: [1]
 			        [0] Identifier @1:4
@@ -81,6 +83,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 2
+			    Solidus: true
 			  Schema: Identifier @1:7
 			    Name: "s"
 			    Form: regular
@@ -89,6 +92,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 2
+			    Solidus: true
 			    Path: SimpleDirectoryPath @1:7
 			      Directories: [1]
 			        [0] Identifier @1:7
@@ -146,6 +150,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 4
+			    Solidus: true
 			    Path: SimpleDirectoryPath @1:13
 			      Directories: [1]
 			        [0] Identifier @1:13
@@ -159,6 +164,7 @@ func TestSchemaReference(t *testing.T) {
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 3
+			    Solidus: true
 			    Path: SimpleDirectoryPath @1:10
 			      Directories: [1]
 			        [0] Identifier @1:10
@@ -280,10 +286,12 @@ func TestRelativeDirectoryPath(t *testing.T) {
 		{name: "grandparent", src: "../../", want: `
 			RelativeDirectoryPath @1:1
 			  Parents: 2
+			  Solidus: true
 		`},
 		{name: "great-grandparent and directories", src: "../../../a/b/", want: `
 			RelativeDirectoryPath @1:1
 			  Parents: 3
+			  Solidus: true
 			  Path: SimpleDirectoryPath @1:10
 			    Directories: [2]
 			      [0] Identifier @1:10
@@ -297,14 +305,17 @@ func TestRelativeDirectoryPath(t *testing.T) {
 		// ISO's BNF, read literally, allows a solidus after a single double
 		// period only before another double period. gqlc reads it as allowing
 		// the solidus, and directories after it, after one double period too
-		// (bd gqlc-ie2fj.2.23, see relativeDirectoryPath).
+		// (bd gqlc-ie2fj.2.23, see relativeDirectoryPath). Solidus marks it, so
+		// ../ is told from .., ISO's spelling (bd gqlc-ie2fj.2.25).
 		{name: "parent and solidus", src: "../", want: `
 			RelativeDirectoryPath @1:1
 			  Parents: 1
+			  Solidus: true
 		`},
 		{name: "parent then directory", src: "../a/", want: `
 			RelativeDirectoryPath @1:1
 			  Parents: 1
+			  Solidus: true
 			  Path: SimpleDirectoryPath @1:4
 			    Directories: [1]
 			      [0] Identifier @1:4
@@ -554,6 +565,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 1
+			        Solidus: true
 			      Schema: Identifier @1:4
 			        Name: "s"
 			        Form: regular
@@ -568,6 +580,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 1
+			        Solidus: true
 			        Path: SimpleDirectoryPath @1:4
 			          Directories: [1]
 			            [0] Identifier @1:4
@@ -587,6 +600,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
+			        Solidus: true
 			      Schema: Identifier @1:7
 			        Name: "s"
 			        Form: regular
@@ -601,6 +615,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
+			        Solidus: true
 			        Path: SimpleDirectoryPath @1:7
 			          Directories: [1]
 			            [0] Identifier @1:7
@@ -620,6 +635,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 4
+			        Solidus: true
 			        Path: SimpleDirectoryPath @1:13
 			          Directories: [1]
 			            [0] Identifier @1:13
@@ -639,6 +655,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
+			        Solidus: true
 			      Schema: Identifier @1:7
 			        Name: "s"
 			        Form: regular

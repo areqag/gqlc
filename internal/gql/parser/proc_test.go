@@ -230,13 +230,23 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 			    Form: regular
 			  Initializer: OptTypedGraphInitializer @1:9
 			    Initializer: GraphInitializer @1:9
-		`, pending: []string{`1:11: ISO production <graph expression> is not implemented`}},
+			      Expression: Identifier @1:11
+			        Name: "h"
+			        Form: regular
+		`},
 		{name: "value", src: "value v = 1", want: `
 			ValueVariableDefinition @1:1
 			  Variable: Identifier @1:7
 			    Name: "v"
 			    Form: regular
-		`, pending: []string{`1:11: ISO production <value expression> is not implemented`}},
+			  Initializer: OptTypedValueInitializer @1:9
+			    Initializer: ValueInitializer @1:9
+			      Expression: ExactNumericLiteral @1:11
+			        NumberParts: NumberParts
+			          Text: "1"
+			          Base: 10
+			          Mantissa: "1"
+		`},
 	})
 	testProduction(t, (*parser).parseGraphVariableDefinition, []productionCase{
 		{name: "property graph", src: "PROPERTY GRAPH g = CURRENT_GRAPH", want: `
@@ -256,27 +266,42 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 			    Form: regular
 			  Initializer: OptTypedGraphInitializer @1:9
 			    Typed: Typed @1:9
-		`, pending: []string{
-			`1:9: ISO production <typed> is not implemented`,
-			`1:12: ISO production <graph reference value type> is not implemented`,
-			`1:22: ISO production <graph expression> is not implemented`,
-		}},
-		{name: "typed keyword", src: "GRAPH g TYPED ANY GRAPH = h", pending: []string{
-			`1:9: ISO production <typed> is not implemented`,
-			`1:15: ISO production <graph reference value type> is not implemented`,
-			`1:25: ISO production <graph expression> is not implemented`,
-		}},
+			    Type: OpenGraphReferenceValueType @1:12
+			      Any: true
+			    Initializer: GraphInitializer @1:22
+			      Expression: Identifier @1:24
+			        Name: "h"
+			        Form: regular
+		`},
+		{name: "typed keyword", src: "GRAPH g TYPED ANY GRAPH = h", want: `
+			GraphVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "g"
+			    Form: regular
+			  Initializer: OptTypedGraphInitializer @1:9
+			    Typed: Typed @1:9
+			      Keyword: true
+			    Type: OpenGraphReferenceValueType @1:15
+			      Any: true
+			    Initializer: GraphInitializer @1:25
+			      Expression: Identifier @1:27
+			        Name: "h"
+			        Form: regular
+		`},
 		{name: "untyped type", src: "GRAPH g ANY GRAPH = h", want: `
 			GraphVariableDefinition @1:1
 			  Variable: Identifier @1:7
 			    Name: "g"
 			    Form: regular
 			  Initializer: OptTypedGraphInitializer @1:9
-		`, pending: []string{
-			`1:9: ISO production <graph reference value type> is not implemented`,
-			`1:19: ISO production <graph expression> is not implemented`,
-		}},
-		{name: "no type", src: "GRAPH g h", errAt: "1:9", pending: []string{`1:9: ISO production <graph reference value type> is not implemented`}},
+			    Type: OpenGraphReferenceValueType @1:9
+			      Any: true
+			    Initializer: GraphInitializer @1:19
+			      Expression: Identifier @1:21
+			        Name: "h"
+			        Form: regular
+		`},
+		{name: "no type", src: "GRAPH g h", err: `1:9: syntax error: found "h", expected GRAPH`},
 		{name: "no variable", src: "GRAPH = h", err: `1:7: syntax error: found "=", expected <binding variable>`},
 		{name: "reserved variable", src: "GRAPH CREATE = h", err: `1:7: syntax error: found "CREATE", expected <binding variable>`},
 		{name: "delimited variable", src: `GRAPH "g" = h`, err: `1:7: syntax error: found "\"g\"", expected <binding variable>`},
@@ -290,12 +315,24 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 			    Form: regular
 			  Initializer: OptTypedBindingTableInitializer @1:9
 			    Typed: Typed @1:9
-		`, pending: []string{
-			`1:9: ISO production <typed> is not implemented`,
-			`1:12: ISO production <binding table reference value type> is not implemented`,
-		}},
-		{name: "no initializer", src: "TABLE t", errAt: "1:8", pending: []string{`1:8: ISO production <binding table reference value type> is not implemented`}},
-		{name: "no expression", src: "TABLE t =", errAt: "1:10", pending: []string{`1:10: ISO production <non-parenthesized value expression primary special case> is not implemented`}},
+			    Type: BindingTableReferenceValueType @1:12
+			      Type: BindingTableType @1:12
+			        Fields: FieldTypesSpecification @1:18
+			          List: FieldTypeList @1:19
+			            Fields: [1]
+			              [0] FieldType @1:19
+			                Name: Identifier @1:19
+			                  Name: "a"
+			                  Form: regular
+			                Type: SignedBinaryExactNumericType @1:21
+			                  Name: "INT"
+			    Initializer: BindingTableInitializer @1:26
+			      Expression: Identifier @1:28
+			        Name: "x"
+			        Form: regular
+		`},
+		{name: "no initializer", src: "TABLE t", err: "1:8: syntax error: found end of input, expected TABLE"},
+		{name: "no expression", src: "TABLE t =", err: "1:10: syntax error: found end of input, expected <value expression primary>"},
 		{name: "no table", src: "BINDING t = x", err: `1:9: syntax error: found "t", expected TABLE`},
 	})
 	testProduction(t, (*parser).parseValueVariableDefinition, []productionCase{
@@ -306,15 +343,30 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 			    Form: regular
 			  Initializer: OptTypedValueInitializer @1:9
 			    Typed: Typed @1:9
-		`, pending: []string{
-			`1:9: ISO production <typed> is not implemented`,
-			`1:12: ISO production <value type> is not implemented`,
-			`1:18: ISO production <value expression> is not implemented`,
-		}},
-		{name: "untyped type", src: "VALUE v INT = 1", pending: []string{
-			`1:9: ISO production <value type> is not implemented`,
-			`1:15: ISO production <value expression> is not implemented`,
-		}},
+			    Type: SignedBinaryExactNumericType @1:12
+			      Name: "INT"
+			    Initializer: ValueInitializer @1:16
+			      Expression: ExactNumericLiteral @1:18
+			        NumberParts: NumberParts
+			          Text: "1"
+			          Base: 10
+			          Mantissa: "1"
+		`},
+		{name: "untyped type", src: "VALUE v INT = 1", want: `
+			ValueVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "v"
+			    Form: regular
+			  Initializer: OptTypedValueInitializer @1:9
+			    Type: SignedBinaryExactNumericType @1:9
+			      Name: "INT"
+			    Initializer: ValueInitializer @1:13
+			      Expression: ExactNumericLiteral @1:15
+			        NumberParts: NumberParts
+			          Text: "1"
+			          Base: 10
+			          Mantissa: "1"
+		`},
 		{name: "no value", src: "v = 1", err: `1:1: syntax error: found "v", expected VALUE`},
 		{name: "no variable", src: "VALUE = 1", err: `1:7: syntax error: found "=", expected <binding variable>`},
 	})
@@ -337,7 +389,10 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 		{name: "initializer alone", src: "= h", want: `
 			OptTypedGraphInitializer @1:1
 			  Initializer: GraphInitializer @1:1
-		`, pending: []string{`1:3: ISO production <graph expression> is not implemented`}},
+			    Expression: Identifier @1:3
+			      Name: "h"
+			      Form: regular
+		`},
 	})
 	testProduction(t, (*parser).parseOptTypedBindingTableInitializer, []productionCase{
 		{name: "initializer alone", src: "= x", want: `
@@ -352,7 +407,12 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 		{name: "initializer alone", src: "= 1", want: `
 			OptTypedValueInitializer @1:1
 			  Initializer: ValueInitializer @1:1
-		`, pending: []string{`1:3: ISO production <value expression> is not implemented`}},
+			    Expression: ExactNumericLiteral @1:3
+			      NumberParts: NumberParts
+			        Text: "1"
+			        Base: 10
+			        Mantissa: "1"
+		`},
 	})
 }
 
@@ -538,6 +598,19 @@ func TestStatementStart(t *testing.T) {
 		"TABLE":          "",
 		"x":              "",
 		"":               "",
+		// One row per opener of dataModifyingOpeners and queryOpeners, so
+		// none can be dropped from its list unseen (bd gqlc-ie2fj.6.2.1).
+		"REMOVE":   "linear data-modifying statement",
+		"DELETE":   "linear data-modifying statement",
+		"NODETACH": "linear data-modifying statement",
+		"LET":      "composite query statement",
+		"FOR":      "composite query statement",
+		"FILTER":   "composite query statement",
+		"ORDER":    "composite query statement",
+		"LIMIT":    "composite query statement",
+		"OFFSET":   "composite query statement",
+		"SKIP":     "composite query statement",
+		"SELECT":   "composite query statement",
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)

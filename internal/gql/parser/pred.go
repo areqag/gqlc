@@ -372,21 +372,71 @@ var queryStatementWords = map[string]bool{
 // queryStatementInBraces reports whether a word of queryStatementWords stands
 // at the depth of the left brace at the current token, before the brace
 // closes. It looks ahead and consumes nothing.
+//
+// A scan from one brace passes the brackets nested in it, and records the
+// answer for each one it closes, or reaches the end of input in, in
+// p.queryInBraces. A nested EXISTS then finds its answer there instead of
+// reading its text again, so the look-ahead reads each token a bounded number
+// of times however deep the nesting (bd gqlc-ie2fj.6.9.2;
+// TestExistsLookaheadIsLinear). A scan that stops early, at a query word at
+// the brace's own depth, has closed every bracket it opened, and the brackets
+// after that word are read by their own scans, which start past it.
 func (p *parser) queryStatementInBraces() bool {
-	depth := 0
+	if found, ok := p.queryInBraces[p.tok().pos.Offset]; ok {
+		return found
+	}
+	if p.queryInBraces == nil {
+		p.queryInBraces = map[int]bool{}
+	}
+	s := braceScan{answers: p.queryInBraces}
 	for n := 0; ; n++ {
-		t := p.peek(n)
-		if t.kind == tokEOF || t.kind == tokError {
-			return false
-		}
-		depth += bracketDepth(t)
-		if depth == 0 {
-			return false
-		}
-		if depth == 1 && t.kind == tokWord && queryStatementWords[asciiUpper(t.text)] {
-			return true
+		if found, done := s.step(p.peek(n)); done {
+			return found
 		}
 	}
+}
+
+// braceScan is one scan of queryStatementInBraces's. open holds the brackets
+// it has not yet closed, innermost last; answers is p.queryInBraces.
+type braceScan struct {
+	open    []scannedBracket
+	answers map[int]bool
+}
+
+// scannedBracket is a bracket a braceScan has opened: its offset, and whether
+// a query word has stood at its depth.
+type scannedBracket struct {
+	offset int
+	found  bool
+}
+
+// step reads the scan's next token, t, and reports the answer for the scan's
+// first bracket once it is known.
+func (s *braceScan) step(t token) (found, done bool) {
+	switch {
+	case t.kind == tokEOF || t.kind == tokError:
+		for _, b := range s.open {
+			s.answers[b.offset] = b.found
+		}
+		return false, true
+	case bracketDepth(t) == 1:
+		s.open = append(s.open, scannedBracket{offset: t.pos.Offset})
+		return false, false
+	case len(s.open) == 0:
+		return false, true
+	case bracketDepth(t) == -1:
+		b := s.open[len(s.open)-1]
+		s.answers[b.offset] = b.found
+		s.open = s.open[:len(s.open)-1]
+		return false, len(s.open) == 0
+	case t.kind == tokWord && queryStatementWords[asciiUpper(t.text)]:
+		if len(s.open) == 1 {
+			s.answers[s.open[0].offset] = true
+			return true, true
+		}
+		s.open[len(s.open)-1].found = true
+	}
+	return false, false
 }
 
 // bracketDepth is the change in nesting t makes: 1 for a bracket that opens,
