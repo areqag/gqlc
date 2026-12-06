@@ -207,6 +207,9 @@ type primaryRule struct {
 	// predicate>, is bpComparison: it is a <boolean primary> and nothing
 	// tighter, so x = EXISTS {...} and - EXISTS {...} are refused at EXISTS.
 	// A value function, such as <fold>, is bpValueFunction.
+	// <datetime subtraction> is bpAdditive: ISO makes it a <duration value
+	// expression> and nothing tighter, so d + DURATION_BETWEEN(a, b) is
+	// refused at DURATION_BETWEEN.
 	level bindingPower
 	// at reports whether the primary opens at the current token. The rules of
 	// all areas must not overlap, a fallback rule aside: the first registered
