@@ -245,7 +245,10 @@ func (p *parser) stringType(ranged, fixed, varying string) (stringTypeParts, err
 	}
 	t := p.next()
 	st.pos, st.name = t.pos, asciiUpper(t.text)
-	if p.acceptSymbol("(") {
+	if p.atSymbol("(") {
+		if err := p.openBracket("("); err != nil {
+			return st, err
+		}
 		var err error
 		switch st.name {
 		case ranged:
@@ -258,7 +261,7 @@ func (p *parser) stringType(ranged, fixed, varying string) (stringTypeParts, err
 		if err != nil {
 			return st, err
 		}
-		if _, err := p.expectSymbol(")"); err != nil {
+		if err := p.closeBracket(")"); err != nil {
 			return st, err
 		}
 	}
@@ -493,14 +496,17 @@ func (p *parser) parseDecimalExactNumericType() (*ast.DecimalExactNumericType, e
 
 // optionalPrecision reads [ <left paren> <precision> <right paren> ].
 func (p *parser) optionalPrecision() (*ast.Precision, error) {
-	if !p.acceptSymbol("(") {
+	if !p.atSymbol("(") {
 		return nil, nil
+	}
+	if err := p.openBracket("("); err != nil {
+		return nil, err
 	}
 	prec, err := p.parsePrecision()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return nil, err
 	}
 	return prec, nil
@@ -509,7 +515,7 @@ func (p *parser) optionalPrecision() (*ast.Precision, error) {
 // precisionAndScale reads <left paren> <precision> [ <comma> <scale> ] <right
 // paren>.
 func (p *parser) precisionAndScale() (*ast.Precision, *ast.Scale, error) {
-	if _, err := p.expectSymbol("("); err != nil {
+	if err := p.openBracket("("); err != nil {
 		return nil, nil, err
 	}
 	prec, err := p.parsePrecision()
@@ -522,7 +528,7 @@ func (p *parser) precisionAndScale() (*ast.Precision, *ast.Scale, error) {
 			return nil, nil, err
 		}
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return nil, nil, err
 	}
 	return prec, scale, nil
@@ -704,14 +710,14 @@ func (p *parser) parseTemporalDurationType() (*ast.TemporalDurationType, error) 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol("("); err != nil {
+	if err := p.openBracket("("); err != nil {
 		return nil, err
 	}
 	n := &ast.TemporalDurationType{Pos: t.pos}
 	if n.Qualifier, err = p.parseTemporalDurationQualifier(); err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return nil, err
 	}
 	if n.NotNull, err = p.optionalNotNull(); err != nil {
@@ -810,22 +816,22 @@ func (p *parser) vectorType() (*ast.VectorType, error) {
 		return nil, err
 	}
 	n := &ast.VectorType{Pos: t.pos}
-	if _, err := p.expectSymbol("<"); err != nil {
+	if err := p.openBracket("<"); err != nil {
 		return nil, err
 	}
 	if n.Element, err = p.parseValueType(); err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol(">"); err != nil {
+	if err := p.closeBracket(">"); err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol("("); err != nil {
+	if err := p.openBracket("("); err != nil {
 		return nil, err
 	}
 	if n.Dimension, err = p.parseUnsignedInteger(); err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return nil, err
 	}
 	if n.NotNull, err = p.optionalNotNull(); err != nil {
