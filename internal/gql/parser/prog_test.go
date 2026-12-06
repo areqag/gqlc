@@ -1,12 +1,6 @@
 package parser
 
-import (
-	"errors"
-	"fmt"
-	"testing"
-
-	"github.com/chibidi-io/gqlc/internal/gql/ast"
-)
+import "testing"
 
 // Area PROG's tests, and its registration with the ISO production gate
 // (gate_test.go). Area PROG owns this file: it adds its per-production table
@@ -21,7 +15,7 @@ func init() {
 // hold whatever order the other areas land in. Which statement the program
 // hands to which area is pinned on lookahead alone: statementStart
 // (proc_test.go) and primitiveAhead (cat_test.go). Rows whose parse reaches
-// another area's production are in the handOff tables instead (testHandOff).
+// another area's production name the stubs they may stop at in pending.
 func TestParseGQLProgram(t *testing.T) {
 	testProduction(t, (*parser).parseGQLProgram, []productionCase{
 		{name: "commit alone", src: "COMMIT", want: `
@@ -306,81 +300,205 @@ func TestParseEndTransactionCommand(t *testing.T) {
 	})
 }
 
-// handOffCase is a row whose parse reaches another area's production at the
-// position at: everything area PROG reads before it is read, and the rest is
-// the other area's. Which of the other areas have landed decides how the parse
-// ends, so the row holds in any landing order (testHandOff).
-type handOffCase struct {
-	name string
-	src  string
-	at   string
-}
-
-// testHandOff runs cases against parse. Each parse must either succeed and
-// consume the whole of src, or fail with an ErrUnimplemented that names a
-// production area PROG does not own, at or after the case's position: so area
-// PROG's part of the parse is done, and no row pins how far another area has
-// got.
-func testHandOff[N ast.Node](t *testing.T, parse func(*parser) (N, error), cases []handOffCase) {
-	t.Helper()
-	owner := readPartition(t)
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			p, err := newParser([]byte(c.src), nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = parse(p)
-			err = p.finish(err)
-			if err == nil {
-				if !p.atEOF() {
-					t.Fatalf("stopped at %s, expected end of input", p.tok().describe())
-				}
-				return
-			}
-			var u ErrUnimplemented
-			if !errors.As(err, &u) {
-				t.Fatalf("got %v, expected success or another area's production unimplemented at or after %s", err, c.at)
-			}
-			if owner[u.Production] == "PROG" {
-				t.Fatalf("got %v: area PROG's own production", err)
-			}
-			if u.Pos.String() != c.at && !after(t, u.Pos, c.at) {
-				t.Fatalf("got %v, before the hand-off at %s", err, c.at)
-			}
-		})
-	}
-}
-
-// after reports whether pos is later in the source than the line:col at.
-func after(t *testing.T, pos ast.Pos, at string) bool {
-	t.Helper()
-	var line, col int
-	if _, err := fmt.Sscanf(at, "%d:%d", &line, &col); err != nil {
-		t.Fatalf("hand-off position %q: %v", at, err)
-	}
-	return pos.Line > line || (pos.Line == line && pos.Column > col)
-}
-
-func TestSessionSetHandOff(t *testing.T) {
-	testHandOff(t, (*parser).parseGQLProgram, []handOffCase{
-		{name: "schema", src: "SESSION SET SCHEMA /s", at: "1:20"},
-		{name: "graph", src: "SESSION SET GRAPH g", at: "1:19"},
-		{name: "property graph", src: "SESSION SET PROPERTY GRAPH CURRENT_GRAPH", at: "1:28"},
-		{name: "graph expression a parameter", src: "SESSION SET GRAPH $g", at: "1:19"},
-		{name: "time zone", src: "SESSION SET TIME ZONE 'UTC'", at: "1:23"},
-		{name: "graph parameter", src: "SESSION SET GRAPH $g = g", at: "1:22"},
-		{name: "property graph parameter if not exists", src: "SESSION SET PROPERTY GRAPH IF NOT EXISTS $g = g", at: "1:45"},
-		{name: "graph parameter typed", src: "SESSION SET GRAPH $g :: ANY GRAPH = g", at: "1:22"},
-		{name: "graph parameter typed keyword", src: "SESSION SET GRAPH $g TYPED GRAPH = g", at: "1:22"},
-		{name: "graph parameter any", src: "SESSION SET GRAPH $g ANY PROPERTY GRAPH = g", at: "1:22"},
-		{name: "graph parameter graph type", src: "SESSION SET GRAPH $g PROPERTY GRAPH NOT NULL = g", at: "1:22"},
-		{name: "graph parameter bare type", src: "SESSION SET GRAPH $g GRAPH = g", at: "1:22"},
-		{name: "binding table parameter", src: "SESSION SET TABLE $t = t", at: "1:20"},
-		{name: "binding table parameter with binding", src: "SESSION SET BINDING TABLE IF NOT EXISTS $t = t", at: "1:44"},
-		{name: "value parameter", src: "SESSION SET VALUE $v = 1", at: "1:22"},
-		{name: "value parameter if not exists", src: "SESSION SET VALUE IF NOT EXISTS $v :: INT = 1", at: "1:36"},
-		{name: "sets then resets then close", src: "SESSION SET TIME ZONE 'UTC'\nSESSION SET VALUE $v = 1\nSESSION RESET SESSION CLOSE", at: "1:23"},
+// TestSessionSetAcrossAreas holds the session set clauses, each of which runs
+// on into another area's production: a schema reference, a graph expression, a
+// time zone string or an opt typed initializer. Each row's dump prefix pins
+// the clause the lookahead picked and what area PROG read before handing over.
+func TestSessionSetAcrossAreas(t *testing.T) {
+	testProduction(t, (*parser).parseGQLProgram, []productionCase{
+		{name: "schema", src: "SESSION SET SCHEMA /s", pending: []string{"1:20: ISO production <schema reference> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetSchemaClause @1:13
+		`},
+		{name: "graph", src: "SESSION SET GRAPH g", pending: []string{"1:19: ISO production <graph expression> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphClause @1:13
+		`},
+		{name: "property graph", src: "SESSION SET PROPERTY GRAPH CURRENT_GRAPH", pending: []string{"1:28: ISO production <graph expression> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphClause @1:13
+			          Property: true
+		`},
+		{name: "graph expression a parameter", src: "SESSION SET GRAPH $g", pending: []string{"1:19: ISO production <graph expression> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphClause @1:13
+		`},
+		{name: "time zone", src: "SESSION SET TIME ZONE 'UTC'", pending: []string{"1:23: ISO production <time zone string> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetTimeZoneClause @1:13
+			          Value: SetTimeZoneValue @1:23
+		`},
+		{name: "graph parameter", src: "SESSION SET GRAPH $g = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "property graph parameter if not exists", src: "SESSION SET PROPERTY GRAPH IF NOT EXISTS $g = g", pending: []string{"1:45: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Property: true
+			          Name: SessionSetParameterName @1:28
+			            IfNotExists: true
+			            Parameter: SessionParameterSpecification @1:42
+			              Reference: GeneralParameterReference @1:42
+			                Name: Identifier @1:43
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "graph parameter typed", src: "SESSION SET GRAPH $g :: ANY GRAPH = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "graph parameter typed keyword", src: "SESSION SET GRAPH $g TYPED GRAPH = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "graph parameter any", src: "SESSION SET GRAPH $g ANY PROPERTY GRAPH = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "graph parameter graph type", src: "SESSION SET GRAPH $g PROPERTY GRAPH NOT NULL = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "graph parameter bare type", src: "SESSION SET GRAPH $g GRAPH = g", pending: []string{"1:22: ISO production <opt typed graph initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetGraphParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "g"
+			                  Form: extended
+		`},
+		{name: "binding table parameter", src: "SESSION SET TABLE $t = t", pending: []string{"1:22: ISO production <opt typed binding table initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetBindingTableParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "t"
+			                  Form: extended
+		`},
+		{name: "binding table parameter with binding", src: "SESSION SET BINDING TABLE IF NOT EXISTS $t = t", pending: []string{"1:44: ISO production <opt typed binding table initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetBindingTableParameterClause @1:13
+			          Binding: true
+			          Name: SessionSetParameterName @1:27
+			            IfNotExists: true
+			            Parameter: SessionParameterSpecification @1:41
+			              Reference: GeneralParameterReference @1:41
+			                Name: Identifier @1:42
+			                  Name: "t"
+			                  Form: extended
+		`},
+		{name: "value parameter", src: "SESSION SET VALUE $v = 1", pending: []string{"1:22: ISO production <opt typed value initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetValueParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            Parameter: SessionParameterSpecification @1:19
+			              Reference: GeneralParameterReference @1:19
+			                Name: Identifier @1:20
+			                  Name: "v"
+			                  Form: extended
+		`},
+		{name: "value parameter if not exists", src: "SESSION SET VALUE IF NOT EXISTS $v :: INT = 1", pending: []string{"1:36: ISO production <opt typed value initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [1]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetValueParameterClause @1:13
+			          Name: SessionSetParameterName @1:19
+			            IfNotExists: true
+			            Parameter: SessionParameterSpecification @1:33
+			              Reference: GeneralParameterReference @1:33
+			                Name: Identifier @1:34
+			                  Name: "v"
+			                  Form: extended
+		`},
+		{name: "sets then resets then close", src: "SESSION SET TIME ZONE 'UTC'\nSESSION SET VALUE $v = 1\nSESSION RESET SESSION CLOSE", pending: []string{"1:23: ISO production <time zone string> is not implemented", "2:22: ISO production <opt typed value initializer> is not implemented"}, want: `
+			GQLProgram @1:1
+			  Activity: SessionActivity @1:1
+			    Sets: [2]
+			      [0] SessionSetCommand @1:1
+			        Clause: SessionSetTimeZoneClause @1:13
+			          Value: SetTimeZoneValue @1:23
+		`},
 	})
 }
 
