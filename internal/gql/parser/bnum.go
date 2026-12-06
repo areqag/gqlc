@@ -32,8 +32,8 @@ var (
 	// <boolean predicand>. ISO makes a <numeric value function> only a
 	// <numeric primary>, so this over-accepts: ABS(a) AND b, NOT ABS(a),
 	// ABS(a) IS TRUE, ABS(a) IS NULL and CARDINALITY(ABS(a)) all parse. The
-	// level that refuses them, bpValueFunction, is area STR's to add to the
-	// engine; registering at it once it is on master is bd gqlc-ie2fj.6.22.
+	// level that refuses them is area STR's bpValueFunction; registering at
+	// it is bd gqlc-ie2fj.6.22.
 	bnumPrimaryRules = []primaryRule{{
 		production: "numeric value function",
 		at:         (*parser).atNumericValueFunction,

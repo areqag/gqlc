@@ -479,27 +479,31 @@ func TestNumericValueFunction(t *testing.T) {
 }
 
 // TestLengthAndCardinality holds the <numeric value function>s whose
-// arguments are other areas' productions: each row names the stub it reaches
-// today, and states its result once that area lands.
+// arguments are other areas' productions: a row whose area has not landed
+// names the stub it reaches today, and states its result once that area
+// lands, its prefix running past the synonym flag so the flag's absence is
+// checked too.
 func TestLengthAndCardinality(t *testing.T) {
 	withBNUM(t)
 	testProduction(t, bnumParse((*parser).parseNumericValueFunction), []productionCase{
-		{
-			name: "CHAR_LENGTH", src: "CHAR_LENGTH(a)", want: "CharLengthExpression @1:1\n  Operand: ",
-			pending: []string{"1:13: ISO production <character string value expression> is not implemented"},
-		},
-		{
-			name: "CHARACTER_LENGTH", src: "CHARACTER_LENGTH(a)", want: "CharLengthExpression @1:1\n  Character: true\n",
-			pending: []string{"1:18: ISO production <character string value expression> is not implemented"},
-		},
-		{
-			name: "BYTE_LENGTH", src: "BYTE_LENGTH(a)", want: "ByteLengthExpression @1:1\n  Operand: ",
-			pending: []string{"1:13: ISO production <byte string value expression> is not implemented"},
-		},
-		{
-			name: "OCTET_LENGTH", src: "OCTET_LENGTH(a)", want: "ByteLengthExpression @1:1\n  Octet: true\n",
-			pending: []string{"1:14: ISO production <byte string value expression> is not implemented"},
-		},
+		{name: "CHAR_LENGTH", src: "CHAR_LENGTH(a)", want: `
+			CharLengthExpression @1:1
+			  Operand: BindingVariableReference @1:13
+		`},
+		{name: "CHARACTER_LENGTH", src: "CHARACTER_LENGTH(a)", want: `
+			CharLengthExpression @1:1
+			  Character: true
+			  Operand: BindingVariableReference @1:18
+		`},
+		{name: "BYTE_LENGTH", src: "BYTE_LENGTH(a)", want: `
+			ByteLengthExpression @1:1
+			  Operand: BindingVariableReference @1:13
+		`},
+		{name: "OCTET_LENGTH", src: "OCTET_LENGTH(a)", want: `
+			ByteLengthExpression @1:1
+			  Octet: true
+			  Operand: BindingVariableReference @1:14
+		`},
 		{
 			name: "PATH_LENGTH", src: "PATH_LENGTH(a)", want: "PathLengthExpression @1:1\n",
 			pending: []string{"1:13: ISO production <path value expression> is not implemented"},
@@ -509,17 +513,14 @@ func TestLengthAndCardinality(t *testing.T) {
 			pending: []string{"1:6: ISO production <list value expression> is not implemented"},
 		},
 		{
-			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument: ",
+			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
 		{
-			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument: ",
+			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
-		{
-			name: "CHAR_LENGTH unclosed", src: "CHAR_LENGTH(a", errAt: "1:14",
-			pending: []string{"1:13: ISO production <character string value expression> is not implemented"},
-		},
+		{name: "CHAR_LENGTH unclosed", src: "CHAR_LENGTH(a", err: `1:14: syntax error: found end of input, expected ")"`},
 	})
 }
 
