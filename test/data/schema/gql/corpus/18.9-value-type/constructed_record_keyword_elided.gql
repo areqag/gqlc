@@ -1,4 +1,4 @@
--- recordType alternative 2 with its `RECORD?` elided (GQL.g4:1979): a bare braced
+-- <record type> alternative 2 with its RECORD elided: a bare braced
 -- field list where the keyword is dropped. constructed_record_fields.gql takes the
 -- same alternative with the keyword.
 --

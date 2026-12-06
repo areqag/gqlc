@@ -63,10 +63,10 @@ var corpusAreaC = []corpusEntry{
 	{
 		file:     "18.3-edge-type/kind_undirected_connector_to.gql",
 		outcome:  unsupported,
-		sentinel: gql.ErrEdgeKindArcMismatch,
-		feature:  "mandatory",
-		bead:     "gqlc-h9n.10",
-		reason:   "the phrase-form twin of kind_undirected_arc_directed.gql, and it differs in one way that matters: `->` is unambiguously directed, but `TO` is an alternative of both connectorPointingRight and connectorUndirected (GQL.g4:1659-1667). The sentinel here is therefore ANTLR's ordered choice speaking, not a reading of the source — endpointPair lists endpointPairDirected first, so the directed parse wins and contradicts the declared UNDIRECTED. Under the other reading of the same text this file would be ErrUndirectedEdge. Both reject, which is why the ambiguity has never surfaced as a defect; the entry exists so that it cannot start doing so silently",
+		sentinel: gql.ErrUndirectedEdge,
+		feature:  "GH02",
+		bead:     "gqlc-0ri",
+		reason:   "the phrase-form twin of kind_undirected_arc_directed.gql, and it differs in one way that matters: `->` is unambiguously directed, but `TO` is a token of both the pointing-right and the undirected connector. The parser reads it by the edge kind, so under UNDIRECTED it is undirected and the edge is declined like any undirected one (pattern_undirected.gql). Until ADR 0052's cutover GQL.g4's rule order read TO as directed whatever the kind, and this file was ErrEdgeKindArcMismatch (bd gqlc-h9n.10); the move to ErrUndirectedEdge is the cutover taking the ISO reading, recorded in bd gqlc-ie2fj.4",
 	},
 	{
 		file:    "18.3-edge-type/phrase_form_left_arrow.gql",

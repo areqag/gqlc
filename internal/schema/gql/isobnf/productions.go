@@ -3,10 +3,12 @@
 // Package isobnf vendors the names of the ISO/IEC 39075 BNF productions that
 // are reachable from the graph-type DDL entry points.
 //
-// It exists to be a denominator. A coverage gate built on internal/grammar/gql
-// can only report alternatives we implemented and did not exercise; it cannot
-// report a production that is in the standard and absent from our grammar,
-// because such a production is not in its denominator. This list is, so it can.
+// It exists to be a denominator. A coverage gate built on a grammar can only
+// report alternatives we implemented and did not exercise; it cannot report a
+// production that is in the standard and absent from our grammar, because such
+// a production is not in its denominator. This list is, so it can. Since ADR
+// 0052 it is the graph-type DDL subset of internal/gql/parser's production
+// gate, which judges all 814.
 //
 // Only bare production names are vendored, never the BNF bodies — the same
 // licence line annexd draws around ISO's prose.

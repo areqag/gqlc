@@ -543,7 +543,7 @@ func TestParseDecimalExactNumericType(t *testing.T) {
 			  NotNull: NotNull @1:16
 		`},
 		// ISO's BNF puts the <not null> inside the optional parenthesis, so it
-		// does not follow a bare DECIMAL; GQL.g4 reads it the same way.
+		// does not follow a bare DECIMAL; the ANTLR grammar read it the same way.
 		{name: "NOT NULL needs a precision", src: "DECIMAL NOT NULL", err: `1:9: syntax error: found "NOT", expected end of input`},
 		{name: "scale is decimal", src: "DECIMAL(10, 0b1)", err: `1:13: syntax error: found "0b1", expected <unsigned decimal integer>`},
 		{name: "empty parens", src: "DEC()", err: `1:5: syntax error: found ")", expected <unsigned decimal integer>`},

@@ -1,3 +1,2 @@
 internal/grammar/*/gen/** linguist-generated
-internal/grammar/gql/GQL.g4 linguist-vendor
 test/data/resolver/sweep.manifest.tsv linguist-generated

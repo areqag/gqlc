@@ -16,7 +16,7 @@
 //   on each backend, and a golden that grew two sets is the regression.
 //   record_property makes this point across the two NULLABILITIES; no
 //   union fixture can, because neither closed-union alternative admits a
-//   notNull of its own (GQL.g4:1731-1732), so a trailing NOT NULL is a
+//   <not null> of its own (<closed dynamic union type>), so a trailing NOT NULL is a
 //   syntax error after `>` and binds to the last MEMBER when written
 //   inside. Every closed-union property is therefore nullable, and two
 //   sites is the whole of the axis that is left.

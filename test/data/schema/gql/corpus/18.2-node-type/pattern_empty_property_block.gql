@@ -1,4 +1,4 @@
--- propertyTypesSpecification with its `propertyTypeList?` elided (GQL.g4:1692):
+-- <property types specification> with its <property type list> elided:
 -- the braces are written and nothing is inside them. Every other file that opens a
 -- brace puts at least one property in it.
 --

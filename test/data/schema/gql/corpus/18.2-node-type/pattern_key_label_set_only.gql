@@ -1,5 +1,5 @@
--- nodeTypeFiller alternative 1 with its `nodeTypeImpliedContent?` elided
--- (GQL.g4:1519): a key label set and nothing after it. pattern_label_implication.gql
+-- <node type filler> alternative 1 with its <node type implied content>
+-- elided: a key label set and nothing after it. pattern_label_implication.gql
 -- takes the same alternative with implied content, `(:Person => :Employee)`.
 --
 -- Distinct from `(:Person)`, which reaches alternative 2 — implied content with no

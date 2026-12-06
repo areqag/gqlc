@@ -239,7 +239,7 @@ var semanticAreaD1 = []semanticCase{
 		why:      "DECIMAL(10,2) resolves to the same PropertyType as DECIMAL(8), and as bare DECIMAL, because PropertyType has no length field; the discarded precision and scale are unrecoverable downstream",
 		spelling: "DECIMAL(10,2)",
 		// Bare DECIMAL is the collision the why names second and cannot be the
-		// sibling: decimalExactNumericType (GQL.g4:1832) puts notNull? inside the
+		// sibling: <decimal exact numeric type> puts <not null> inside the
 		// parenthesised group, so `DECIMAL NOT NULL` is not GQL and substituting it
 		// into this file is a syntax error. DECIMAL(8) isolates the same discard —
 		// one keyword, two parentheticals, one model — without the unrelated second

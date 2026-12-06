@@ -7,7 +7,7 @@ import (
 	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
+	"github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
 	"github.com/chibidi-io/gqlc/internal/grammar/lexonce"
 )
 
@@ -23,15 +23,16 @@ func (l *log) SyntaxError(_ antlr.Recognizer, _ any, line, column int, _ string,
 }
 
 func lex(src string) *lexonce.Lexed {
-	return lexonce.Lex(gen.NewGQLLexer(antlr.NewInputStream(src)))
+	return lexonce.Lex(gen.NewCypherLexer(antlr.NewInputStream(src)))
 }
 
 // TestSourceReplaysErrorsBeforeTheirToken pins that a lexer error is reported
 // in the NextToken call that hands out the token after it, as the live lexer
 // reported it, and that Lex itself reports none. Lex stops at the first error,
 // so the second '#' of "##" is never lexed and the token after it is EOF.
+// Cypher's white space is a default-channel token, so it is handed out too.
 func TestSourceReplaysErrorsBeforeTheirToken(t *testing.T) {
-	x := lex("a ## b # c")
+	x := lex("n ## b # c")
 	l := &log{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 	src := x.Source(l, func() bool { return false })
 	require.Empty(t, l.events, "Lex reported an error itself")
@@ -45,7 +46,8 @@ func TestSourceReplaysErrorsBeforeTheirToken(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{
-		fmt.Sprintf("token %d", gen.GQLLexerREGULAR_IDENTIFIER),
+		fmt.Sprintf("token %d", gen.CypherLexerUnescapedSymbolicName),
+		fmt.Sprintf("token %d", gen.CypherLexerSP),
 		"error 1:2", fmt.Sprintf("token %d", antlr.TokenEOF),
 	}, l.events)
 }
@@ -55,16 +57,16 @@ func TestSourceReplaysErrorsBeforeTheirToken(t *testing.T) {
 // that a run of refused runes, which the lexer recovers from inside one
 // NextToken call, costs one error rather than one per rune.
 func TestLexStopsAtTheFirstError(t *testing.T) {
-	x := lex("a #### b c")
+	x := lex("n #### b c")
 	var got []int
 	for _, tok := range x.Tokens {
 		got = append(got, tok.GetTokenType())
 	}
-	require.Equal(t, []int{gen.GQLLexerREGULAR_IDENTIFIER, gen.GQLLexerSP, antlr.TokenEOF}, got)
+	require.Equal(t, []int{gen.CypherLexerUnescapedSymbolicName, gen.CypherLexerSP, antlr.TokenEOF}, got)
 	l := &log{DefaultErrorListener: antlr.NewDefaultErrorListener()}
 	src := x.Source(l, func() bool { return false })
-	require.Equal(t, gen.GQLLexerREGULAR_IDENTIFIER, src.NextToken().GetTokenType())
-	require.Equal(t, gen.GQLLexerSP, src.NextToken().GetTokenType())
+	require.Equal(t, gen.CypherLexerUnescapedSymbolicName, src.NextToken().GetTokenType())
+	require.Equal(t, gen.CypherLexerSP, src.NextToken().GetTokenType())
 	require.Equal(t, antlr.TokenEOF, src.NextToken().GetTokenType())
 	require.Equal(t, []string{"error 1:2"}, l.events)
 }
@@ -73,28 +75,33 @@ func TestLexStopsAtTheFirstError(t *testing.T) {
 // it hands out EOF, so a parser does not recover from every later error. The
 // source has no lexer error, so Lex's own cut plays no part.
 func TestSourceStopsOnceFailed(t *testing.T) {
-	x := lex("a b c")
+	x := lex("n b c")
 	failed := false
 	src := x.Source(&log{DefaultErrorListener: antlr.NewDefaultErrorListener()}, func() bool { return failed })
-	require.Equal(t, "a", src.NextToken().GetText())
+	require.Equal(t, "n", src.NextToken().GetText())
 	failed = true
 	for range 3 {
 		require.Equal(t, antlr.TokenEOF, src.NextToken().GetTokenType())
 	}
 }
 
-// TestLexKeepsEveryChannel pins that Tokens is the lexer's whole output on a
-// source with no lexer error, hidden channel included, ending in EOF: the
-// bounds checks read it.
-func TestLexKeepsEveryChannel(t *testing.T) {
-	x := lex("a /* c */ b")
+// TestLexKeepsEveryToken pins that Tokens is the lexer's whole output on a
+// source with no lexer error, ending in EOF: the bounds checks read it. Lex
+// filters no channel; the Cypher lexer, the only one left since ADR 0052's
+// cutover, puts every token on the default one, comments inside white space.
+func TestLexKeepsEveryToken(t *testing.T) {
+	const src = "n /* c */ b"
+	x := lex(src)
 	var got []string
 	for _, tok := range x.Tokens {
 		got = append(got, fmt.Sprintf("%s@%d", tok.GetText(), tok.GetChannel()))
 	}
-	require.Len(t, got, 6)
-	require.Equal(t, "<EOF>@0", got[len(got)-1])
-	require.Contains(t, got, "/* c */@1")
+	var want []string
+	for _, tok := range gen.NewCypherLexer(antlr.NewInputStream(src)).GetAllTokens() {
+		want = append(want, fmt.Sprintf("%s@%d", tok.GetText(), tok.GetChannel()))
+	}
+	require.Equal(t, append(want, "<EOF>@0"), got)
+	require.Contains(t, got, " /* c */ @0")
 }
 
 // TestSourceKeepsReturningEOF pins antlr.TokenSource's contract that a source
@@ -103,9 +110,9 @@ func TestLexKeepsEveryChannel(t *testing.T) {
 // reaches this through one; without the early return the pull past the end
 // indexes past Tokens and panics (bd gqlc-jjot2.42, mutation M7 of the gqlc-jjot2.38 review).
 func TestSourceKeepsReturningEOF(t *testing.T) {
-	x := lex("a")
+	x := lex("n")
 	src := x.Source(&log{DefaultErrorListener: antlr.NewDefaultErrorListener()}, func() bool { return false })
-	require.Equal(t, "a", src.NextToken().GetText())
+	require.Equal(t, "n", src.NextToken().GetText())
 	// The source's own EOF, then three pulls past it.
 	for range 4 {
 		require.Equal(t, antlr.TokenEOF, src.NextToken().GetTokenType())

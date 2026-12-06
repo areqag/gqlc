@@ -1,21 +1,26 @@
 package gql
 
 import (
-	"strings"
-
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
-// lowerCopyOfISO is lowerCopyOf over the tree: it reduces a COPY OF source to
-// a reference, or names why the spelling is declined (ADR 0034 §3.3). The
-// checks run in the order lowerCopyOf runs them: a parameter, the name, an
-// object parent, then the schema half.
-func lowerCopyOfISO(c *ast.CopyOfGraphType) (reference, error) {
+// lowerCopyOf reduces a COPY OF source to a reference, or names why the
+// spelling is declined (ADR 0034 §3.3). Every rejection is a judgment about the
+// spelling and not about any catalogue, which is why Parse and Load report
+// them identically. The checks run in this order: a parameter, the name, an
+// object parent, then the schema half. src is the source the tree was parsed
+// from; the reference's text is read out of it.
+func lowerCopyOf(c *ast.CopyOfGraphType, src []byte) (reference, error) {
 	switch ref := c.Reference.(type) {
 	case *ast.ReferenceParameterSpecification:
 		return reference{}, ErrReferenceParameter
 	case *ast.CatalogGraphTypeParentAndName:
-		return lowerParentAndName(ref)
+		lowered, err := lowerParentAndName(ref)
+		if err != nil {
+			return reference{}, err
+		}
+		lowered.text = referenceText(src, ref)
+		return lowered, nil
 	}
 	// An <external object reference>, which the parser never builds (its
 	// syntax is Syntax Rules prose), or an alternative added later.
@@ -30,7 +35,7 @@ func lowerParentAndName(pn *ast.CatalogGraphTypeParentAndName) (reference, error
 	var parent *ast.SchemaObjectParentReference
 	switch p := pn.Parent.(type) {
 	case nil:
-		return reference{anchor: anchorCurrent, segs: []string{name}, text: name}, nil
+		return reference{anchor: anchorCurrent, segs: []string{name}}, nil
 	case *ast.ObjectParentReference:
 		return reference{}, ErrObjectParentReference
 	case *ast.SchemaObjectParentReference:
@@ -41,18 +46,20 @@ func lowerParentAndName(pn *ast.CatalogGraphTypeParentAndName) (reference, error
 	if len(parent.Objects) > 0 {
 		return reference{}, ErrObjectParentReference
 	}
-	lowered, err := lowerSchemaReferenceISO(parent.Schema)
+	lowered, err := lowerSchemaReference(parent.Schema)
 	if err != nil {
 		return reference{}, err
 	}
 	lowered.segs = append(lowered.segs, name)
-	lowered.text = referenceText(lowered)
 	return lowered, nil
 }
 
-// lowerSchemaReferenceISO is lowerSchemaReference over the tree: the schema
-// half of a reference, with no name yet.
-func lowerSchemaReferenceISO(sr ast.SchemaReference) (reference, error) {
+// lowerSchemaReference lowers the schema half of a reference: everything before
+// the graph type name. The returned reference carries no name yet; its caller
+// appends one. An alternative added to the tree later has no justification of
+// its own to name yet, so it reports the bare class, ErrUnsupportedSource,
+// rather than being dropped (ADR 0016).
+func lowerSchemaReference(sr ast.SchemaReference) (reference, error) {
 	switch s := sr.(type) {
 	case *ast.ReferenceParameterSpecification:
 		return reference{}, ErrReferenceParameter
@@ -127,20 +134,17 @@ func isoSegment(id *ast.Identifier) (string, error) {
 	return id.Name, nil
 }
 
-// referenceText spells a lowered reference back for diagnostics, as the
-// author would have written it.
-func referenceText(r reference) string {
-	var b strings.Builder
-	switch r.anchor {
-	case anchorAbsolute:
-		b.WriteString("/")
-	case anchorClimb:
-		b.WriteString(strings.Repeat("../", r.climb))
-	case anchorCurrent:
-		if len(r.segs) > 1 {
-			b.WriteString("./")
-		}
+// referenceText is the reference as the author wrote it, for the Loader's
+// COPY OF diagnostics: the source from its first token to the end of its graph
+// type name, comments and white space inside it included. A re-spelling of the
+// lowered reference cannot be that, since CURRENT_SCHEMA/gt, ./gt and gt lower
+// to the same one (bd gqlc-ie2fj.3.1). The name is a regular identifier, since
+// lowerParentAndName refuses a delimited one before this runs, so its spelling
+// is its source bytes and ends the span.
+func referenceText(src []byte, pn *ast.CatalogGraphTypeParentAndName) string {
+	start, end := pn.Position().Offset, pn.Name.Offset+len(pn.Name.Name)
+	if start < 0 || start > end || end > len(src) {
+		return pn.Name.Name
 	}
-	b.WriteString(strings.Join(r.segs, "/"))
-	return b.String()
+	return string(src[start:end])
 }

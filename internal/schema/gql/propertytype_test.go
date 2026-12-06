@@ -5,48 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 	"github.com/chibidi-io/gqlc/internal/graph"
 	"github.com/chibidi-io/gqlc/internal/schema"
 	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
-// parseFirstProperty drives the real grammar to the first propertyType context
-// of the first node and returns the property the parser would record for it,
-// so these tests exercise the actual spelling extraction, not a hand-built tree.
+// parseFirstProperty parses a one-property node type through Parse, the
+// lowering's own door, and returns the property it records, so these tests
+// exercise the actual spelling extraction, not a hand-built tree. A syntax
+// error fails the fixture.
 func parseFirstProperty(t *testing.T, valueType string) (schema.Property, error) {
 	t.Helper()
 	src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " + valueType + " }) }"
-	if gql.UseISO {
-		return isoFirstProperty(t, src, valueType)
-	}
-
-	errs := gql.NewListener(nil)
-	lex := gen.NewGQLLexer(antlr.NewInputStream(src))
-	lex.RemoveErrorListeners()
-	lex.AddErrorListener(errs)
-	ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-	gp := gen.NewGQLParser(ts)
-	gp.RemoveErrorListeners()
-	gp.AddErrorListener(errs)
-	tree := gp.GqlProgram()
-	require.NoError(t, errs.Err(), "fixture must parse; %q is not grammar-valid", valueType)
-
-	c := &propertyCollector{ts: ts}
-	antlr.NewParseTreeWalker().Walk(c, tree)
-	require.NotNil(t, c.ctx, "no propertyType context found")
-	return gql.Property(c.ctx, ts)
-}
-
-// isoFirstProperty is parseFirstProperty on the ISO parser, which has no
-// parse tree to stop in: the source goes through Parse, the lowering's own
-// door, and the property is read off the one node type of the Schema. A
-// syntax error fails the fixture, as the ANTLR helper's does.
-func isoFirstProperty(t *testing.T, src, valueType string) (schema.Property, error) {
-	t.Helper()
 	s, err := gql.New().Parse(strings.NewReader(src))
 	skipPending(t, err)
 	if err != nil {
@@ -60,18 +32,6 @@ func isoFirstProperty(t *testing.T, src, valueType string) (schema.Property, err
 		return p, nil
 	}
 	return schema.Property{}, nil
-}
-
-type propertyCollector struct {
-	*gen.BaseGQLListener
-	ts  *antlr.CommonTokenStream
-	ctx *gen.PropertyTypeContext
-}
-
-func (c *propertyCollector) EnterPropertyType(ctx *gen.PropertyTypeContext) {
-	if c.ctx == nil {
-		c.ctx = ctx
-	}
 }
 
 // typePin is one spelling asserted to resolve, end to end through the real
@@ -151,7 +111,7 @@ var typeMappingPins = []typePin{
 
 	// One row, not a family: ISO 39075 names no UUID value type, so there is
 	// no alias or verbose form to fold and the grammar admits only the bare
-	// keyword (GQL.g4 uuidType).
+	// keyword (ADR 0047).
 	{"UUID", graph.TypeUUID},
 
 	{"ANY VALUE", graph.TypeAnyPropertyValue},
@@ -197,8 +157,8 @@ func TestPropertyLengthQualifiersDropped(t *testing.T) {
 
 // widthFoldPins is the second base of the grounding relation: parenthesised
 // widths on the lattice, whose folded constant is written out by hand. They
-// reach the bare INT, INTEGER and UINT rows through truncateParenthetical,
-// which is where normaliseType rounds them (ADR 0050); the off-lattice widths
+// reach the bare INT, INTEGER and UINT rows by their keywords, and the
+// lowering's binaryInteger rounds them (ADR 0050); the off-lattice widths
 // are TestPropertyBinaryWidthRoundsUp's.
 var widthFoldPins = []typePin{
 	{"INT(8)", graph.TypeInt8},
@@ -227,9 +187,9 @@ var widthFoldPins = []typePin{
 // parenthetical folding onto the corresponding width constant, so `INT(8)` and
 // `INT8` resolve to the same PropertyType. The fold applies only where the
 // grammar makes the parenthesised form a sibling of an explicit width token
-// AND the parenthetical admits no scale: signedBinaryExactNumericType
-// (GQL.g4:1815), unsignedBinaryExactNumericType (:1828), and
-// verboseBinaryExactNumericType (:1841). A width between two constants rounds
+// AND the parenthetical admits no scale: <signed binary exact numeric type>,
+// <unsigned binary exact numeric type>, and
+// <verbose binary exact numeric type>. A width between two constants rounds
 // up to the wider one, TestPropertyBinaryWidthRoundsUp's subject; these are the
 // widths the lattice holds exactly. It does NOT apply to FLOAT(p), whose
 // parenthetical carries a scale slot (:1871) — that case is pinned in
@@ -246,13 +206,13 @@ func TestPropertyBinaryWidthParenthesisedFolds(t *testing.T) {
 }
 
 // TestPropertyBinaryWidthNonFolds pins the parenthesised spellings that fall
-// through to the truncated-spelling lookup and land on the bare type. Two
-// flavours here, kept in one table because they share the fallback path (the
+// resolve by their keywords alone and land on the bare type. Two flavours
+// here, kept in one table because they share that path (the
 // binary-integer widths that also reach it are in
 // TestPropertyBinaryWidthOutsideTheLattice):
 //
-//   - FLOAT(p) and FLOAT(p, s) (:1871). The parenthetical is byte-identical
-//     in shape to DECIMAL(p, s) at :1854, not to the binary integers, and
+//   - FLOAT(p) and FLOAT(p, s). The parenthetical is identical in shape to
+//     DECIMAL(p, s), not to the binary integers, and
 //     nothing in the grammar establishes that FLOAT's precision counts bits.
 //     FLOAT(16) therefore resolves to TypeFloat — 64-bit, a safe superset —
 //     rather than the narrower TypeFloat16. ADR 0049 makes not folding
@@ -260,7 +220,7 @@ func TestPropertyBinaryWidthParenthesisedFolds(t *testing.T) {
 //   - Length-qualifier and DECIMAL forms (STRING(5), VARCHAR(255), CHAR(8),
 //     DEC(8), DECIMAL(10, 2)). ADR 0002 drops these; overlap with
 //     TestPropertyLengthQualifiersDropped is intentional — this table pins
-//     that they still land on the fallback even after the width fold.
+//     that they still land on the bare type even after the width fold.
 func TestPropertyBinaryWidthNonFolds(t *testing.T) {
 	cases := []struct {
 		spelling string
@@ -367,7 +327,7 @@ func TestPropertyBinaryWidthRoundsUp(t *testing.T) {
 // large for uint64, which is still wider than 256. Zero bits is not a width and
 // is the one case that keeps the unqualified machine word. The digit separator
 // and the leading zero are the grammar's own spellings of a number
-// (UNSIGNED_DECIMAL_INTEGER, GQL.g4), so they are read for their value.
+// (<unsigned decimal integer>), so they are read for their value.
 func TestPropertyBinaryWidthOutsideTheLattice(t *testing.T) {
 	for _, tt := range []typePin{
 		{"INT(0)", graph.TypeInt},
@@ -395,7 +355,7 @@ func TestPropertyBinaryWidthOutsideTheLattice(t *testing.T) {
 
 // TestPropertyBinaryWidthIgnoresHiddenTokens pins that the width is read from
 // the tokens the parser saw, not from the source text between them. A comment
-// is a hidden-channel token (GQL.g4 BRACKETED_COMMENT), and NOT NULL needs no
+// is a <bracketed comment>, which separates tokens and is not one, and NOT NULL needs no
 // space before it after a closing paren; each of these once reached the
 // spelling table as text no row or width matched, and resolved to the machine
 // word or failed outright.
@@ -427,11 +387,8 @@ func TestPropertyBinaryWidthIgnoresHiddenTokens(t *testing.T) {
 // TestPropertyBinaryWidthWhitespaceAndCase covers spelling variants where
 // the same construct can be written with internal whitespace inside the
 // parenthetical, a trailing NOT NULL, or lowercased input, plus one row from
-// the decimal branch: decimalExactNumericType (GQL.g4:1854) puts notNull
-// inside the parenthesised alternative rather than as a sibling of it, so the
-// canonicalSpelling ordering (trim `NOT NULL` first, collapse the
-// parenthetical after) is what keeps `DECIMAL(10, 2) NOT NULL` reaching the
-// truncated fallback rather than landing on a stray key.
+// the decimal branch, where NOT NULL follows a two-number parenthetical:
+// `DECIMAL(10, 2) NOT NULL` must still land on bare DECIMAL, not nullable.
 func TestPropertyBinaryWidthWhitespaceAndCase(t *testing.T) {
 	cases := []struct {
 		spelling string
@@ -450,43 +407,6 @@ func TestPropertyBinaryWidthWhitespaceAndCase(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got.Type)
 			require.Equal(t, tt.nullable, got.Nullable)
-		})
-	}
-}
-
-// TestCanonicalSpellingCommaSpacingIrrelevant pins the one clause of
-// collapseParenthetical's contract that no end-to-end fixture can reach: comma
-// spacing inside a parenthetical must not change the lookup key.
-//
-// It asserts on canonicalSpelling directly, which the rest of this file only
-// does through typeSpellingsRowFor, because the behaviour is currently
-// unobservable from property(). The suite already drives every comma-bearing
-// grammar arm — FLOAT(10, 2), DECIMAL(10, 2), DECIMAL(10, 2) NOT NULL, plus
-// STRING(2, 5) and BYTES(1, 10) in corpus_area_d1_test.go — and none of them
-// can see it, because no typeSpellings row holds a comma. Every comma-bearing
-// spelling therefore misses the full lookup and resolves down
-// truncateParenthetical, which discards the parenthetical the collapse just
-// rewrote. Deleting both ReplaceAll calls leaves the tree green.
-//
-// The clause becomes load-bearing the moment a comma-bearing row exists, which
-// is exactly what gqlc-5md adds: DECIMAL(10,2) would start hitting the full
-// lookup, and an uncollapsed DECIMAL(10, 2) would miss it and fall back to bare
-// DECIMAL. Hence a pin now rather than a deletion. gqlc-825 carries the proof
-// that the two lines cannot change any output today.
-//
-// Asserting the equivalence rather than the literal key is deliberate: the
-// canonical form is an internal spelling, and pinning it verbatim would fail on
-// a re-spelling that kept the property that matters. Unlike gqlc-h9n.21, this
-// stays green after gqlc-5md lands.
-func TestCanonicalSpellingCommaSpacingIrrelevant(t *testing.T) {
-	for _, spaced := range []string{
-		"DECIMAL(10, 2)",
-		"DECIMAL(10 ,2)",
-		"DECIMAL(10 , 2)",
-		"DECIMAL( 10,2 )",
-	} {
-		t.Run(spaced, func(t *testing.T) {
-			require.Equal(t, gql.CanonicalSpelling("DECIMAL(10,2)"), gql.CanonicalSpelling(spaced))
 		})
 	}
 }
@@ -598,7 +518,7 @@ var verboseSignednessEquivalences = []typeEquivalence{
 }
 
 // TestPropertyVerboseIntegerSignedness covers the SIGNED / UNSIGNED prefix on
-// verboseBinaryExactNumericType (GQL.g4:1825 for SIGNED?, :1838 for UNSIGNED).
+// <verbose binary exact numeric type>.
 // Both signednesses are equivalent to their bare verbose counterpart under the
 // no-dialect principle: SIGNED INTEGER32 is INT32, UNSIGNED INTEGER8 is UINT8,
 // and so on across the six width slots plus the bare / SMALL / BIG spellings.
@@ -624,10 +544,9 @@ func TestPropertyVerboseIntegerSignedness(t *testing.T) {
 // TestPropertyBareDurationRejectedAtParse pins the invariant this bead's
 // duration-qualifier drop depends on: bare `DURATION` (without the mandatory
 // `(YEAR TO MONTH)` / `(DAY TO SECOND)` qualifier) cannot reach the schema
-// mapper because the grammar (GQL.g4:1914, `DURATION LEFT_PAREN
-// temporalDurationQualifier RIGHT_PAREN`) requires the parenthetical. If a
-// future grammar edit made the qualifier optional, `truncateParenthetical`
-// would silently accept bare `DURATION` on the strength of the alias row
+// mapper because the grammar (<temporal duration type>) requires the
+// parenthetical. If a future grammar edit made the qualifier optional, the
+// lowering would silently accept bare `DURATION` on the strength of the alias row
 // typeSpellings["DURATION"], and this test would tell us — the invariant we
 // rely on to justify a single TypeDuration constant would have shifted under
 // us. Positive assertion: the parser's error listener produced its
@@ -644,7 +563,7 @@ func TestPropertyBareDurationRejectedAtParse(t *testing.T) {
 }
 
 // TestRecordPropertyResolves pins the four record shapes the grammar admits
-// (GQL.g4:1977-1980) against the encoding gqlc-be1me settled on. The braceless
+// (<record type>) against the encoding gqlc-be1me settled on. The braceless
 // forms and the empty-brace form are DISTINCT types: `RECORD` declares fields
 // exist and does not say which, `RECORD { }` declares there are none, and
 // collapsing them would let a schema that promises nothing unify with one that
@@ -660,8 +579,8 @@ func TestRecordPropertyResolves(t *testing.T) {
 		{"{ }", "RECORD<>"},
 		{"RECORD { a :: INT }", "RECORD<a INT>"},
 		{"RECORD { a :: INT, b :: STRING }", "RECORD<a INT,b STRING>"},
-		// RECORD is optional before the brace (GQL.g4:1979) and `typed` is
-		// optional before the field's value type (:1997); neither spelling
+		// RECORD is optional before the brace (<record type>) and <typed> is
+		// optional before the field's value type (<field type>); neither spelling
 		// changes the type.
 		{"{ a :: INT, b :: STRING }", "RECORD<a INT,b STRING>"},
 		{"RECORD { a INT, b STRING }", "RECORD<a INT,b STRING>"},
@@ -694,8 +613,8 @@ func TestRecordFieldOrderCanonicalisedThroughParser(t *testing.T) {
 }
 
 // TestRecordNotNullBindsWhereItIsSpelled separates the record's own qualifier
-// from its fields'. They are different syntax positions (recordType's own
-// notNull? at GQL.g4:1979 versus the field's, inside its valueType) and reading
+// from its fields'. They are different syntax positions (<record type>'s own
+// <not null> versus the field's, inside its <value type>) and reading
 // the record's from a subtree scan would report a field's qualifier as the
 // property's — the defect the list alternatives were written around: the
 // `lt.NotNull() != nil` direct-child reads in func resolveValueType's
@@ -723,8 +642,8 @@ func TestRecordNotNullBindsWhereItIsSpelled(t *testing.T) {
 }
 
 // TestRecordDelimitedFieldNameQuoted is the forgery guard at the layer that can
-// actually be forged. fieldName is an identifier (GQL.g4:2891) and identifier
-// admits a delimited one, so a legal field name may contain the encoding's own
+// actually be forged. <field name> is an <identifier>, and an identifier
+// may be a <delimited identifier>, so a legal field name may contain the encoding's own
 // separators, and RecordOf's quoting is what keeps a,b>c one field rather than
 // three.
 //
@@ -756,7 +675,7 @@ func TestDuplicateFieldNameRejected(t *testing.T) {
 }
 
 // TestClosedUnionPropertyResolves pins both closed-union alternatives
-// (GQL.g4:1731-1732) and the set semantics gqlc-be1me chose for them: members
+// (<closed dynamic union type>) and the set semantics gqlc-be1me chose for them: members
 // sorted by their encoded spelling, exact duplicates dropped, and a lone
 // unqualified member collapsing to itself, since `ANY VALUE<STRING>` admits
 // precisely what `STRING` admits.
@@ -797,7 +716,7 @@ func TestClosedUnionMemberOrderCanonicalisedThroughParser(t *testing.T) {
 // TestClosedUnionTrailingNotNullBindsToTheRightMember records a reading a schema
 // author may well not expect, which is why it is pinned rather than left to
 // follow from the code. Neither closed-union alternative admits a notNull of its
-// own (GQL.g4:1731-1732), so the qualifier in `STRING | INT NOT NULL` is inside
+// own (<closed dynamic union type>), so the qualifier in `STRING | INT NOT NULL` is inside
 // the right member's valueType and belongs to that member. gqlc takes the
 // grammar's reading rather than the charitable one; ADR 0039 argues why.
 func TestClosedUnionTrailingNotNullBindsToTheRightMember(t *testing.T) {
@@ -832,22 +751,40 @@ func TestDeclinedFamilyInsideRecordOrUnionSurfacesItsOwnSentinel(t *testing.T) {
 	}
 }
 
-// typeSpellingsRowFor resolves a spelling to the typeSpellings key normaliseType
-// would read for it, mirroring that function's two-step lookup so that a row
-// reached only through truncateParenthetical still counts. This is the one place
+// typeSpellingsRowFor resolves a spelling to the typeSpellings row the lowering
+// reaches for it: the whole spelling if it is a row (INT8, SIGNED SMALL
+// INTEGER), otherwise its keywords before any parenthetical, which is all the
+// lowering looks up for a type that carries one (INT(8), DECIMAL(10, 2)). This is the one place
 // the completeness gate touches the map under test, and the split matters: the
 // map decides only *which* row a pin covers, never *whether* the pin is right,
 // because every typePin's want is written out by hand.
 func typeSpellingsRowFor(spelling string) (string, bool) {
-	full := gql.CanonicalSpelling(spelling)
+	full := canonicalSpelling(spelling)
 	if _, ok := gql.TypeSpellings[full]; ok {
 		return full, true
 	}
-	truncated := gql.TruncateParenthetical(full)
+	truncated := truncateParenthetical(full)
 	if _, ok := gql.TypeSpellings[truncated]; ok {
 		return truncated, true
 	}
 	return "", false
+}
+
+// canonicalSpelling reduces a pin's spelling to a typeSpellings key:
+// uppercased, whitespace collapsed to single spaces, and a trailing NOT NULL
+// removed. It reads only the test tables; the lowering takes a type's keywords
+// off the syntax tree and never spells them as one string.
+func canonicalSpelling(s string) string {
+	s = strings.Join(strings.Fields(strings.ToUpper(s)), " ")
+	return strings.TrimSuffix(s, " NOT NULL")
+}
+
+// truncateParenthetical drops a spelling's parenthetical and anything after it.
+func truncateParenthetical(s string) string {
+	if i := strings.IndexByte(s, '('); i >= 0 {
+		return strings.TrimRight(s[:i], " ")
+	}
+	return s
 }
 
 // TestTypeSpellingsEveryRowPinned is the completeness gate: every row of
@@ -868,7 +805,7 @@ func typeSpellingsRowFor(spelling string) (string, bool) {
 //
 // DURATION is grounded without an exemption: bare DURATION is a syntax error
 // (TestPropertyBareDurationRejectedAtParse), but DURATION(YEAR TO MONTH) is
-// pinned and reaches the row down the same fallback the production code takes.
+// pinned and reaches the row by its keyword, as the lowering does.
 func TestTypeSpellingsEveryRowPinned(t *testing.T) {
 	grounded := make(map[string]bool, len(gql.TypeSpellings))
 	row := func(spelling string) string {
@@ -911,9 +848,9 @@ func TestTypeSpellingsEveryRowPinned(t *testing.T) {
 			"or to an equivalence table if it is an alias of a row that already has one")
 }
 
-// TestPropertyUUIDIsNotReserved is cited by name from GQL.g4, above the
-// uuidType rule. ISO GQL has no UUID keyword, so a name spelled uuid is valid
-// ISO input and must keep parsing: UUID is in nonReservedWords (bd gqlc-dftpc),
+// TestPropertyUUIDIsNotReserved: ISO GQL has no UUID keyword, so a name
+// spelled uuid is valid ISO input and must keep parsing: UUID is a
+// non-reserved word (bd gqlc-dftpc),
 // as VECTOR is. Before that it was reserved and every bare row below failed
 // with "no viable alternative".
 //
@@ -1058,8 +995,8 @@ func TestVectorDimensionIsMandatory(t *testing.T) {
 	}
 }
 
-// TestPropertyVectorIsNotReserved is cited by name from GQL.g4, above the
-// vectorType rule. VECTOR is in nonReservedWords, as UUID is, so adding the
+// TestPropertyVectorIsNotReserved: VECTOR is a non-reserved word, as UUID
+// is, so adding the
 // type cost a schema author no name: a property, a label and a variable spelled
 // vector all still parse, including beside the type itself, and the delimited
 // spellings still work too.

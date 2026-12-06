@@ -67,16 +67,16 @@ linters:
             - pkg: github.com/antlr4-go/antlr
               desc: the ANTLR runtime must not leak into the query model (ADR 0003)
         # Generated grammar packages are an implementation detail of exactly
-        # two consumers: the Cypher query parser and the GQL schema parser.
+        # one consumer: the Cypher query parser. The GQL schema parser was the
+        # second until ADR 0052's cutover moved it to internal/gql/parser.
         grammar-isolation:
           files:
             - $all
             - "!**/internal/query/cypher/**"
-            - "!**/internal/schema/gql/**"
             - "!**/internal/grammar/**"
           deny:
             - pkg: github.com/chibidi-io/gqlc/internal/grammar
-              desc: grammar packages are importable only by internal/query/cypher and internal/schema/gql
+              desc: grammar packages are importable only by internal/query/cypher
             - pkg: github.com/antlr4-go/antlr
               desc: the ANTLR runtime is importable only by the parser packages
     errcheck:
@@ -191,10 +191,6 @@ linters:
         - github.com/chibidi-io/gqlc/internal/queryfile\.Parser$
         - github.com/chibidi-io/gqlc/internal/resolver\.ResolvedType$
         - github.com/chibidi-io/gqlc/internal/schema\.Parser$
-        # `_test` suffix: the corpus harness lives in the external test package,
-        # which is what it has to be to stay inside govulncheck's call graph
-        # (ADR 0026, bd gqlc-m5rc).
-        - github.com/chibidi-io/gqlc/internal/schema/gql_test\.ebnf$
         # ANTLR's Go target generates every grammar-rule context as an
         # interface, so tree-walking helpers have no concrete type to return.
         # depguard already restricts who may import these packages at all.
@@ -255,7 +251,6 @@ linters:
     generated: lax
     paths:
       - internal/grammar/cypher/gen
-      - internal/grammar/gql/gen
     rules:
       # (Enter|Exit)OC_* implement the ANTLR-generated Cypher listener interface;
       # the underscored names are fixed by the generated code and cannot change
@@ -336,4 +331,3 @@ formatters:
   exclusions:
     paths:
       - internal/grammar/cypher/gen
-      - internal/grammar/gql/gen

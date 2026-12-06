@@ -1,5 +1,5 @@
--- edgeTypePattern's `edgeKind?` elided while the naming group around it is present
--- (GQL.g4:1546): an edge type pattern that names the type and lets the arc say which
+-- <edge type pattern>'s <edge kind> elided while the naming group around it is
+-- present: an edge type pattern that names the type and lets the arc say which
 -- way it points. kind_undirected_arc_directed.gql is the same shape with the kind
 -- written, and it is the only other file that enters this group at all — every other
 -- pattern-form file drops the whole `(edgeKind? edgeSynonym TYPE? edgeTypeName)?`, so

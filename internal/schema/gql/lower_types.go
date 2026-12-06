@@ -11,9 +11,8 @@ import (
 )
 
 // lowerValueType maps a value type of the tree to its PropertyType and its
-// outer NOT NULL, as resolveValueType does for the ANTLR tree. The tree names
-// each spelling (ast.BooleanType.Name and the rest), so the scalar types are
-// looked up by name in typeSpellings, the one table both pipelines read;
+// outer NOT NULL. The tree names each spelling (ast.BooleanType.Name and the
+// rest), so the scalar types are looked up by name in typeSpellings;
 // parameterised types are lowered recursively; and the families gqlc declines
 // return their sentinel (ADR 0019).
 //
@@ -165,8 +164,7 @@ func notNullOfNode(n ast.ValueType) bool {
 }
 
 // binaryInteger resolves a binary integer spelling and, for the three heads
-// that take one, rounds a parenthesised width up onto binaryWidths, as
-// normaliseType does: INT(8) is TypeInt8, INT(10) TypeInt16, a width past 256
+// that take one, rounds a parenthesised width up onto binaryWidths: INT(8) is TypeInt8, INT(10) TypeInt16, a width past 256
 // the widest constant, and a width of zero the unqualified machine word
 // (ADR 0050).
 func binaryInteger(name string, prec *ast.Precision, nn *ast.NotNull) (graph.PropertyType, bool, error) {
@@ -190,8 +188,9 @@ func binaryInteger(name string, prec *ast.Precision, nn *ast.NotNull) (graph.Pro
 	return widths[len(widths)-1].pt, notNull, nil
 }
 
-// precisionBits reads a precision as a count of bits, as parenthesisedWidth
-// does: an overflowing width saturates, which is still wider than the
+// precisionBits reads a precision as a count of bits. <unsigned decimal
+// integer> admits a leading zero and an underscore between digits, so INT(08)
+// and INT(1_6) are read as the numbers they spell. An overflowing width saturates, which is still wider than the
 // lattice, and zero is no width at all.
 func precisionBits(n *ast.UnsignedInteger) (uint64, bool) {
 	bits, err := strconv.ParseUint(strings.ReplaceAll(n.Text, "_", ""), 10, 64)

@@ -1,4 +1,4 @@
--- openGraphReferenceValueType taking its `PROPERTY?` (GQL.g4:1931): `ANY PROPERTY
+-- <open graph reference value type> taking its optional PROPERTY: `ANY PROPERTY
 -- GRAPH`. constructed_graph_open.gql spells `ANY GRAPH` and constructed_graph_closed.gql
 -- `GRAPH { (:X) }`, so both existing graph references elide the keyword and the
 -- fuller spelling had never been parsed.

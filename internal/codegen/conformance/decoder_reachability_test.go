@@ -25,19 +25,14 @@ import (
 // null as these three words and agtypeBool and agtypeValue switch on them,
 // so they are the wire's, not the schema's.
 //
-// No schema label is spelled like one of them, and that is a property of
-// the front end rather than a convention, so it is worth saying where it
-// lives. A bare true, false or null does not parse as a labelName: GQL.g4
-// is declared caseInsensitive, so BOOLEAN_LITERAL and NULL_KW take those
-// spellings in any case, and neither is in nonReservedWords, which is the
-// only keyword route into regularIdentifier. The delimited spellings do
-// parse, and they carry their delimiters into the label, because labelSet
-// reads a labelName with GetText() (internal/schema/gql/nodetype.go): the
-// label declared by (:`true`) is `true` with the backticks in it. Change
-// either half — a keyword leaves the reserved set, or the front end starts
-// unquoting a delimited identifier — and a label can be spelled like a
-// wire scalar, which is what the wire-spelling arm of unstampableBecause
-// says it relies on.
+// A bare true, false or null does not parse as a <label name>: each is a
+// <reserved word> in any case, and only a <non-reserved word> may stand as
+// a <regular identifier>. The delimited spellings do parse, and the front
+// end decodes them, so (:`true`) declares the label true with no backticks
+// in it (measured 2026-12-06, and already so before ADR 0052's cutover).
+// The wire-spelling arm of unstampableBecause was written on the premise
+// that the delimiters stayed in the label; bd gqlc-ie2fj.9 holds what that
+// premise's failure means for it.
 //
 // It is what makes the sweep's classification total. Every receiver-less
 // function an emission writes at package level is either an entity decoder,
@@ -2935,8 +2930,7 @@ func (q queries) OnePost(relType string, computed string) (Post, error) {
 
 // recordingT collects what a require reported instead of failing the test,
 // so that a helper asserting on its caller's behalf can be tested rather
-// than only run. It is the same device internal/schema/gql's
-// TestMeasureCoverageRejects uses, for the same reason.
+// than only run.
 //
 // FailNow must not return. It panics rather than calling runtime.Goexit
 // because Goexit needs the call on a goroutine of its own, and an assertion

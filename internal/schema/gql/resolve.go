@@ -10,9 +10,9 @@ import (
 
 // rawSchema is the complete unresolved intermediate form produced by the walk:
 // the graph type name plus the raw node and edge types (whose endpoints are
-// rawEndpoints). It is the boundary between the two stages — the listener fills it
-// from the parse tree, then resolve() turns it into the final schema.Schema — so
-// resolution stays pure Go, independent of ANTLR and testable on its own.
+// rawEndpoints). It is the boundary between the two stages — the lowering fills
+// it from the syntax tree, then resolve() turns it into the final schema.Schema —
+// so resolution stays pure Go, independent of the parser and testable on its own.
 type rawSchema struct {
 	name string
 	// copyRef is the lowered COPY OF source, nil when the declaration carried an
@@ -181,7 +181,7 @@ func labelSets(hasKey bool, key, implied graph.LabelSet) (keyKey, complete graph
 // maps, and an edge type labelled KNOWS says nothing about a node type's Person.
 //
 // Everything else GG21 admits is implemented, because the implied content is
-// declared inline (nodeTypeImpliedContent, GQL.g4:1526-1530) and needs no
+// declared inline (<node type implied content>) and needs no
 // cross-declaration reading to interpret. Where no key label is implied, the two
 // vendors agree, and that is exactly the subset this leaves standing.
 func rejectInheritance(implied []graph.LabelSet, keyLabels map[string]bool) error {

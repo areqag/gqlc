@@ -32,8 +32,8 @@ import (
 //     the filler alone reaches CONNECTING ( (phraseHasName).
 //   - TO is both a <connector pointing right> and a <connector undirected>, so
 //     (a TO b) matches both <endpoint pair pointing right> and <endpoint pair
-//     undirected> (internal/grammar/gql/SOURCE.md, adaptation 2, where the
-//     ANTLR grammar's alternative order made it always directed). Here the
+//     undirected>. The ANTLR grammar's alternative order, deleted at ADR
+//     0052's cutover, made it always directed. Here the
 //     phrase's <edge kind>, which the phrase cannot omit, decides: TO is
 //     pointing right under DIRECTED and undirected under UNDIRECTED. The ISO
 //     Syntax Rules that settle the overlap are in text gqlc has not bought

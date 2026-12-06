@@ -145,11 +145,6 @@ jobs:
       # restored cache does not carry it.
       - name: dfacache under the race detector
         run: just test-race-dfacache
-      # The schema parser's suite on the hand-written ISO parser, the other
-      # side of the parity switch (bd gqlc-ie2fj.3); `test` runs it on ANTLR.
-      # Here for the reason the step above is: this job finishes earlier.
-      - name: schema parser suite on the ISO parser
-        run: just test-gql-iso
 
   test:
     runs-on: ubuntu-latest

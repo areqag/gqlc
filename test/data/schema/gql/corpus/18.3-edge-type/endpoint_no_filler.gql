@@ -1,5 +1,5 @@
--- destinationNodeTypeReference alternative 2 with its `nodeTypeFiller?` elided
--- (GQL.g4:1620, 1625): an endpoint spelled `()`. Every other endpoint in the
+-- <destination node type reference> alternative 2 with its <node type
+-- filler> elided (and <source node type reference>'s likewise): an endpoint spelled `()`. Every other endpoint in the
 -- corpus names a node type, by alias or by inline filler.
 --
 -- ADR 0021 settles the reading: `()` names the node type whose key label set is

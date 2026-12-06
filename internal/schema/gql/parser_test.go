@@ -14,11 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 	"github.com/chibidi-io/gqlc/internal/graph"
 	"github.com/chibidi-io/gqlc/internal/schema"
 	"github.com/chibidi-io/gqlc/internal/schema/gql"
@@ -625,7 +623,7 @@ func (s *ParserSuite) TestEndpointAliasDiagnostics() {
 // the ordering that fires the mismatch sentinel *before* the accepted-subset
 // ErrUndirectedEdge rejection when both would apply. The matrix covers both edge
 // forms — the pattern form (where edgeKind is optional) and the phrase form
-// (where edgeKind is mandatory, GQL.g4:1558) — because EnterEdgeTypePattern and
+// (where <edge kind> is mandatory, <edge type phrase>) — because EnterEdgeTypePattern and
 // EnterEdgeTypePhrase collect independently and each has to read the kind on
 // its own; dropping the check from either leaves that form silently reinterpreting.
 //
@@ -636,8 +634,8 @@ func (s *ParserSuite) TestEndpointAliasDiagnostics() {
 // mismatches. The DIRECTED+~ row pins the ordering: without the mismatch firing
 // first, that spelling reports ErrUndirectedEdge and names the wrong mistake.
 func TestEdgeKindArcConsistency(t *testing.T) {
-	// Pattern form. edgeTypeName is required whenever any of the prefix is
-	// present (GQL.g4:1553), so kind-with-name is the only pattern-form spelling
+	// Pattern form. <edge type name> is required whenever any of the prefix
+	// is present (<edge type pattern>), so kind-with-name is the only pattern-form spelling
 	// that reaches an edge-kind token; the bare-arc rows have no prefix at all.
 	patternCases := []struct {
 		name string
@@ -748,11 +746,13 @@ func TestEdgeKindArcConsistency(t *testing.T) {
 			`UNDIRECTED EDGE :E CONNECTING (a <- b)`, gql.ErrEdgeKindArcMismatch,
 		},
 		{
-			"UNDIRECTED CONNECTING TO is a mismatch",
+			"UNDIRECTED CONNECTING TO is undirected, not a mismatch",
 			`UNDIRECTED EDGE :E CONNECTING (a TO b)`,
-			// An ANTLR defect on the ISO parser's reading: TO there is undirected
-			// (knownDivergences, reasonConnectorTO).
-			isoWant(gql.ErrEdgeKindArcMismatch, gql.ErrUndirectedEdge),
+			// TO is both connectors' token, and the parser reads it by the edge
+			// kind, so under UNDIRECTED it is undirected. GQL.g4's rule order
+			// read it as directed whatever the kind, which was the mismatch
+			// until ADR 0052's cutover.
+			gql.ErrUndirectedEdge,
 		},
 		{
 			"UNDIRECTED CONNECTING ~ is not a mismatch, stays ErrUndirectedEdge",
@@ -779,16 +779,15 @@ func TestEdgeKindArcConsistency(t *testing.T) {
 	}
 }
 
-// TestConnectorToResolvesPointingRight pins which way `CONNECTING (a TO b)` runs,
-// and the reason it needs pinning is that the grammar does not say. `TO` is an
-// alternative of both connectorPointingRight and connectorUndirected
-// (GQL.g4:1659-1667), so the text is genuinely ambiguous; what settles it is that
-// endpointPair lists endpointPairDirected before endpointPairUndirected
-// (GQL.g4:1637-1640) and ANTLR takes the first alternative that matches. The
-// direction gqlc reports is therefore a property of rule order in a vendored
-// community grammar (internal/grammar/gql/SOURCE.md), not of anything ISO states
-// here, and reordering those two alternatives — or regenerating from an upstream
-// that has — would flip every `TO` in every schema silently.
+// TestConnectorToResolvesPointingRight pins which way `CONNECTING (a TO b)` runs
+// under DIRECTED, and the reason it needs pinning is that the grammar does not
+// say. `TO` is a token of both <connector pointing right> and <connector
+// undirected>, so the text is genuinely ambiguous; ISO settles it in Syntax Rules
+// prose gqlc has not bought. The parser reads it by the edge kind
+// (internal/gql/parser/edge.go), which is gqlc's reading rather than a citation.
+// Under ANTLR, until ADR 0052's cutover, the vendored grammar's rule order
+// settled it instead, and reordering two alternatives would have flipped every
+// `TO` silently.
 //
 // Asserting the source and target rather than "no error" is the point: a flip
 // makes `DIRECTED ... (a TO b)` a kind/connector contradiction, but it would also
@@ -930,22 +929,17 @@ func TestListPropertyResolves(t *testing.T) {
 	}
 }
 
-// TestNestedGraphTypeSpecificationElementsNotCollected pins that an element type
-// declared inside a closedGraphReferenceValueType body (GQL.g4:1926, a whole
-// graph type nested as a property value type) does not enter the outer graph
-// type's rawSchema. Asserting on Parse cannot see the defect today: the outer
-// property fails normaliseType with ErrUnsupportedType before resolve() runs, so
-// Parse returns (zero schema, err) whether the nested elements leaked into l.raw
-// or not — the correct-by-accident shape the bead was filed against. Walking the
-// listener directly and reading raw makes the guard visible on its own.
+// TestGraphTypedPropertyRefused pins that a property whose value type is a
+// nested graph type (<closed graph reference value type>) is refused with
+// ErrUnsupportedType, and that the refusal yields no schema at all, so no
+// element type of the nested body can reach the outer one. Under ANTLR this
+// test pinned a depth guard in each of the listener's four Enter methods, and
+// was named for elements not being collected; the lowering has no such guard,
+// only this refusal, so the name now says what is pinned.
 //
-// The four spellings (pattern/phrase × node/edge) are here because ANTLR calls a
-// separate Enter method for each and the guard has to fire from each of them —
-// dropping the check from any one leaks that spelling. The twice-nested case
-// distinguishes "depth > 1" from "depth == 2": both variants of the guard reject
-// the once-nested case, only "depth > 1" rejects a node three levels deep.
-func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
-	antlrOnly(t, "the listener's nested-body guard; the lowering refuses a graph-typed property before any nested element")
+// The four spellings (pattern/phrase × node/edge) and the twice-nested case are
+// kept from that test: each must still be refused, whichever element it nests.
+func TestGraphTypedPropertyRefused(t *testing.T) {
 	cases := []struct {
 		name string
 		src  string
@@ -967,16 +961,14 @@ func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
 			}`,
 		},
 		{
-			// EnterNodeTypePhrase collects independently of EnterNodeTypePattern
-			// and needs the guard on its own; a nested phrase-form node in a
-			// pattern-form outer leaks without it.
+			// A nested phrase-form node in a pattern-form outer.
 			name: "phrase-form node in a pattern-form outer's nested body",
 			src: `CREATE PROPERTY GRAPH TYPE T AS {
 				(:Outer { g :: GRAPH { NODE TYPE Inner :Inner } })
 			}`,
 		},
 		{
-			// EnterEdgeTypePhrase, same reason.
+			// A nested phrase-form edge.
 			name: "phrase-form edge in a nested body",
 			src: `CREATE PROPERTY GRAPH TYPE T AS {
 				(:Outer { g :: GRAPH { (a :A), (b :B), DIRECTED EDGE :R CONNECTING (a -> b) } })
@@ -994,62 +986,11 @@ func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			lex := gen.NewGQLLexer(antlr.NewInputStream(tc.src))
-			ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-			p := gen.NewGQLParser(ts)
-			l := gql.NewListener(ts)
-			lex.RemoveErrorListeners()
-			lex.AddErrorListener(l)
-			p.RemoveErrorListeners()
-			p.AddErrorListener(l)
-
-			// The walk errors on the outer property's unsupported value type;
-			// pinning that here means a future bead lifting the type rejection
-			// has to update this test rather than silently uncover the leak.
-			require.ErrorIs(t, gql.ListenerWalk(l, p.GqlProgram()), gql.ErrUnsupportedType)
-
-			require.Empty(t, l.RawNodes(), "nested-body nodes must not be collected as elements of the outer graph type")
-			require.Empty(t, l.RawEdges(), "nested-body edges must not be collected as elements of the outer graph type")
+			s, err := gql.New().Parse(strings.NewReader(tc.src))
+			require.ErrorIs(t, err, gql.ErrUnsupportedType)
+			require.Equal(t, schema.Schema{}, s)
 		})
 	}
-}
-
-// The positive control for the three listener accessors the test above reads
-// through. Every assertion up there is an emptiness or a NoError, so an accessor
-// that returned the zero value unconditionally would satisfy all of them and the
-// nested-body guard would be pinned by nothing. Measured: without the rows
-// below, mutating Err, RawNodes and RawEdges each to `return nil` SURVIVES the
-// whole package (bd gqlc-m5rc).
-func TestListenerAccessorsReportWhatTheyName(t *testing.T) {
-	antlrOnly(t, "the listener's accessors")
-	walk := func(t *testing.T, src string) (*gql.Listener, error) {
-		t.Helper()
-		lex := gen.NewGQLLexer(antlr.NewInputStream(src))
-		ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-		p := gen.NewGQLParser(ts)
-		l := gql.NewListener(ts)
-		lex.RemoveErrorListeners()
-		lex.AddErrorListener(l)
-		p.RemoveErrorListeners()
-		p.AddErrorListener(l)
-		return l, gql.ListenerWalk(l, p.GqlProgram())
-	}
-
-	t.Run("a clean walk collects the outer graph type's own elements", func(t *testing.T) {
-		l, err := walk(t, `CREATE PROPERTY GRAPH TYPE T AS {
-			(:A), (:B), (:A)-[:R]->(:B)
-		}`)
-		require.NoError(t, err)
-		require.NoError(t, l.Err())
-		require.Len(t, l.RawNodes(), 2)
-		require.Len(t, l.RawEdges(), 1)
-	})
-
-	t.Run("a syntax error reaches Err", func(t *testing.T) {
-		l, err := walk(t, `CREATE PROPERTY GRAPH TYPE T AS { (:A`)
-		require.Error(t, err)
-		require.Error(t, l.Err())
-	})
 }
 
 // TestSyntaxErrorNamesTheOffendingToken pins the branch of listener.SyntaxError

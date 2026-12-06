@@ -101,10 +101,9 @@ func TestLoaderResolvesChains(t *testing.T) {
 		},
 		{
 			// Row A of the gqlc-pyc6 falsifier ledger, and the row that REDS under
-			// any segment guard spelled `token == REGULAR_IDENTIFIER`. NODE is one
-			// of the 47 nonReservedWords (GQL.g4:3061-3109), so under
-			// caseInsensitive lexing it arrives as the NODE token rather than as a
-			// REGULAR_IDENTIFIER — while still being a perfectly ordinary path
+			// any segment guard spelled `token == REGULAR_IDENTIFIER`. NODE is a
+			// <non-reserved word>, so it is a keyword rather than an ordinary
+			// <regular identifier> — while still being a perfectly ordinary path
 			// segment.
 			name: "a segment spelled as a non-reserved keyword resolves",
 			fsys: fstest.MapFS{
@@ -285,8 +284,9 @@ func TestDeclinedSpellingsAgreeAcrossParseAndLoad(t *testing.T) {
 		{ref: "/s/o.gt", want: gql.ErrObjectParentReference, also: fstest.MapFS{"s/o/gt.gql": file(body("gt"))}},
 		{ref: `"gt"`, want: gql.ErrDelimitedReferenceSegment, also: fstest.MapFS{"gt.gql": file(body("gt"))}},
 		{ref: "`gt`", want: gql.ErrDelimitedReferenceSegment, also: fstest.MapFS{"gt.gql": file(body("gt"))}},
-		// A directory segment, not the trailing name: simpleDirectoryPath is
-		// reachable only behind a SOLIDUS or a DOUBLE_PERIOD (GQL.g4:1407-1417),
+		// A directory segment, not the trailing name: <simple directory path> is
+		// reachable only behind a SOLIDUS or a DOUBLE_PERIOD (<absolute directory
+		// path>, <relative directory path>),
 		// so a bare `dir/gt` is a syntax error and cannot witness this — the
 		// leading solidus is what puts a delimited identifier in a directory
 		// position at all.
@@ -336,4 +336,24 @@ func TestLoaderReportsTheReferencedFilesOwnErrors(t *testing.T) {
 
 	_, err := gql.NewLoader(fsys).Load("root.gql")
 	require.ErrorIs(t, err, gql.ErrLikeGraphSource)
+}
+
+// TestLoaderNamesTheReferenceAsWritten pins the reference text the Loader's
+// COPY OF diagnostics carry: the source span the author wrote, not a
+// re-spelling of the lowered reference. CURRENT_SCHEMA/gt and ./gt lower to
+// the same one-segment reference as a bare gt, so a re-spelling printed all
+// three as `gt` (bd gqlc-ie2fj.3.1). The span runs from the reference's first
+// token to its name, so a comment inside it stays and the source after it
+// does not.
+func TestLoaderNamesTheReferenceAsWritten(t *testing.T) {
+	for _, ref := range []string{
+		"gt", "./gt", "CURRENT_SCHEMA/gt", "/gt", "/a/b/gt", "../s/gt", "CURRENT_SCHEMA /* c */ / gt",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			fsys := fstest.MapFS{"x/root.gql": file(copyOf("Copied", ref) + "\n-- trailing\n")}
+			_, err := gql.NewLoader(fsys).Load("x/root.gql")
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "COPY OF "+ref+": ")
+		})
+	}
 }

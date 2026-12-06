@@ -20,21 +20,11 @@ const MaxDepth = 128
 
 // TooDeep returns the first of toks that opens a bracket past MaxDepth, or nil
 // when none does. literalNames is the lexer's GetLiteralNames. It counts the
-// ( [ { each token type's literal spells, so a compound token such as GQL's
+// ( [ { each token type's literal spells, so a compound token such as
 // '<-[' opens one; a closer below depth 0 is ignored, so leading closers buy no
 // extra depth.
 func TooDeep(literalNames []string, toks []antlr.Token) antlr.Token {
-	return tooDeep(deltas(literalNames, false), toks)
-}
-
-// TooDeepWithAngles is TooDeep that also counts a token spelled exactly < or >
-// as an opening or closing bracket. In GQL's graph type statements those are
-// only the brackets of LIST<>, ANY<> and VECTOR<>, whose nesting costs
-// prediction time as ( [ { do: LIST<…> 40000 deep took 7.6 s (bd
-// gqlc-jjot2.51, measured 2026-12-05 at f2ff738c). A token that merely
-// contains one, such as '<-' or '->', is not counted.
-func TooDeepWithAngles(literalNames []string, toks []antlr.Token) antlr.Token {
-	return tooDeep(deltas(literalNames, true), toks)
+	return tooDeep(deltas(literalNames), toks)
 }
 
 func tooDeep(delta []int, toks []antlr.Token) antlr.Token {
@@ -54,17 +44,9 @@ func tooDeep(delta []int, toks []antlr.Token) antlr.Token {
 
 // deltas maps each token type to the depth its literal opens (positive) or
 // closes (negative). A token type with no literal spelling is 0.
-func deltas(literalNames []string, angles bool) []int {
+func deltas(literalNames []string) []int {
 	out := make([]int, len(literalNames))
 	for typ, lit := range literalNames {
-		switch {
-		case angles && lit == "'<'":
-			out[typ] = 1
-			continue
-		case angles && lit == "'>'":
-			out[typ] = -1
-			continue
-		}
 		for _, r := range lit {
 			switch r {
 			case '(', '[', '{':
