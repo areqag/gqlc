@@ -111,7 +111,7 @@ func TestCompositeQueryPrimary(t *testing.T) {
 			AmbientLinearQueryAndPrimitiveResult @1:1`},
 		{name: "focused", src: "USE g FINISH", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedPrimitiveResultStatement @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 	})
 }
 
@@ -121,7 +121,7 @@ func TestLinearQueryStatement(t *testing.T) {
 			SelectStatement @1:1`},
 		{name: "use is focused", src: "USE g { RETURN 1 }", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedNestedQuerySpecification @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "brace is ambient", src: "{ RETURN 1 }", pending: []string{stopAt("1:1", nestedQuery)}, want: `
 			NestedQuerySpecification @1:1`},
 		{name: "match is ambient", src: "MATCH (a) RETURN a", pending: []string{stopAt("1:7", graphPattern)}, want: `
@@ -139,17 +139,17 @@ func TestFocusedLinearQueryStatement(t *testing.T) {
 			FocusedLinearQueryStatementParts @1:1
 			  Parts: [1]
 			    [0] FocusedLinearQueryStatementPart @1:1
-			      UseGraph: UseGraphClause @1:5`},
+			      UseGraph: UseGraphClause @1:1`},
 		{name: "one part", src: "USE g LIMIT 1 FINISH", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedLinearQueryStatementParts @1:1
 			  Last: FocusedLinearQueryAndPrimitiveResultStatementPart @1:1
-			    UseGraph: UseGraphClause @1:5`},
+			    UseGraph: UseGraphClause @1:1`},
 		{name: "primitive result", src: "USE g RETURN 1", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedPrimitiveResultStatement @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "nested query", src: "USE g { RETURN 1 }", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedNestedQuerySpecification @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "select", src: "SELECT 1", pending: []string{stopAt("1:1", selectStatement)}, want: `
 			SelectStatement @1:1`},
 		{name: "last part needs a simple linear query", src: "USE g MATCH (a) USE h RETURN a", pending: []string{stopAt("1:1", useGraph)}, errAt: "1:23"},
@@ -163,7 +163,7 @@ func TestFocusedLinearQueryStatementPart(t *testing.T) {
 	testProduction(t, (*parser).parseFocusedLinearQueryStatementPart, []productionCase{
 		{name: "part", src: "USE g FILTER a", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedLinearQueryStatementPart @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "needs a simple linear query", src: "USE g RETURN 1", pending: []string{stopAt("1:1", useGraph)}, errAt: "1:7"},
 	})
 }
@@ -172,7 +172,7 @@ func TestFocusedLinearQueryAndPrimitiveResultStatementPart(t *testing.T) {
 	testProduction(t, (*parser).parseFocusedLinearQueryAndPrimitiveResultStatementPart, []productionCase{
 		{name: "part", src: "USE g LIMIT 1 RETURN 1", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedLinearQueryAndPrimitiveResultStatementPart @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "needs a result", src: "USE g LIMIT 1 USE h", pending: []string{stopAt("1:1", useGraph)}, errAt: "1:15"},
 	})
 }
@@ -181,7 +181,7 @@ func TestFocusedPrimitiveResultStatement(t *testing.T) {
 	testProduction(t, (*parser).parseFocusedPrimitiveResultStatement, []productionCase{
 		{name: "finish", src: "USE g FINISH", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedPrimitiveResultStatement @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 		{name: "not a result", src: "USE g MATCH (a)", pending: []string{stopAt("1:1", useGraph)}, errAt: "1:7"},
 	})
 }
@@ -190,7 +190,7 @@ func TestFocusedNestedQuerySpecification(t *testing.T) {
 	testProduction(t, (*parser).parseFocusedNestedQuerySpecification, []productionCase{
 		{name: "nested", src: "USE g { RETURN 1 }", pending: []string{stopAt("1:1", useGraph)}, want: `
 			FocusedNestedQuerySpecification @1:1
-			  UseGraph: UseGraphClause @1:5`},
+			  UseGraph: UseGraphClause @1:1`},
 	})
 }
 
