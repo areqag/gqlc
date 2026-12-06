@@ -30,6 +30,12 @@ var linearShapes = []blowUp{
 // benchmark too, which adds fuzzkit.MaxInput, the cap a fuzz target examines.
 var linearSizes = []int{8 << 10, 32 << 10, 128 << 10}
 
+// timingSizes are the sizes TestParseTimeIsLinear times: larger than
+// linearSizes, because at 8 KiB a parse is a few milliseconds that run from
+// cache and below the garbage collector's 4 MB minimum heap, and the ratios it
+// anchors swing with that rather than with the parser.
+var timingSizes = []int{32 << 10, 128 << 10, 512 << 10}
+
 // timingEnv opts in to TestParseTimeIsLinear's wall-clock assertion.
 const timingEnv = "GQLC_PARSER_TIMING"
 
@@ -62,36 +68,35 @@ func TestParseAllocationIsLinear(t *testing.T) {
 }
 
 // TestParseTimeIsLinear holds ParseProgram to time linear in its input (ADR
-// 0052, Testing 6). Each size is four times the last, and over each step the
-// fastest of several parses may grow at most stepGrowth-fold, linear growth
-// being 4-fold plus noise and quadratic 16-fold; over the whole 16-fold range
-// at most totalGrowth-fold, linear being 16 and quadratic 256. Each round
-// parses every size once, so a burst of load lands on all sizes rather than on
-// one size's block of repeats.
+// 0052, Testing 6): over the 16-fold range of timingSizes, the fastest of
+// several parses may grow at most totalGrowth-fold, linear being 16 and
+// quadratic 256. Each round parses every size once, so a burst of load lands
+// on all sizes rather than on one size's block of repeats.
 //
 // It is a wall-clock assertion, so it runs only when GQLC_PARSER_TIMING=1 is
-// set: in the required test job, run beside every other package, the earlier
-// version of this test that timed each size's repeats back to back failed 3 of
-// 8 runs at GOMAXPROCS=2 (review of PR #3257). Measured 2026-12-06 on a shared
-// 16-CPU host under load (~40), the shapes grew 3.8- to 5.4-fold a step and
-// 14- to 23-fold over the range. A planted quadratic that rescans 1/64 of the
-// input read so far at every token grew 51- to 87-fold over the range, red on
-// four shapes of eight; one with a smaller constant passes at these sizes, and
-// the fuzz target's 2 s limit at 256 KiB is the backstop for it.
+// set: in the required test job, run beside every other package, an earlier
+// version that timed each size's repeats back to back failed 3 of 8 runs at
+// GOMAXPROCS=2 (review of PR #3257). Measured 2026-12-06 at e3c24a1f on a
+// shared 16-CPU host (load ~10-35), the shapes grew 15- to 41-fold over the
+// range in three runs; a single step swung from 4- to 10-fold, so steps are not
+// bounded, only the range. A planted quadratic that rescans 1/64 of the input
+// read so far at every token grew 102- to 219-fold, red on the six shapes of
+// eight that read tokens (the two comment shapes read one); one with a smaller
+// constant passes at these sizes, and the fuzz target's 2 s limit at 256 KiB is
+// the backstop for it.
 func TestParseTimeIsLinear(t *testing.T) {
 	if os.Getenv(timingEnv) != "1" {
 		t.Skipf("a wall-clock assertion: set %s=1 to run it", timingEnv)
 	}
 	const (
 		rounds      = 7
-		stepGrowth  = 10
-		totalGrowth = 48
+		totalGrowth = 64
 	)
 	for _, s := range linearShapes {
 		t.Run(s.name, func(t *testing.T) {
-			srcs := make([][]byte, len(linearSizes))
-			times := make([]time.Duration, len(linearSizes))
-			for i, n := range linearSizes {
+			srcs := make([][]byte, len(timingSizes))
+			times := make([]time.Duration, len(timingSizes))
+			for i, n := range timingSizes {
 				srcs[i] = []byte(s.src(n))
 				if _, err := parser.ParseProgram(srcs[i]); err != nil {
 					t.Fatalf("at %d bytes the shape does not parse, so it times an early stop: %v", len(srcs[i]), err)
@@ -105,15 +110,8 @@ func TestParseTimeIsLinear(t *testing.T) {
 					times[i] = min(times[i], time.Since(start))
 				}
 			}
-			t.Logf("sizes %v: fastest %v", linearSizes, times)
-			for i := 1; i < len(times); i++ {
-				r := float64(times[i]) / float64(max(times[i-1], time.Microsecond))
-				if r > stepGrowth {
-					t.Errorf("parse time grew %.1f-fold from %d to %d bytes (%v), past the %d-fold linear bound",
-						r, linearSizes[i-1], linearSizes[i], times, stepGrowth)
-				}
-			}
-			growth := float64(linearSizes[len(linearSizes)-1]) / float64(linearSizes[0])
+			t.Logf("sizes %v: fastest %v", timingSizes, times)
+			growth := float64(timingSizes[len(timingSizes)-1]) / float64(timingSizes[0])
 			if r := float64(times[len(times)-1]) / float64(max(times[0], time.Microsecond)); r > totalGrowth {
 				t.Errorf("parse time grew %.0f-fold over a %.0f-fold growth in size (%v), past the %d-fold linear bound",
 					r, growth, times, totalGrowth)

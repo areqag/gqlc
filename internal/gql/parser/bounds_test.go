@@ -28,17 +28,15 @@ func (r boundRow) src(k int) string {
 
 // depthRows are the brackets a program reaches through landed productions,
 // counted towards MaxDepth that a program can nest. The list was checked
-// against every openBracket and descend call site on 2026-12-06 at e6609995,
+// against every openBracket and descend call site on 2026-12-06 at e3c24a1f,
 // each nestable one tried 200 deep through ParseProgram: the rest either do not
 // nest (an edge type's -[ ]->, a node type's ( ), a string type's length) and
-// so appear only in the base of a row, or are reached only through a value
-// expression or a query statement, whose parse then stops at area VEXP's or
-// area QLIN's stub before it reaches them (a parenthesized expression, a list
-// or record constructor, a function's arguments, EXISTS { }, a quantifier's
-// braces, a parenthesized label expression or path pattern). Those get rows
-// when their areas land; this is a list of what was reachable that day, not of
-// what the parser counts. The rows that break lines put the failing token on a
-// line of its own, so a column counted from the wrong line start shows.
+// so appear only in the base of a row, or are reached only through a query
+// statement, whose parse then stops at area QLIN's stub before it reaches them
+// (EXISTS { }, a quantifier's braces, a parenthesized label expression or path
+// pattern). Those get rows when their areas land; this is a list of what was
+// reachable that day, not of what the parser counts. The expression rows sit
+// in an inserted node's property value, two levels in.
 var depthRows = []boundRow{
 	{
 		name: "nested procedures", unit: "CALL { ", mid: "DROP GRAPH g", closing: " }",
@@ -51,6 +49,46 @@ var depthRows = []boundRow{
 	{
 		name: "vector types", prefix: "CREATE GRAPH TYPE g { (:A {p ", unit: "VECTOR<", mid: "INT", closing: ">(3)", suffix: "}) }",
 		base: 3, at: 6, found: `"<"`,
+	},
+	{
+		name: "parenthesized expressions", prefix: "INSERT (a {p: ", unit: "(", mid: "1", closing: ")", suffix: "})",
+		base: 2, at: 0, found: `"("`,
+	},
+	{
+		name: "parenthesized expressions in a session value", prefix: "SESSION SET VALUE $x = ", unit: "(", mid: "1", closing: ")",
+		base: 0, at: 0, found: `"("`,
+	},
+	{
+		name: "list constructors", prefix: "INSERT (a {p: ", unit: "[", mid: "1", closing: "]", suffix: "})",
+		base: 2, at: 0, found: `"["`,
+	},
+	{
+		name: "LIST constructors", prefix: "INSERT (a {p: ", unit: "LIST[", mid: "1", closing: "]", suffix: "})",
+		base: 2, at: 4, found: `"["`,
+	},
+	{
+		name: "record constructors", prefix: "INSERT (a {p: ", unit: "{a: ", mid: "1", closing: "}", suffix: "})",
+		base: 2, at: 0, found: `"{"`,
+	},
+	{
+		name: "RECORD constructors one per line", prefix: "INSERT (a {p:\n", unit: "RECORD {a:\n", mid: "1", closing: "}", suffix: "})",
+		base: 2, at: 7, found: `"{"`,
+	},
+	{
+		name: "numeric function arguments", prefix: "INSERT (a {p: ", unit: "ABS(", mid: "1", closing: ")", suffix: "})",
+		base: 2, at: 3, found: `"("`,
+	},
+	{
+		name: "string function arguments", prefix: "INSERT (a {p: ", unit: "UPPER(", mid: "'x'", closing: ")", suffix: "})",
+		base: 2, at: 5, found: `"("`,
+	},
+	{
+		name: "casts", prefix: "INSERT (a {p: ", unit: "CAST(", mid: "1", closing: " AS INT)", suffix: "})",
+		base: 2, at: 4, found: `"("`,
+	},
+	{
+		name: "CASE expressions", prefix: "INSERT (a {p: ", unit: "CASE WHEN TRUE THEN ", mid: "1", closing: " END", suffix: "})",
+		base: 2, at: 0, found: `"CASE"`,
 	},
 	{
 		name: "property record types", prefix: "CREATE GRAPH TYPE g { (:A {p ", unit: "{q ", mid: "INT", closing: "}", suffix: "}) }",

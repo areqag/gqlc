@@ -99,6 +99,8 @@ const seedSize = 4 << 10
 // one byte moves an input across MaxDepth or MaxPathLength.
 var nestingSeeds = []string{
 	strings.Repeat("CALL { ", parser.DefaultMaxDepth) + "DROP GRAPH g" + strings.Repeat(" }", parser.DefaultMaxDepth),
+	"INSERT (a {p: " + strings.Repeat("[(", parser.DefaultMaxDepth/2-1) + "1" + strings.Repeat(")]", parser.DefaultMaxDepth/2-1) + "})",
+	"INSERT (a {p: " + strings.Repeat("CASE WHEN TRUE THEN ", parser.DefaultMaxDepth-2) + "1" + strings.Repeat(" END", parser.DefaultMaxDepth-2) + "})",
 	"RETURN " + strings.Repeat("(", parser.DefaultMaxDepth) + "1" + strings.Repeat(")", parser.DefaultMaxDepth),
 	"RETURN " + strings.Repeat("[", parser.DefaultMaxDepth) + strings.Repeat("]", parser.DefaultMaxDepth),
 	"MATCH " + strings.Repeat("(", parser.DefaultMaxDepth/2) + "(n)" + strings.Repeat(")", parser.DefaultMaxDepth/2) + " RETURN n",
