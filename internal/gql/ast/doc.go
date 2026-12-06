@@ -23,6 +23,16 @@
 // an operator is a BinaryExpression or a UnaryExpression whatever its operands'
 // types (expr.go).
 //
+// The same rule decides a choice production every one of whose alternatives
+// is a value expression: it has no sealed interface of its own, and a field
+// holding one is typed ValueExpression. So <result> (a <result expression> or
+// a <null literal>), <cast operand> (a <value expression> or a <null
+// literal>) and <case operand> (a <non-parenthesized value expression
+// primary> or an <element variable reference>) are ValueExpression fields,
+// and NULL there is the literal's node: an interface of their own would hold
+// exactly the nodes ValueExpression does. TestValueExpressionChoices pins it
+// (bd gqlc-ie2fj.6.10.1).
+//
 // # Who owns which file
 //
 // The parser is written in areas, one bead each, under epic gqlc-ie2fj;
