@@ -61,6 +61,13 @@ const (
 	// <duration factor>. It applies once, to a primary: - - a and a * + - b are
 	// errors.
 	bpSign
+	// bpValueFunction is a function ISO makes a primary of its type's
+	// expressions but not a <value expression primary>: a <numeric value
+	// function>, <character string function>, <byte string function>,
+	// <datetime value function>, <duration value function> or <list value
+	// function>, such as UPPER(a) or ABS(a). So UPPER(a) IS NULL, NOT ABS(a)
+	// and UPPER(a).b are errors, while (UPPER(a)) IS NULL is not.
+	bpValueFunction
 	// bpPostfix is the postfix forms that bind to a primary and give a primary,
 	// such as <property reference>'s . name, which area AGGL registers.
 	bpPostfix
@@ -109,17 +116,19 @@ func (s operandSet) loosest() bindingPower {
 // expression, by naming one of these.
 var (
 	// setPrimary is <value expression primary>, and every production that is
-	// one or a function an area registers as a primary: <numeric primary>,
-	// <character string primary>, <byte string primary>, <datetime primary>,
-	// <duration primary>, <list primary>, <path value primary> and <record
-	// expression>.
+	// one or a primary an area registers below bpValueFunction: <path value
+	// primary> and <record expression>.
 	setPrimary = levels(bpPostfix, bpParenthesizedValue, bpPrimary)
+	// setNumericPrimary is <numeric primary>, <character string primary>,
+	// <byte string primary>, <datetime primary>, <duration primary> and <list
+	// primary>: a <value expression primary> or a value function.
+	setNumericPrimary = setPrimary | levels(bpValueFunction)
 	// setBooleanPredicand is <boolean predicand>: a <non-parenthesized value
 	// expression primary> or a <parenthesized boolean value expression>, so a
 	// primary but not (a + b).
 	setBooleanPredicand = levels(bpPostfix, bpPrimary)
 	// setFactor is <factor> and <duration factor>: [ <sign> ] and a primary.
-	setFactor = setPrimary | levels(bpSign)
+	setFactor = setNumericPrimary | levels(bpSign)
 	// setTerm is <term> and <duration term>.
 	setTerm = setFactor | levels(bpMultiplicative)
 	// setNumericValueExpression is <numeric value expression>, <datetime value
@@ -128,7 +137,7 @@ var (
 	// setStringValueExpression is <character string value expression>, <byte
 	// string value expression>, <list value expression> and <path value
 	// expression>: a concatenation or a primary, never a sum.
-	setStringValueExpression = setPrimary | levels(bpConcatenation)
+	setStringValueExpression = setNumericPrimary | levels(bpConcatenation)
 	// setComparisonPredicand is <comparison predicand>: a <common value
 	// expression> or a <boolean predicand>, never a predicate.
 	setComparisonPredicand = setNumericValueExpression | setStringValueExpression | setBooleanPredicand
@@ -167,7 +176,7 @@ var infixOperators = func() map[string]infixOperator {
 		"OR": disjunction, "XOR": disjunction,
 		"AND": {bp: bpConjunction, left: setBooleanTerm, right: setBooleanFactor},
 		"=":   comparison, "<>": comparison, "<": comparison, ">": comparison, "<=": comparison, ">=": comparison,
-		"||": {bp: bpConcatenation, left: setStringValueExpression, right: setPrimary},
+		"||": {bp: bpConcatenation, left: setStringValueExpression, right: setNumericPrimary},
 		"+":  additive, "-": additive,
 		"*": multiplicative, "/": multiplicative,
 	}
@@ -185,7 +194,7 @@ type prefixOperator struct {
 // and the <sign> of <factor> and <duration factor>.
 var prefixOperators = map[string]prefixOperator{
 	"NOT": {bp: bpNegation, operand: setBooleanTest},
-	"+":   {bp: bpSign, operand: setPrimary}, "-": {bp: bpSign, operand: setPrimary},
+	"+":   {bp: bpSign, operand: setNumericPrimary}, "-": {bp: bpSign, operand: setNumericPrimary},
 }
 
 // primaryRule is a primary an area adds to the engine.
@@ -197,6 +206,7 @@ type primaryRule struct {
 	// bpPrimary. A predicate that opens with a keyword, such as <exists
 	// predicate>, is bpComparison: it is a <boolean primary> and nothing
 	// tighter, so x = EXISTS {...} and - EXISTS {...} are refused at EXISTS.
+	// A value function, such as <fold>, is bpValueFunction.
 	level bindingPower
 	// at reports whether the primary opens at the current token. The rules of
 	// all areas must not overlap: the first registered that matches is taken,

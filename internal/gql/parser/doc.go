@@ -146,7 +146,10 @@
 // is built at; left zero, it is a primary. A predicate that opens with a
 // keyword, such as <exists predicate>, is registered as a primary at
 // bpComparison, so the engine offers it only where a <boolean primary> may
-// stand, and x = EXISTS {...} is refused at EXISTS. A primary's parse function
+// stand, and x = EXISTS {...} is refused at EXISTS. A function ISO makes a
+// primary of its type, such as <fold> or <absolute value expression>, but not
+// a <value expression primary>, is registered at bpValueFunction, so UPPER(a)
+// IS NULL is refused at IS. A primary's parse function
 // returns the level it built, zero for its rule's: the one that returns
 // another is the parenthesized expression, a single rule for both
 // <parenthesized value expression> and <parenthesized boolean value
