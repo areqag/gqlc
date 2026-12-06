@@ -14,9 +14,9 @@ func init() {
 }
 
 // The golden rows below end inside area NODE, or in the foundation's names and
-// <implies>, so they hold whatever order the other areas land in. Rows that
-// reach area LABEL's <label set phrase> or <property types specification> are
-// dispatch rows (testNodeDispatch), which pin where this area hands over.
+// <implies>. The rows further down that run on into area LABEL's <label set
+// phrase> and <property types specification> are golden too: area LABEL has
+// landed.
 
 func TestParseNodeSynonym(t *testing.T) {
 	testProduction(t, (*parser).parseNodeSynonym, []productionCase{
@@ -61,7 +61,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 			  Alias: Identifier @1:18
 			    Name: "p"
 			    Form: regular
-			  Filler: NodeTypeKeyedFiller @1:20
+			  Filler: NodeTypeFillerKeyLabelSet @1:20
 			    Key: NodeTypeKeyLabelSet @1:20
 			      Implies: Implies @1:20
 			        Keyword: true
@@ -84,7 +84,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 		{name: "phrase", src: "NODE Person", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
+			  Filler: NodeTypePhraseFillerName @1:6
 			    Name: Identifier @1:6
 			      Name: "Person"
 			      Form: regular
@@ -93,7 +93,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			  Type: true
-			  Filler: NodeTypePhraseFiller @1:11
+			  Filler: NodeTypePhraseFillerName @1:11
 			    Name: Identifier @1:11
 			      Name: "Person"
 			      Form: regular
@@ -105,7 +105,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			    Vertex: true
-			  Filler: NodeTypePhraseFiller @1:8
+			  Filler: NodeTypePhraseFillerName @1:8
 			    Name: Identifier @1:8
 			      Name: "TYPE"
 			      Form: regular
@@ -116,7 +116,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 		{name: "phrase named TYPE alone", src: "NODE TYPE", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
+			  Filler: NodeTypePhraseFillerName @1:6
 			    Name: Identifier @1:6
 			      Name: "TYPE"
 			      Form: regular
@@ -124,7 +124,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 		{name: "phrase named NODE", src: "NODE NODE", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
+			  Filler: NodeTypePhraseFillerName @1:6
 			    Name: Identifier @1:6
 			      Name: "NODE"
 			      Form: regular
@@ -132,20 +132,19 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 		{name: "phrase filler alone", src: "NODE =>", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
-			    Filler: NodeTypeKeyedFiller @1:6
-			      Key: NodeTypeKeyLabelSet @1:6
-			        Implies: Implies @1:6
+			  Filler: NodeTypeFillerKeyLabelSet @1:6
+			    Key: NodeTypeKeyLabelSet @1:6
+			      Implies: Implies @1:6
 		`},
 		{name: "phrase name filler alias", src: "NODE TYPE P => AS p", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			  Type: true
-			  Filler: NodeTypePhraseFiller @1:11
+			  Filler: NodeTypePhraseFillerName @1:11
 			    Name: Identifier @1:11
 			      Name: "P"
 			      Form: regular
-			    Filler: NodeTypeKeyedFiller @1:13
+			    Filler: NodeTypeFillerKeyLabelSet @1:13
 			      Key: NodeTypeKeyLabelSet @1:13
 			        Implies: Implies @1:13
 			  Alias: Identifier @1:19
@@ -155,7 +154,7 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 		{name: "phrase named LABEL", src: "NODE LABEL", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
+			  Filler: NodeTypePhraseFillerName @1:6
 			    Name: Identifier @1:6
 			      Name: "LABEL"
 			      Form: regular
@@ -171,11 +170,10 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 			  Alias: Identifier @1:2
 			    Name: "LABELS"
 			    Form: regular
-			  Filler: NodeTypeKeyedFiller @1:9
+			  Filler: NodeTypeFillerKeyLabelSet @1:9
 			    Key: NodeTypeKeyLabelSet @1:9
 			      Implies: Implies @1:9
 		`},
-
 		{name: "neither", src: "EDGE E", err: `1:1: syntax error: found "EDGE", expected "(", NODE or VERTEX`},
 		{name: "end of input", src: "", err: `1:1: syntax error: found end of input, expected "(", NODE or VERTEX`},
 		{name: "synonym alone", src: "NODE", err: `1:5: syntax error: found end of input, expected <node type phrase filler>`},
@@ -195,12 +193,12 @@ func TestParseNodeTypeSpecification(t *testing.T) {
 func TestParseNodeTypeFiller(t *testing.T) {
 	testProduction(t, (*parser).parseNodeTypeFiller, []productionCase{
 		{name: "implies", src: "=>", want: `
-			NodeTypeKeyedFiller @1:1
+			NodeTypeFillerKeyLabelSet @1:1
 			  Key: NodeTypeKeyLabelSet @1:1
 			    Implies: Implies @1:1
 		`},
 		{name: "IMPLIES", src: "implies", want: `
-			NodeTypeKeyedFiller @1:1
+			NodeTypeFillerKeyLabelSet @1:1
 			  Key: NodeTypeKeyLabelSet @1:1
 			    Implies: Implies @1:1
 			      Keyword: true
@@ -214,7 +212,7 @@ func TestParseNodeTypeFiller(t *testing.T) {
 func TestParseNodeTypePhraseFiller(t *testing.T) {
 	testProduction(t, (*parser).parseNodeTypePhraseFiller, []productionCase{
 		{name: "delimited name", src: "`P`", want: `
-			NodeTypePhraseFiller @1:1
+			NodeTypePhraseFillerName @1:1
 			  Name: Identifier @1:1
 			    Name: "P"
 			    Form: accent-quoted
@@ -263,56 +261,98 @@ func TestParseLocalNodeTypeAlias(t *testing.T) {
 	})
 }
 
-// The rows below reach area LABEL's <label set phrase> or <property types
-// specification>. Each pending stop pins the token this area hands over at,
-// and so the reading it chose; want is the prefix of the tree this area shapes
-// once LABEL lands.
+// The rows below run on into area LABEL's <label set phrase> and <property
+// types specification>. Each pins which reading of the non-reserved words
+// (node.go) this area chose.
 
-func TestNodeTypeSpecificationAcrossAreas(t *testing.T) {
+func TestNodeTypeSpecificationWithLabels(t *testing.T) {
 	testProduction(t, (*parser).parseNodeTypeSpecification, []productionCase{
-		{name: "pattern labels", src: "(:A)", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern labels", src: "(:A)", want: `
 			NodeTypePattern @1:1
-			  Filler: NodeTypeImpliedContent @1:2
+			  Filler: NodeTypeLabelSet @1:2
+			    LabelSet: LabelSetPhraseIsOrColon @1:2
+			      IsOrColon: IsOrColon @1:2
+			      Labels: LabelSetSpecification @1:3
+			        Names: [1]
+			          [0] Identifier @1:3
+			            Name: "A"
+			            Form: regular
 		`},
-		{name: "pattern LABEL is a phrase", src: "(LABEL x)", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern LABEL is a phrase", src: "(LABEL x)", want: `
 			NodeTypePattern @1:1
-			  Filler: NodeTypeImpliedContent @1:2
+			  Filler: NodeTypeLabelSet @1:2
+			    LabelSet: LabelSetPhraseLabel @1:2
+			      Name: Identifier @1:8
+			        Name: "x"
+			        Form: regular
 		`},
-		{name: "pattern alias LABEL then phrase", src: "(LABEL LABEL x)", pending: []string{`1:8: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern alias LABEL then phrase", src: "(LABEL LABEL x)", want: `
 			NodeTypePattern @1:1
 			  Alias: Identifier @1:2
 			    Name: "LABEL"
 			    Form: regular
-			  Filler: NodeTypeImpliedContent @1:8
+			  Filler: NodeTypeLabelSet @1:8
+			    LabelSet: LabelSetPhraseLabel @1:8
+			      Name: Identifier @1:14
+			        Name: "x"
+			        Form: regular
 		`},
-		{name: "pattern alias LABELS then colon", src: "(LABELS :A)", pending: []string{`1:9: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern alias LABELS then colon", src: "(LABELS :A)", want: `
 			NodeTypePattern @1:1
 			  Alias: Identifier @1:2
 			    Name: "LABELS"
 			    Form: regular
-			  Filler: NodeTypeImpliedContent @1:9
+			  Filler: NodeTypeLabelSet @1:9
+			    LabelSet: LabelSetPhraseIsOrColon @1:9
+			      IsOrColon: IsOrColon @1:9
+			      Labels: LabelSetSpecification @1:10
+			        Names: [1]
+			          [0] Identifier @1:10
+			            Name: "A"
+			            Form: regular
 		`},
-		{name: "pattern property types", src: "(n {})", pending: []string{`1:4: ISO production <property types specification> is not implemented`}, want: `
+		{name: "pattern property types", src: "(n {})", want: `
 			NodeTypePattern @1:1
 			  Alias: Identifier @1:2
 			    Name: "n"
 			    Form: regular
-			  Filler: NodeTypeImpliedContent @1:4
+			  Filler: NodeTypePropertyTypes @1:4
 			    PropertyTypes: PropertyTypesSpecification @1:4
 		`},
-		{name: "pattern key and content", src: "(n IS A => {})", pending: []string{`1:4: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern key and content", src: "(n IS A => {})", want: `
 			NodeTypePattern @1:1
 			  Alias: Identifier @1:2
 			    Name: "n"
 			    Form: regular
-			  Filler: NodeTypeKeyedFiller @1:4
+			  Filler: NodeTypeFillerKeyLabelSet @1:4
 			    Key: NodeTypeKeyLabelSet @1:4
+			      LabelSet: LabelSetPhraseIsOrColon @1:4
+			        IsOrColon: IsOrColon @1:4
+			          Keyword: true
+			        Labels: LabelSetSpecification @1:7
+			          Names: [1]
+			            [0] Identifier @1:7
+			              Name: "A"
+			              Form: regular
+			      Implies: Implies @1:9
+			    ImpliedContent: NodeTypePropertyTypes @1:12
+			      PropertyTypes: PropertyTypesSpecification @1:12
 		`},
-		{name: "pattern labels then properties", src: "(:A {})", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "pattern labels then properties", src: "(:A {})", want: `
 			NodeTypePattern @1:1
-			  Filler: NodeTypeImpliedContent @1:2
+			  Filler: NodeTypeImpliedContentLabelSet @1:2
+			    LabelSet: NodeTypeLabelSet @1:2
+			      LabelSet: LabelSetPhraseIsOrColon @1:2
+			        IsOrColon: IsOrColon @1:2
+			        Labels: LabelSetSpecification @1:3
+			          Names: [1]
+			            [0] Identifier @1:3
+			              Name: "A"
+			              Form: regular
+			    PropertyTypes: NodeTypePropertyTypes @1:5
+			      PropertyTypes: PropertyTypesSpecification @1:5
 		`},
-		{name: "pattern head then properties", src: "NODE P (p {})", pending: []string{`1:11: ISO production <property types specification> is not implemented`}, want: `
+		{name: "pattern head then properties", src: "NODE P (p {})", want: `
 			NodeTypePattern @1:1
 			  Synonym: NodeSynonym @1:1
 			  Name: Identifier @1:6
@@ -321,91 +361,166 @@ func TestNodeTypeSpecificationAcrossAreas(t *testing.T) {
 			  Alias: Identifier @1:9
 			    Name: "p"
 			    Form: regular
-			  Filler: NodeTypeImpliedContent @1:11
+			  Filler: NodeTypePropertyTypes @1:11
 			    PropertyTypes: PropertyTypesSpecification @1:11
 		`},
-		{name: "phrase TYPE then filler", src: "NODE TYPE {}", pending: []string{`1:11: ISO production <property types specification> is not implemented`}, want: `
+		{name: "phrase TYPE then filler", src: "NODE TYPE {}", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			  Type: true
-			  Filler: NodeTypePhraseFiller @1:11
-			    Filler: NodeTypeImpliedContent @1:11
-			      PropertyTypes: PropertyTypesSpecification @1:11
+			  Filler: NodeTypePropertyTypes @1:11
+			    PropertyTypes: PropertyTypesSpecification @1:11
 		`},
-		{name: "phrase named LABEL", src: "NODE LABEL :A", pending: []string{`1:12: ISO production <label set phrase> is not implemented`}, want: `
-			NodeTypePhrase @1:1
-			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
-			    Name: Identifier @1:6
-			      Name: "LABEL"
-			      Form: regular
-			    Filler: NodeTypeImpliedContent @1:12
-		`},
-		{name: "phrase LABEL is a phrase", src: "NODE LABEL x", pending: []string{`1:6: ISO production <label set phrase> is not implemented`}, want: `
-			NodeTypePhrase @1:1
-			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
-			    Filler: NodeTypeImpliedContent @1:6
-		`},
-		{name: "phrase named LABEL then phrase", src: "NODE LABEL LABEL x", pending: []string{`1:12: ISO production <label set phrase> is not implemented`}, want: `
-			NodeTypePhrase @1:1
-			  Synonym: NodeSynonym @1:1
-			  Filler: NodeTypePhraseFiller @1:6
-			    Name: Identifier @1:6
-			      Name: "LABEL"
-			      Form: regular
-			    Filler: NodeTypeImpliedContent @1:12
-		`},
-		{name: "phrase TYPE then LABEL phrase", src: "NODE TYPE LABEL x", pending: []string{`1:11: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "phrase TYPE then key", src: "NODE TYPE =>", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			  Type: true
-			  Filler: NodeTypePhraseFiller @1:11
-			    Filler: NodeTypeImpliedContent @1:11
+			  Filler: NodeTypeFillerKeyLabelSet @1:11
+			    Key: NodeTypeKeyLabelSet @1:11
+			      Implies: Implies @1:11
 		`},
-		{name: "phrase name labels alias", src: "VERTEX P :A AS p", pending: []string{`1:10: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "phrase TYPE then IMPLIES", src: "NODE TYPE IMPLIES", want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Type: true
+			  Filler: NodeTypeFillerKeyLabelSet @1:11
+			    Key: NodeTypeKeyLabelSet @1:11
+			      Implies: Implies @1:11
+			        Keyword: true
+		`},
+		{name: "phrase named LABEL", src: "NODE LABEL :A", want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypePhraseFillerName @1:6
+			    Name: Identifier @1:6
+			      Name: "LABEL"
+			      Form: regular
+			    Filler: NodeTypeLabelSet @1:12
+			      LabelSet: LabelSetPhraseIsOrColon @1:12
+			        IsOrColon: IsOrColon @1:12
+			        Labels: LabelSetSpecification @1:13
+			          Names: [1]
+			            [0] Identifier @1:13
+			              Name: "A"
+			              Form: regular
+		`},
+		{name: "phrase LABEL is a phrase", src: "NODE LABEL x", want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypeLabelSet @1:6
+			    LabelSet: LabelSetPhraseLabel @1:6
+			      Name: Identifier @1:12
+			        Name: "x"
+			        Form: regular
+		`},
+		{name: "phrase named LABEL then phrase", src: "NODE LABEL LABEL x", want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypePhraseFillerName @1:6
+			    Name: Identifier @1:6
+			      Name: "LABEL"
+			      Form: regular
+			    Filler: NodeTypeLabelSet @1:12
+			      LabelSet: LabelSetPhraseLabel @1:12
+			        Name: Identifier @1:18
+			          Name: "x"
+			          Form: regular
+		`},
+		{name: "phrase TYPE then LABEL phrase", src: "NODE TYPE LABEL x", want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Type: true
+			  Filler: NodeTypeLabelSet @1:11
+			    LabelSet: LabelSetPhraseLabel @1:11
+			      Name: Identifier @1:17
+			        Name: "x"
+			        Form: regular
+		`},
+		{name: "phrase name labels alias", src: "VERTEX P :A AS p", want: `
 			NodeTypePhrase @1:1
 			  Synonym: NodeSynonym @1:1
 			    Vertex: true
-			  Filler: NodeTypePhraseFiller @1:8
+			  Filler: NodeTypePhraseFillerName @1:8
 			    Name: Identifier @1:8
 			      Name: "P"
 			      Form: regular
-			    Filler: NodeTypeImpliedContent @1:10
+			    Filler: NodeTypeLabelSet @1:10
+			      LabelSet: LabelSetPhraseIsOrColon @1:10
+			        IsOrColon: IsOrColon @1:10
+			        Labels: LabelSetSpecification @1:11
+			          Names: [1]
+			            [0] Identifier @1:11
+			              Name: "A"
+			              Form: regular
+			  Alias: Identifier @1:16
+			    Name: "p"
+			    Form: regular
 		`},
-		{name: "phrase alias after labels", src: "NODE :A AS", pending: []string{`1:6: ISO production <label set phrase> is not implemented`}, errAt: "1:11"},
+		{name: "phrase alias after labels", src: "NODE :A AS", err: `1:11: syntax error: found end of input, expected <local node type alias>`},
 	})
 }
 
-func TestNodeTypeFillerAcrossAreas(t *testing.T) {
+func TestNodeTypeFillerWithLabels(t *testing.T) {
 	testProduction(t, (*parser).parseNodeTypeFiller, []productionCase{
-		{name: "key then labels", src: "=> :A", pending: []string{`1:4: ISO production <label set phrase> is not implemented`}, want: `
-			NodeTypeKeyedFiller @1:1
+		{name: "key then labels", src: "=> :A", want: `
+			NodeTypeFillerKeyLabelSet @1:1
 			  Key: NodeTypeKeyLabelSet @1:1
 			    Implies: Implies @1:1
-			  ImpliedContent: NodeTypeImpliedContent @1:4
+			  ImpliedContent: NodeTypeLabelSet @1:4
+			    LabelSet: LabelSetPhraseIsOrColon @1:4
+			      IsOrColon: IsOrColon @1:4
+			      Labels: LabelSetSpecification @1:5
+			        Names: [1]
+			          [0] Identifier @1:5
+			            Name: "A"
+			            Form: regular
 		`},
-		{name: "properties alone", src: "{}", pending: []string{`1:1: ISO production <property types specification> is not implemented`}, want: `
-			NodeTypeImpliedContent @1:1
+		{name: "properties alone", src: "{}", want: `
+			NodeTypePropertyTypes @1:1
 			  PropertyTypes: PropertyTypesSpecification @1:1
 		`},
 	})
 	testProduction(t, (*parser).parseNodeTypeKeyLabelSet, []productionCase{
-		{name: "labels then implies", src: "LABELS A =>", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}, want: `
+		{name: "labels then implies", src: "LABELS A =>", want: `
 			NodeTypeKeyLabelSet @1:1
+			  LabelSet: LabelSetPhraseLabels @1:1
+			    Labels: LabelSetSpecification @1:8
+			      Names: [1]
+			        [0] Identifier @1:8
+			          Name: "A"
+			          Form: regular
+			  Implies: Implies @1:10
 		`},
 	})
 	testProduction(t, (*parser).parseNodeTypeImpliedContent, []productionCase{
-		{name: "labels", src: ":A", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}, want: `
-			NodeTypeImpliedContent @1:1
+		{name: "labels", src: ":A", want: `
+			NodeTypeLabelSet @1:1
+			  LabelSet: LabelSetPhraseIsOrColon @1:1
+			    IsOrColon: IsOrColon @1:1
+			    Labels: LabelSetSpecification @1:2
+			      Names: [1]
+			        [0] Identifier @1:2
+			          Name: "A"
+			          Form: regular
 		`},
 	})
 	testProduction(t, (*parser).parseNodeTypeLabelSet, []productionCase{
-		{name: "label set phrase", src: "IS A", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}},
+		{name: "label set phrase", src: "IS A", want: `
+			NodeTypeLabelSet @1:1
+			  LabelSet: LabelSetPhraseIsOrColon @1:1
+			    IsOrColon: IsOrColon @1:1
+			      Keyword: true
+			    Labels: LabelSetSpecification @1:4
+			      Names: [1]
+			        [0] Identifier @1:4
+			          Name: "A"
+			          Form: regular
+		`},
 	})
 	testProduction(t, (*parser).parseNodeTypePropertyTypes, []productionCase{
-		{name: "property types", src: "{}", pending: []string{`1:1: ISO production <property types specification> is not implemented`}, want: `
-			PropertyTypesSpecification @1:1
+		{name: "property types", src: "{}", want: `
+			NodeTypePropertyTypes @1:1
+			  PropertyTypes: PropertyTypesSpecification @1:1
 		`},
 	})
 }

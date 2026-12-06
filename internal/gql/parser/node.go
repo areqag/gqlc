@@ -13,7 +13,7 @@ import (
 // <node type name> or a <local node type alias>, and ISO's BNF is ambiguous
 // where one stands next to a name: NODE TYPE {...} is TYPE the keyword and a
 // filler, or TYPE the name and a filler. The parser settles every such case
-// with one token or two of lookahead, by one rule: a word is read as the
+// with a few tokens of lookahead, by one rule: a word is read as the
 // keyword the grammar names there whenever the rest can still parse that way,
 // and as a name only when it cannot. So:
 //
@@ -23,10 +23,11 @@ import (
 //     node type TYPE.
 //   - LABEL or LABELS opens a <label set phrase> only when an identifier follows
 //     it, as one must (atNodeLabelSetPhrase).
-//   - Where a name or alias may stand before a filler, a word that could open a
-//     label set phrase is the name only when what follows it can begin a filler
-//     (or, for the alias, is the closing paren): (LABEL x) is a filler, (LABEL
-//     LABEL x) an alias LABEL and a filler, (LABEL) an alias.
+//   - Where a name or alias may stand before a filler, a word that opens a label
+//     set phrase is the name only when what follows it can begin a filler:
+//     (LABEL x) is a filler, (LABEL LABEL x) an alias LABEL and a filler. (LABEL)
+//     is an alias by the rule above, since LABEL followed by ) opens no label
+//     set phrase.
 //
 // Area LABEL owns <label set phrase> and <property types specification>; this
 // area only looks at their first tokens to decide which alternative it is in,
@@ -129,7 +130,7 @@ func (p *parser) nodeTypePatternHead(n *ast.NodeTypePattern) error {
 // parens into n: an optional local alias, then an optional filler.
 func (p *parser) nodeTypePatternContent(n *ast.NodeTypePattern) error {
 	var err error
-	if p.nodeRegularIdentifierAt(0) && (!p.atNodeLabelSetPhrase(0) || p.peekSymbol(1, ")") || p.atNodeTypeFiller(1)) {
+	if p.nodeRegularIdentifierAt(0) && (!p.atNodeLabelSetPhrase(0) || p.atNodeTypeFiller(1)) {
 		if n.Alias, err = p.parseLocalNodeTypeAlias(); err != nil {
 			return err
 		}
@@ -164,26 +165,29 @@ func (p *parser) parseNodeTypePhrase() (*ast.NodeTypePhrase, error) {
 
 // parseNodeTypePhraseFiller parses a <node type phrase filler>: a node type
 // name and an optional filler, or a filler alone.
-func (p *parser) parseNodeTypePhraseFiller() (*ast.NodeTypePhraseFiller, error) {
-	n := &ast.NodeTypePhraseFiller{Pos: p.pos()}
+func (p *parser) parseNodeTypePhraseFiller() (ast.NodeTypePhraseFiller, error) {
 	if p.atIdentifier() && (!p.atNodeLabelSetPhrase(0) || p.atNodeTypeFiller(1)) {
-		name, err := p.parseNodeTypeName()
-		if err != nil {
-			return nil, err
-		}
-		n.Name = name
-		if !p.atNodeTypeFiller(0) {
-			return n, nil
-		}
+		return widen[ast.NodeTypePhraseFiller](p.nodeTypePhraseFillerName())
 	}
 	if !p.atNodeTypeFiller(0) {
 		return nil, p.unexpected(production("node type phrase filler"))
 	}
-	filler, err := p.parseNodeTypeFiller()
+	return widen[ast.NodeTypePhraseFiller](p.parseNodeTypeFiller())
+}
+
+// nodeTypePhraseFillerName parses the first alternative of <node type phrase
+// filler>: a node type name and an optional filler.
+func (p *parser) nodeTypePhraseFillerName() (*ast.NodeTypePhraseFillerName, error) {
+	name, err := p.parseNodeTypeName()
 	if err != nil {
 		return nil, err
 	}
-	n.Filler = filler
+	n := &ast.NodeTypePhraseFillerName{Pos: name.Pos, Name: name}
+	if p.atNodeTypeFiller(0) {
+		if n.Filler, err = p.parseNodeTypeFiller(); err != nil {
+			return nil, err
+		}
+	}
 	return n, nil
 }
 
@@ -197,11 +201,12 @@ func (p *parser) parseNodeTypeFiller() (ast.NodeTypeFiller, error) {
 	case p.atImplies():
 	case p.atNodeLabelSetPhrase(0):
 		var err error
-		if labels, err = p.parseNodeTypeLabelSet(); err != nil {
+		if labels, err = p.parseLabelSetPhrase(); err != nil {
 			return nil, err
 		}
 		if !p.atImplies() {
-			return widen[ast.NodeTypeFiller](p.nodeTypeImpliedContentAfter(start, labels))
+			set := &ast.NodeTypeLabelSet{Pos: start, LabelSet: labels}
+			return widen[ast.NodeTypeFiller](p.nodeTypeImpliedContentAfter(set))
 		}
 	case p.atSymbol("{"):
 		return widen[ast.NodeTypeFiller](p.parseNodeTypeImpliedContent())
@@ -212,7 +217,7 @@ func (p *parser) parseNodeTypeFiller() (ast.NodeTypeFiller, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &ast.NodeTypeKeyedFiller{Pos: start, Key: key}
+	n := &ast.NodeTypeFillerKeyLabelSet{Pos: start, Key: key}
 	if p.atNodeTypeImpliedContent(0) {
 		if n.ImpliedContent, err = p.parseNodeTypeImpliedContent(); err != nil {
 			return nil, err
@@ -256,7 +261,7 @@ func (p *parser) parseNodeTypeKeyLabelSet() (*ast.NodeTypeKeyLabelSet, error) {
 			return nil, p.unexpected(production("label set phrase"), quoteSymbol("=>"), "IMPLIES")
 		}
 		var err error
-		if labels, err = p.parseNodeTypeLabelSet(); err != nil {
+		if labels, err = p.parseLabelSetPhrase(); err != nil {
 			return nil, err
 		}
 	}
@@ -273,48 +278,59 @@ func (p *parser) nodeTypeKeyLabelSetAfter(start ast.Pos, labels ast.LabelSetPhra
 	return &ast.NodeTypeKeyLabelSet{Pos: start, LabelSet: labels, Implies: implies}, nil
 }
 
-// parseNodeTypeImpliedContent parses a <node type implied content>: a label
-// set phrase, a property types specification, or the first then the second.
-func (p *parser) parseNodeTypeImpliedContent() (*ast.NodeTypeImpliedContent, error) {
-	start := p.pos()
-	var labels ast.LabelSetPhrase
+// parseNodeTypeImpliedContent parses a <node type implied content>: a node
+// type label set, node type property types, or the first then the second.
+func (p *parser) parseNodeTypeImpliedContent() (ast.NodeTypeImpliedContent, error) {
 	switch {
 	case p.atNodeLabelSetPhrase(0):
-		var err error
-		if labels, err = p.parseNodeTypeLabelSet(); err != nil {
-			return nil, err
-		}
-	case !p.atSymbol("{"):
-		return nil, p.unexpected(production("node type label set"), production("node type property types"))
-	}
-	return p.nodeTypeImpliedContentAfter(start, labels)
-}
-
-// nodeTypeImpliedContentAfter finishes a <node type implied content> that
-// began at start with the label set phrase labels, nil when there was none: it
-// reads the property types that may follow, which must when labels is nil.
-func (p *parser) nodeTypeImpliedContentAfter(start ast.Pos, labels ast.LabelSetPhrase) (*ast.NodeTypeImpliedContent, error) {
-	n := &ast.NodeTypeImpliedContent{Pos: start, LabelSet: labels}
-	if labels == nil || p.atSymbol("{") {
-		props, err := p.parseNodeTypePropertyTypes()
+		set, err := p.parseNodeTypeLabelSet()
 		if err != nil {
 			return nil, err
 		}
-		n.PropertyTypes = props
+		return p.nodeTypeImpliedContentAfter(set)
+	case p.atSymbol("{"):
+		return p.nodeTypeImpliedContentAfter(nil)
 	}
-	return n, nil
+	return nil, p.unexpected(production("node type label set"), production("node type property types"))
+}
+
+// nodeTypeImpliedContentAfter finishes a <node type implied content> that
+// began with the node type label set set, nil when there was none: it reads
+// the property types that may follow, which must when set is nil.
+func (p *parser) nodeTypeImpliedContentAfter(set *ast.NodeTypeLabelSet) (ast.NodeTypeImpliedContent, error) {
+	if set == nil {
+		return widen[ast.NodeTypeImpliedContent](p.parseNodeTypePropertyTypes())
+	}
+	if !p.atSymbol("{") {
+		return set, nil
+	}
+	props, err := p.parseNodeTypePropertyTypes()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.NodeTypeImpliedContentLabelSet{Pos: set.Pos, LabelSet: set, PropertyTypes: props}, nil
 }
 
 // parseNodeTypeLabelSet parses a <node type label set>, which is a <label set
 // phrase>.
-func (p *parser) parseNodeTypeLabelSet() (ast.LabelSetPhrase, error) {
-	return p.parseLabelSetPhrase()
+func (p *parser) parseNodeTypeLabelSet() (*ast.NodeTypeLabelSet, error) {
+	start := p.pos()
+	labels, err := p.parseLabelSetPhrase()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.NodeTypeLabelSet{Pos: start, LabelSet: labels}, nil
 }
 
 // parseNodeTypePropertyTypes parses a <node type property types>, which is a
 // <property types specification>.
-func (p *parser) parseNodeTypePropertyTypes() (*ast.PropertyTypesSpecification, error) {
-	return p.parsePropertyTypesSpecification()
+func (p *parser) parseNodeTypePropertyTypes() (*ast.NodeTypePropertyTypes, error) {
+	start := p.pos()
+	props, err := p.parsePropertyTypesSpecification()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.NodeTypePropertyTypes{Pos: start, PropertyTypes: props}, nil
 }
 
 // parseLocalNodeTypeAlias parses a <local node type alias>, which is a
