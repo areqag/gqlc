@@ -102,9 +102,10 @@ What the gate counts as implemented:
   whitespace), is named for it and registered with the gate.
 - A stub that only returns `ErrUnimplemented` is not implemented. The gate
   counts it as absent.
-- 23 of the 814 productions have no syntax in the free BNF. Their bodies end
-  in, or consist only of, "See the Syntax Rules", which are in the paid text
-  that ADR 0049 declined to buy. Examples are `<identifier start>`,
+- 23 of the 814 productions have syntax the free BNF does not fully give.
+  Their bodies end in, or consist only of, "See the Syntax Rules", which are
+  in the paid text whose purchase `gqlc-lir` declined on 2026-07-27, as ADR
+  0049 records. Examples are `<identifier start>`,
   `<whitespace>`, `<SQL-datetime literal>` and `<external object reference>`.
   Each is implemented the ADR 0049 way: gqlc's reading is written down as a
   listed decision beside its code and pinned by a test. That row is what the
