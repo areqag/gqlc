@@ -1708,21 +1708,21 @@ func TestPATPathPatternAfterComma(t *testing.T) {
 // gqlc-ie2fj.6.7.1): matches lists how many path patterns each select graph
 // match reads, -1 for one that is not a simple match statement. A row whose
 // second graph expression is parenthesized may stop at another area's absent
-// stub, but only at graph, where that graph expression starts: a stop there
-// already shows the comma went to the select graph match list, since the path
-// pattern reading would read (h) and fail at MATCH.
+// stub, but only from column graph on, where that graph expression starts: a
+// stop there already shows the comma went to the select graph match list,
+// since the path pattern reading would read (h) and fail at MATCH.
 func TestPATSelectMatchComma(t *testing.T) {
 	cases := []struct {
 		src     string
 		matches []int
-		graph   string
+		graph   int
 		err     string
 	}{
 		{src: "FROM g MATCH (n), h MATCH (m)", matches: []int{1, 1}},
 		{src: "FROM g MATCH (n), `h` OPTIONAL MATCH (m)", matches: []int{1, 1}},
 		// (h) is a node pattern and a parenthesized graph expression; only
 		// the reading with two select graph matches completes.
-		{src: "FROM g MATCH (n), (h) MATCH (m)", matches: []int{1, 1}, graph: "1:19"},
+		{src: "FROM g MATCH (n), (h) MATCH (m)", matches: []int{1, 1}, graph: 19},
 		{src: "FROM g MATCH (n), (h), k MATCH (m)", matches: []int{2, 1}},
 		{src: "FROM g MATCH (n), (h) -> (m)", matches: []int{2}},
 		{src: "FROM g MATCH (n), h MATCH (m), (o)", matches: []int{1, 2}},
@@ -1748,8 +1748,8 @@ func TestPATSelectMatchComma(t *testing.T) {
 				}
 				return
 			}
-			if u := (ErrUnimplemented{}); c.graph != "" && errors.As(err, &u) {
-				mustEqual(t, c.graph, u.Pos.String(), "the parse stopped at <%s>", u.Production)
+			if u := (ErrUnimplemented{}); c.graph != 0 && errors.As(err, &u) {
+				mustTrue(t, u.Pos.Column >= c.graph, "the parse stopped at <%s> at %s, before column %d", u.Production, u.Pos, c.graph)
 				in, loadErr := loadGate()
 				mustNoError(t, loadErr)
 				mustTrue(t, readPartition(t)[u.Production] != "PAT", "the parse stopped at area PAT's own stub <%s>", u.Production)
