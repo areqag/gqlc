@@ -1,22 +1,684 @@
 package parser
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/chibidi-io/gqlc/internal/gql/ast"
+)
 
 // Area EDGE's tests, and its registration with the ISO production gate
 // (gate_test.go). Area EDGE owns this file: it adds its per-production table
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
+//
+// <label set phrase>, <property types specification> and <node type filler>
+// belong to areas LABEL and NODE. Until they land a case that reaches one ends
+// in its ErrUnimplemented, and the position of that error is what the case
+// pins: it says which token the parse handed to the other area.
 
 func init() {
-	registerArea(gateArea{name: "EDGE", bead: "gqlc-ie2fj.2.5", files: []string{"edge.go"}, absentRatchet: 30})
+	registerArea(gateArea{name: "EDGE", bead: "gqlc-ie2fj.2.5", files: []string{"edge.go"}, absentRatchet: 0})
 }
 
-// TestEDGEStubs pins the stubs the foundation laid down: each reports its
-// production as unimplemented, at the token it was called on. Area EDGE deletes a
-// row as it writes the production.
-func TestEDGEStubs(t *testing.T) {
-	testStubs(t, map[string]func(*parser) error{
-		"edge synonym":            func(p *parser) error { _, err := p.parseEdgeSynonym(); return err },
-		"edge type specification": func(p *parser) error { _, err := p.parseEdgeTypeSpecification(); return err },
+func TestEdgeTypeSpecification(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypeSpecification, []productionCase{
+		{name: "bare pattern", src: `(a)-[=>]->(b)`, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternPointingRight @1:1
+			    Source: SourceNodeTypeReference @1:1
+			      Alias: Identifier @1:2
+			        Name: "a"
+			        Form: regular
+			    Arc: ArcTypePointingRight @1:4
+			      Filler: EdgeTypeFiller @1:6
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:6
+			          Implies: Implies @1:6
+			    Destination: DestinationNodeTypeReference @1:11
+			      Alias: Identifier @1:12
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "pattern with full prefix", src: `DIRECTED EDGE TYPE e (a)-[=>]->(b)`, want: `
+			EdgeTypePattern @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Type: true
+			  Name: Identifier @1:20
+			    Name: "e"
+			    Form: regular
+			  Endpoints: EdgeTypePatternPointingRight @1:22
+			    Source: SourceNodeTypeReference @1:22
+			      Alias: Identifier @1:23
+			        Name: "a"
+			        Form: regular
+			    Arc: ArcTypePointingRight @1:25
+			      Filler: EdgeTypeFiller @1:27
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:27
+			          Implies: Implies @1:27
+			    Destination: DestinationNodeTypeReference @1:32
+			      Alias: Identifier @1:33
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "pattern opening with its synonym", src: `RELATIONSHIP "e" ()~[=>]~()`, want: `
+			EdgeTypePattern @1:1
+			  Synonym: EdgeSynonym @1:1
+			    Relationship: true
+			  Name: Identifier @1:14
+			    Name: "e"
+			    Form: double-quoted
+			  Endpoints: EdgeTypePatternUndirected @1:18
+			    Source: SourceNodeTypeReference @1:18
+			    Arc: ArcTypeUndirected @1:20
+			      Filler: EdgeTypeFiller @1:22
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:22
+			          Implies: Implies @1:22
+			    Destination: DestinationNodeTypeReference @1:26
+		`},
+		{name: "phrase", src: `UNDIRECTED EDGE e CONNECTING (a ~ b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			    Undirected: true
+			  Synonym: EdgeSynonym @1:12
+			  Filler: EdgeTypePhraseFiller @1:17
+			    Name: Identifier @1:17
+			      Name: "e"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:19
+			    Pair: EndpointPairUndirected @1:30
+			      Source: Identifier @1:31
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorUndirected @1:33
+			      Destination: Identifier @1:35
+			        Name: "b"
+			        Form: regular
+		`},
+		// TYPE is non-reserved, so it can be the name. Before ( it can only be
+		// the name; before a filler both readings parse, and it is the keyword.
+		{name: "TYPE named pattern", src: `EDGE TYPE (a)-[=>]->(b)`, want: `
+			EdgeTypePattern @1:1
+			  Synonym: EdgeSynonym @1:1
+			  Name: Identifier @1:6
+			    Name: "TYPE"
+			    Form: regular
+			  Endpoints: EdgeTypePatternPointingRight @1:11
+			    Source: SourceNodeTypeReference @1:11
+			      Alias: Identifier @1:12
+			        Name: "a"
+			        Form: regular
+			    Arc: ArcTypePointingRight @1:14
+			      Filler: EdgeTypeFiller @1:16
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:16
+			          Implies: Implies @1:16
+			    Destination: DestinationNodeTypeReference @1:21
+			      Alias: Identifier @1:22
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "TYPE TYPE pattern", src: `DIRECTED EDGE TYPE TYPE ()-[=>]->()`, want: `
+			EdgeTypePattern @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Type: true
+			  Name: Identifier @1:20
+			    Name: "TYPE"
+			    Form: regular
+			  Endpoints: EdgeTypePatternPointingRight @1:25
+			    Source: SourceNodeTypeReference @1:25
+			    Arc: ArcTypePointingRight @1:27
+			      Filler: EdgeTypeFiller @1:29
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:29
+			          Implies: Implies @1:29
+			    Destination: DestinationNodeTypeReference @1:34
+		`},
+		{name: "TYPE named phrase without filler", src: `DIRECTED EDGE TYPE CONNECTING (a -> b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "TYPE"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:20
+			    Pair: EndpointPairPointingRight @1:31
+			      Source: Identifier @1:32
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:34
+			      Destination: Identifier @1:37
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "TYPE keyword then a name spelled CONNECTING", src: `DIRECTED EDGE TYPE CONNECTING CONNECTING (a <- b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Type: true
+			  Filler: EdgeTypePhraseFiller @1:20
+			    Name: Identifier @1:20
+			      Name: "CONNECTING"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:31
+			    Pair: EndpointPairPointingLeft @1:42
+			      Destination: Identifier @1:43
+			        Name: "a"
+			        Form: regular
+			      Source: Identifier @1:48
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "TYPE before a filler is the keyword", src: `DIRECTED EDGE TYPE => CONNECTING (a -> b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Type: true
+			  Filler: EdgeTypePhraseFiller @1:20
+			    Filler: EdgeTypeFiller @1:20
+			      KeyLabelSet: EdgeTypeKeyLabelSet @1:20
+			        Implies: Implies @1:20
+			  Endpoints: EndpointPairPhrase @1:23
+			    Pair: EndpointPairPointingRight @1:34
+			      Source: Identifier @1:35
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:37
+			      Destination: Identifier @1:40
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "kind and synonym then a node reference is a pattern missing its name", src: `DIRECTED EDGE (a)-[=>]->(b)`, err: `1:15: syntax error: found "(", expected <edge type name> or <edge type filler>`},
+		{name: "kind without synonym", src: `DIRECTED e (a)-[=>]->(b)`, err: `1:10: syntax error: found "e", expected EDGE or RELATIONSHIP`},
+		{name: "pattern prefix needs its name", src: `EDGE (a)-[=>]->(b)`, err: `1:6: syntax error: found "(", expected <edge type name>`},
+		{name: "a phrase needs its kind", src: `EDGE e CONNECTING (a -> b)`, err: `1:8: syntax error: found "CONNECTING", expected "("`},
+		{name: "neither", src: `NODE n`, err: `1:1: syntax error: found "NODE", expected <edge type specification>`},
+		{name: "empty", src: ``, err: `1:1: syntax error: found end of input, expected <edge type specification>`},
+	})
+}
+
+func TestEdgeTypePattern(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePattern, []productionCase{
+		{name: "pointing left", src: `(b)<-[=>]-(a)`, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternPointingLeft @1:1
+			    Destination: DestinationNodeTypeReference @1:1
+			      Alias: Identifier @1:2
+			        Name: "b"
+			        Form: regular
+			    Arc: ArcTypePointingLeft @1:4
+			      Filler: EdgeTypeFiller @1:7
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:7
+			          Implies: Implies @1:7
+			    Source: SourceNodeTypeReference @1:11
+			      Alias: Identifier @1:12
+			        Name: "a"
+			        Form: regular
+		`},
+		{name: "undirected keyword implies", src: `()~[IMPLIES]~()`, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternUndirected @1:1
+			    Source: SourceNodeTypeReference @1:1
+			    Arc: ArcTypeUndirected @1:3
+			      Filler: EdgeTypeFiller @1:5
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:5
+			          Implies: Implies @1:5
+			            Keyword: true
+			    Destination: DestinationNodeTypeReference @1:14
+		`},
+		{name: "a node reference with a filler goes to area NODE", src: `(:Person)-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "the reference's filler is skipped to find the arc", src: `(a)~[=>]~(LABEL x)`, err: `1:11: ISO production <node type filler> is not implemented`},
+		{name: "no arc", src: `(a)(b)`, err: `1:4: syntax error: found "(", expected "-[", "<-[" or "~["`},
+		{name: "unclosed reference", src: `(a`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "not a reference", src: `a`, err: `1:1: syntax error: found "a", expected "("`},
+		{name: "arc closed the wrong way", src: `(a)-[=>]-(b)`, err: `1:8: syntax error: found "]-", expected "]->"`},
+		{name: "delimited alias is not a regular identifier", src: `("a")-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "reserved alias", src: `(NULL)-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
+	})
+}
+
+func TestEdgeTypePatternDirected(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePatternDirected, []productionCase{
+		{name: "right", src: `()-[=>]->()`, want: `
+			EdgeTypePatternPointingRight @1:1
+			  Source: SourceNodeTypeReference @1:1
+			  Arc: ArcTypePointingRight @1:3
+			    Filler: EdgeTypeFiller @1:5
+			      KeyLabelSet: EdgeTypeKeyLabelSet @1:5
+			        Implies: Implies @1:5
+			  Destination: DestinationNodeTypeReference @1:10
+		`},
+		{name: "left", src: `()<-[=>]-()`, want: `
+			EdgeTypePatternPointingLeft @1:1
+			  Destination: DestinationNodeTypeReference @1:1
+			  Arc: ArcTypePointingLeft @1:3
+			    Filler: EdgeTypeFiller @1:6
+			      KeyLabelSet: EdgeTypeKeyLabelSet @1:6
+			        Implies: Implies @1:6
+			  Source: SourceNodeTypeReference @1:10
+		`},
+		{name: "undirected is not directed", src: `()~[=>]~()`, err: `1:3: syntax error: found "~[", expected "-["`},
+	})
+}
+
+func TestEdgeTypePatternPointingRight(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePatternPointingRight, []productionCase{
+		{name: "left arc", src: `()<-[=>]-()`, err: `1:3: syntax error: found "<-[", expected "-["`},
+	})
+}
+
+func TestEdgeTypePatternPointingLeft(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePatternPointingLeft, []productionCase{
+		{name: "right arc", src: `()-[=>]->()`, err: `1:3: syntax error: found "-[", expected "<-["`},
+	})
+}
+
+func TestEdgeTypePatternUndirected(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePatternUndirected, []productionCase{
+		{name: "right arc", src: `()-[=>]->()`, err: `1:3: syntax error: found "-[", expected "~["`},
+		{name: "closed as right", src: `()~[=>]->()`, err: `1:7: syntax error: found "]->", expected "]~"`},
+	})
+}
+
+func TestArcTypes(t *testing.T) {
+	testProduction(t, (*parser).parseArcTypePointingRight, []productionCase{
+		{name: "right", src: `-[=>]->`, want: `
+			ArcTypePointingRight @1:1
+			  Filler: EdgeTypeFiller @1:3
+			    KeyLabelSet: EdgeTypeKeyLabelSet @1:3
+			      Implies: Implies @1:3
+		`},
+		{name: "empty filler", src: `-[]->`, err: `1:3: syntax error: found "]->", expected <edge type filler>`},
+		{name: "spaced bracket is not the token", src: `- [=>]->`, err: `1:1: syntax error: found "-", expected "-["`},
+	})
+	testProduction(t, (*parser).parseArcTypePointingLeft, []productionCase{
+		{name: "left", src: `<-[=>]-`, want: `
+			ArcTypePointingLeft @1:1
+			  Filler: EdgeTypeFiller @1:4
+			    KeyLabelSet: EdgeTypeKeyLabelSet @1:4
+			      Implies: Implies @1:4
+		`},
+		{name: "unclosed", src: `<-[=>`, err: `1:6: syntax error: found end of input, expected "]-"`},
+	})
+	testProduction(t, (*parser).parseArcTypeUndirected, []productionCase{
+		{name: "undirected", src: `~[=>]~`, want: `
+			ArcTypeUndirected @1:1
+			  Filler: EdgeTypeFiller @1:3
+			    KeyLabelSet: EdgeTypeKeyLabelSet @1:3
+			      Implies: Implies @1:3
+		`},
+		{name: "label set goes to area LABEL", src: `~[:L]~`, err: `1:3: ISO production <label set phrase> is not implemented`},
+	})
+}
+
+func TestNodeTypeReferences(t *testing.T) {
+	testProduction(t, (*parser).parseSourceNodeTypeReference, []productionCase{
+		{name: "alias", src: `(a)`, want: `
+			SourceNodeTypeReference @1:1
+			  Alias: Identifier @1:2
+			    Name: "a"
+			    Form: regular
+		`},
+		{name: "non-reserved word as alias", src: `(LABEL)`, want: `
+			SourceNodeTypeReference @1:1
+			  Alias: Identifier @1:2
+			    Name: "LABEL"
+			    Form: regular
+		`},
+		{name: "empty", src: `( )`, want: `
+			SourceNodeTypeReference @1:1
+		`},
+		{name: "filler", src: `(LABEL a)`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "not a reference", src: `a`, err: `1:1: syntax error: found "a", expected "("`},
+	})
+	testProduction(t, (*parser).parseDestinationNodeTypeReference, []productionCase{
+		{name: "alias", src: `(b)`, want: `
+			DestinationNodeTypeReference @1:1
+			  Alias: Identifier @1:2
+			    Name: "b"
+			    Form: regular
+		`},
+		{name: "empty", src: `()`, want: `
+			DestinationNodeTypeReference @1:1
+		`},
+		{name: "filler", src: `({})`, err: `1:2: ISO production <node type filler> is not implemented`},
+	})
+}
+
+func TestEdgeTypePhrase(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypePhrase, []productionCase{
+		{name: "relationship type with filler", src: `DIRECTED RELATIONSHIP TYPE r => CONNECTING (a TO b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			    Relationship: true
+			  Type: true
+			  Filler: EdgeTypePhraseFiller @1:28
+			    Name: Identifier @1:28
+			      Name: "r"
+			      Form: regular
+			    Filler: EdgeTypeFiller @1:30
+			      KeyLabelSet: EdgeTypeKeyLabelSet @1:30
+			        Implies: Implies @1:30
+			  Endpoints: EndpointPairPhrase @1:33
+			    Pair: EndpointPairPointingRight @1:44
+			      Source: Identifier @1:45
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:47
+			        To: true
+			      Destination: Identifier @1:50
+			        Name: "b"
+			        Form: regular
+		`},
+		// TO is both connectors: the kind decides. Under UNDIRECTED it is the
+		// undirected connector, which the ANTLR grammar could not produce.
+		{name: "TO under UNDIRECTED is undirected", src: `UNDIRECTED EDGE e CONNECTING (a TO b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			    Undirected: true
+			  Synonym: EdgeSynonym @1:12
+			  Filler: EdgeTypePhraseFiller @1:17
+			    Name: Identifier @1:17
+			      Name: "e"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:19
+			    Pair: EndpointPairUndirected @1:30
+			      Source: Identifier @1:31
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorUndirected @1:33
+			        To: true
+			      Destination: Identifier @1:36
+			        Name: "b"
+			        Form: regular
+		`},
+		// A kind that contradicts an unambiguous connector is recorded as
+		// written; refusing it is the schema layer's policy.
+		{name: "UNDIRECTED with an arrow is kept as written", src: `UNDIRECTED EDGE e CONNECTING (a -> b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			    Undirected: true
+			  Synonym: EdgeSynonym @1:12
+			  Filler: EdgeTypePhraseFiller @1:17
+			    Name: Identifier @1:17
+			      Name: "e"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:19
+			    Pair: EndpointPairPointingRight @1:30
+			      Source: Identifier @1:31
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:33
+			      Destination: Identifier @1:36
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "DIRECTED with a tilde is kept as written", src: `DIRECTED EDGE e CONNECTING (a ~ b)`, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "e"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:17
+			    Pair: EndpointPairUndirected @1:28
+			      Source: Identifier @1:29
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorUndirected @1:31
+			      Destination: Identifier @1:33
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "no endpoint pair phrase", src: `DIRECTED EDGE e`, err: `1:16: syntax error: found end of input, expected CONNECTING`},
+		{name: "no kind", src: `EDGE e CONNECTING (a -> b)`, err: `1:1: syntax error: found "EDGE", expected DIRECTED or UNDIRECTED`},
+		{name: "no synonym", src: `DIRECTED TYPE e CONNECTING (a -> b)`, err: `1:10: syntax error: found "TYPE", expected EDGE or RELATIONSHIP`},
+		{name: "no filler", src: `DIRECTED EDGE CONNECTING (a -> b)`, err: `1:26: syntax error: found "(", expected CONNECTING`},
+	})
+}
+
+// TestEdgeTypePhraseFillerName pins phraseHasName: LABEL and LABELS open a
+// <label set phrase> and are also non-reserved, so they can be the <edge type
+// name>. Where the label set phrase's parse goes to area LABEL, the stub's
+// error position shows which reading was taken.
+func TestEdgeTypePhraseFillerName(t *testing.T) {
+	phrase := func(filler string) string { return `DIRECTED EDGE ` + filler + ` CONNECTING (a -> b)` }
+	testProduction(t, (*parser).parseEdgeTypePhrase, []productionCase{
+		{name: "LABEL alone is the name", src: phrase(`LABEL`), want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "LABEL"
+			      Form: regular
+			  Endpoints: EndpointPairPhrase @1:21
+			    Pair: EndpointPairPointingRight @1:32
+			      Source: Identifier @1:33
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:35
+			      Destination: Identifier @1:38
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "LABELS then implies is the name", src: phrase(`LABELS =>`), want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "LABELS"
+			      Form: regular
+			    Filler: EdgeTypeFiller @1:22
+			      KeyLabelSet: EdgeTypeKeyLabelSet @1:22
+			        Implies: Implies @1:22
+			  Endpoints: EndpointPairPhrase @1:25
+			    Pair: EndpointPairPointingRight @1:36
+			      Source: Identifier @1:37
+			        Name: "a"
+			        Form: regular
+			      Connector: ConnectorPointingRight @1:39
+			      Destination: Identifier @1:42
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "LABEL and a label is a filler", src: phrase(`LABEL x`), err: `1:15: ISO production <label set phrase> is not implemented`},
+		{name: "LABEL named CONNECTING is a filler", src: phrase(`LABEL CONNECTING`), err: `1:15: ISO production <label set phrase> is not implemented`},
+		{name: "LABEL then a label set is the name and a filler", src: phrase(`LABEL LABEL x`), err: `1:21: ISO production <label set phrase> is not implemented`},
+		{name: "LABEL LABEL alone is a filler", src: phrase(`LABEL LABEL`), err: `1:15: ISO production <label set phrase> is not implemented`},
+		{name: "LABELS and a conjunction is a filler", src: phrase(`LABELS x & y => {}`), err: `1:15: ISO production <label set phrase> is not implemented`},
+		{name: "a filler with properties", src: phrase(`LABEL x {a :: INT}`), err: `1:15: ISO production <label set phrase> is not implemented`},
+		{name: "a name then properties", src: phrase(`e {a :: INT}`), err: `1:17: ISO production <property types specification> is not implemented`},
+		{name: "a name then a key label set", src: phrase(`e :x =>`), err: `1:17: ISO production <label set phrase> is not implemented`},
+		{name: "a delimited name", src: phrase(`"LABEL" IS x`), err: `1:23: ISO production <label set phrase> is not implemented`},
+	})
+}
+
+func TestEdgeTypeFiller(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypeFiller, []productionCase{
+		{name: "implies alone", src: `=>`, want: `
+			EdgeTypeFiller @1:1
+			  KeyLabelSet: EdgeTypeKeyLabelSet @1:1
+			    Implies: Implies @1:1
+		`},
+		{name: "key label set with a label set", src: `:a => `, err: `1:1: ISO production <label set phrase> is not implemented`},
+		{name: "implies then implied content", src: `=> {}`, err: `1:4: ISO production <property types specification> is not implemented`},
+		{name: "implies then implied label set", src: `=> IS a`, err: `1:4: ISO production <label set phrase> is not implemented`},
+		{name: "implied content alone", src: `{}`, err: `1:1: ISO production <property types specification> is not implemented`},
+		{name: "nothing", src: `x`, err: `1:1: syntax error: found "x", expected <edge type filler>`},
+	})
+}
+
+func TestEdgeTypeImpliedContent(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypeImpliedContent, []productionCase{
+		{name: "label set", src: `LABELS a & b`, err: `1:1: ISO production <label set phrase> is not implemented`},
+		{name: "property types", src: `{a :: INT}`, err: `1:1: ISO production <property types specification> is not implemented`},
+		{name: "nothing", src: `=>`, err: `1:1: syntax error: found "=>", expected <edge type implied content>`},
+	})
+	testProduction(t, (*parser).parseEdgeTypeLabelSet, []productionCase{
+		{name: "label set", src: `LABEL a`, err: `1:1: ISO production <label set phrase> is not implemented`},
+	})
+	testProduction(t, (*parser).parseEdgeTypePropertyTypes, []productionCase{
+		{name: "property types", src: `{}`, err: `1:1: ISO production <property types specification> is not implemented`},
+	})
+}
+
+func TestEdgeTypeKeyLabelSet(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeTypeKeyLabelSet, []productionCase{
+		{name: "implies", src: `IMPLIES`, want: `
+			EdgeTypeKeyLabelSet @1:1
+			  Implies: Implies @1:1
+			    Keyword: true
+		`},
+		{name: "label set first", src: `LABEL a =>`, err: `1:1: ISO production <label set phrase> is not implemented`},
+		{name: "nothing", src: `{}`, err: `1:1: syntax error: found "{", expected <label set phrase>, "=>" or IMPLIES`},
+	})
+}
+
+func TestEdgeKindAndSynonym(t *testing.T) {
+	testProduction(t, (*parser).parseEdgeKind, []productionCase{
+		{name: "directed", src: `directed`, want: `
+			EdgeKind @1:1
+		`},
+		{name: "undirected", src: `Undirected`, want: `
+			EdgeKind @1:1
+			  Undirected: true
+		`},
+		{name: "other", src: `EDGE`, err: `1:1: syntax error: found "EDGE", expected DIRECTED or UNDIRECTED`},
+	})
+	testProduction(t, (*parser).parseEdgeSynonym, []productionCase{
+		{name: "edge", src: `edge`, want: `
+			EdgeSynonym @1:1
+		`},
+		{name: "relationship", src: `RELATIONSHIP`, want: `
+			EdgeSynonym @1:1
+			  Relationship: true
+		`},
+		{name: "other", src: `NODE`, err: `1:1: syntax error: found "NODE", expected EDGE or RELATIONSHIP`},
+	})
+}
+
+// TestEndpointPairTO pins the reading of TO, which is both a <connector
+// pointing right> and a <connector undirected>: the enclosing phrase's <edge
+// kind> decides (edge.go). The other connectors decide for themselves.
+func TestEndpointPairTO(t *testing.T) {
+	for _, c := range []struct {
+		src        string
+		undirected bool
+		want       string
+	}{
+		{`(a TO b)`, false, "*ast.EndpointPairPointingRight"},
+		{`(a TO b)`, true, "*ast.EndpointPairUndirected"},
+		{`(a -> b)`, true, "*ast.EndpointPairPointingRight"},
+		{`(a <- b)`, true, "*ast.EndpointPairPointingLeft"},
+		{`(a <- b)`, false, "*ast.EndpointPairPointingLeft"},
+		{`(a ~ b)`, false, "*ast.EndpointPairUndirected"},
+	} {
+		p, err := newParser([]byte(c.src), nil)
+		require.NoError(t, err)
+		pair, err := p.parseEndpointPair(c.undirected)
+		require.NoError(t, err, c.src)
+		require.True(t, p.atEOF(), c.src)
+		require.Equal(t, c.want, fmt.Sprintf("%T", pair), "%s, undirected=%v", c.src, c.undirected)
+	}
+}
+
+func TestEndpointPair(t *testing.T) {
+	testProduction(t, (*parser).parseEndpointPairDirected, []productionCase{
+		{name: "left", src: `(b<-a)`, want: `
+			EndpointPairPointingLeft @1:1
+			  Destination: Identifier @1:2
+			    Name: "b"
+			    Form: regular
+			  Source: Identifier @1:5
+			    Name: "a"
+			    Form: regular
+		`},
+		{name: "right", src: `(a->b)`, want: `
+			EndpointPairPointingRight @1:1
+			  Source: Identifier @1:2
+			    Name: "a"
+			    Form: regular
+			  Connector: ConnectorPointingRight @1:3
+			  Destination: Identifier @1:5
+			    Name: "b"
+			    Form: regular
+		`},
+	})
+	testProduction(t, func(p *parser) (ast.EndpointPair, error) { return p.parseEndpointPair(false) }, []productionCase{
+		{name: "no connector", src: `(a b)`, err: `1:4: syntax error: found "b", expected TO, "->", "<-" or "~"`},
+		{name: "delimited alias", src: `("a" -> b)`, err: `1:2: syntax error: found "\"a\"", expected <source node type alias>`},
+		{name: "reserved alias", src: `(a -> NULL)`, err: `1:7: syntax error: found "NULL", expected <destination node type alias>`},
+		{name: "unclosed", src: `(a -> b`, err: `1:8: syntax error: found end of input, expected ")"`},
+		{name: "no parenthesis", src: `a -> b`, err: `1:1: syntax error: found "a", expected "("`},
+		{name: "empty", src: `()`, err: `1:2: syntax error: found ")", expected <source node type alias>`},
+	})
+	testProduction(t, (*parser).parseEndpointPairPointingRight, []productionCase{
+		{name: "tilde", src: `(a ~ b)`, err: `1:4: syntax error: found "~", expected TO or "->"`},
+	})
+	testProduction(t, (*parser).parseEndpointPairPointingLeft, []productionCase{
+		{name: "TO", src: `(a TO b)`, err: `1:4: syntax error: found "TO", expected "<-"`},
+	})
+	testProduction(t, (*parser).parseEndpointPairUndirected, []productionCase{
+		{name: "arrow", src: `(a -> b)`, err: `1:4: syntax error: found "->", expected TO or "~"`},
+	})
+	testProduction(t, func(p *parser) (*ast.EndpointPairPhrase, error) { return p.parseEndpointPairPhrase(false) }, []productionCase{
+		{name: "phrase", src: `connecting (a to b)`, want: `
+			EndpointPairPhrase @1:1
+			  Pair: EndpointPairPointingRight @1:12
+			    Source: Identifier @1:13
+			      Name: "a"
+			      Form: regular
+			    Connector: ConnectorPointingRight @1:15
+			      To: true
+			    Destination: Identifier @1:18
+			      Name: "b"
+			      Form: regular
+		`},
+		{name: "no CONNECTING", src: `(a to b)`, err: `1:1: syntax error: found "(", expected CONNECTING`},
+	})
+}
+
+func TestConnectorsAndAliases(t *testing.T) {
+	testProduction(t, (*parser).parseConnectorPointingRight, []productionCase{
+		{name: "TO", src: `TO`, want: `
+			ConnectorPointingRight @1:1
+			  To: true
+		`},
+		{name: "arrow", src: `->`, want: `
+			ConnectorPointingRight @1:1
+		`},
+		{name: "tilde", src: `~`, err: `1:1: syntax error: found "~", expected TO or "->"`},
+	})
+	testProduction(t, (*parser).parseConnectorUndirected, []productionCase{
+		{name: "TO", src: `to`, want: `
+			ConnectorUndirected @1:1
+			  To: true
+		`},
+		{name: "tilde", src: `~`, want: `
+			ConnectorUndirected @1:1
+		`},
+		{name: "arrow", src: `->`, err: `1:1: syntax error: found "->", expected TO or "~"`},
+	})
+	testProduction(t, (*parser).parseSourceNodeTypeAlias, []productionCase{
+		{name: "regular", src: `a`, want: `
+			Identifier @1:1
+			  Name: "a"
+			  Form: regular
+		`},
+		{name: "delimited", src: "`a`", err: "1:1: syntax error: found \"`a`\", expected <source node type alias>"},
+	})
+	testProduction(t, (*parser).parseDestinationNodeTypeAlias, []productionCase{
+		{name: "regular", src: `b`, want: `
+			Identifier @1:1
+			  Name: "b"
+			  Form: regular
+		`},
+		{name: "reserved", src: `NULL`, err: `1:1: syntax error: found "NULL", expected <destination node type alias>`},
 	})
 }
