@@ -565,7 +565,11 @@ func unescape(s []byte) (rune, int, error) {
 	case 'U':
 		return unescapeHex(s, 6)
 	}
-	return 0, 2, errBadEscape
+	// The span ends with the character after the reverse solidus, so an
+	// error's Found never cuts a multi-byte character in half (bd
+	// gqlc-ie2fj.6.15.1). A byte that is no UTF-8 spans one.
+	_, w := utf8.DecodeRune(s[1:])
+	return 0, 1 + w, errBadEscape
 }
 
 func unescapeHex(s []byte, digits int) (rune, int, error) {

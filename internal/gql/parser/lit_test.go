@@ -200,6 +200,11 @@ func TestParseCharacterStringLiteral(t *testing.T) {
 		{name: "surrogate", src: `'\uD800'`, err: `1:2: syntax error: escape in a character string literal denotes no character: found "\\uD800"`},
 		{name: "past Unicode", src: `'\U110000'`, err: `1:2: syntax error: escape in a character string literal denotes no character: found "\\U110000"`},
 		{name: "escape position counts code points", src: "'é\\z'", err: `1:3: syntax error: unrecognised escape in a character string literal: found "\\z"`},
+		// Found ends with the escaped character, not inside it (bd
+		// gqlc-ie2fj.6.15.1).
+		{name: "escape of a two-byte character", src: `'\é'`, err: `1:2: syntax error: unrecognised escape in a character string literal: found "\\é"`},
+		{name: "escape of a four-byte character", src: "'a\\\U0001F600'", err: `1:3: syntax error: unrecognised escape in a character string literal: found "\\😀"`},
+		{name: "a broken byte after an escape is the lexer's", src: "'\\\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
 		{name: "escape on a later line", src: "\n  'a\\z'", err: `2:5: syntax error: unrecognised escape in a character string literal: found "\\z"`},
 		{name: "unclosed", src: "'abc", err: `1:1: syntax error: string literal is not closed on its line: found "'"`},
 		{name: "line break", src: "'a\nb'", err: `1:1: syntax error: string literal is not closed on its line: found "'"`},

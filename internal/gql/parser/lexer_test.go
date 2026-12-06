@@ -265,6 +265,8 @@ func TestLexerErrors(t *testing.T) {
 		{`"\u12"`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\u"`, nil},
 		{`"\uzzzz"`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\u"`, nil},
 		{`"\`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\"`, nil},
+		// The escaped character whole, not its first byte (bd gqlc-ie2fj.6.15.1).
+		{"`\\é`", `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\é"`, nil},
 		{"\"open\nx\"", `1:1: syntax error: double-quoted sequence is not closed on its line: found "\""`, nil},
 		{"`open", "1:1: syntax error: delimited identifier is not closed on its line: found \"`\"", nil},
 		{"a /* never", `1:3: syntax error: bracketed comment is not closed: found "/*"`, nil},
