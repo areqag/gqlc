@@ -33,27 +33,27 @@ func init() {
 	registerPrimary(primaryRule{
 		production: "general value specification",
 		at:         (*parser).atGeneralValueSpecification,
-		parse:      primary((*parser).parseGeneralValueSpecification),
+		parse:      asPrimary((*parser).parseGeneralValueSpecification),
 	})
 	registerPrimary(primaryRule{
 		production: "let value expression",
 		at:         func(p *parser) bool { return p.atKeyword("LET") },
-		parse:      primary((*parser).parseLetValueExpression),
+		parse:      asPrimary((*parser).parseLetValueExpression),
 	})
 	registerPrimary(primaryRule{
 		production: "value query expression",
 		at:         func(p *parser) bool { return p.atKeyword("VALUE") },
-		parse:      primary((*parser).parseValueQueryExpression),
+		parse:      asPrimary((*parser).parseValueQueryExpression),
 	})
 	registerPrimary(primaryRule{
 		production: "case expression",
 		at:         (*parser).atCaseExpression,
-		parse:      primary((*parser).parseCaseExpression),
+		parse:      asPrimary((*parser).parseCaseExpression),
 	})
 	registerPrimary(primaryRule{
 		production: "cast specification",
 		at:         func(p *parser) bool { return p.atKeyword("CAST") },
-		parse:      primary((*parser).parseCastSpecification),
+		parse:      asPrimary((*parser).parseCastSpecification),
 	})
 	registerPrimary(primaryRule{
 		production: "reference value expression",
@@ -91,13 +91,13 @@ func (p *parser) otherAreaPrimaryAt(n int) primaryParse {
 	t := p.peek(n)
 	switch {
 	case t.kind == tokWord && !isReserved(t.text):
-		return primary((*parser).parseBindingVariableReference)
+		return asPrimary((*parser).parseBindingVariableReference)
 	case isLiteralToken(t):
 		return unsignedLiteralPrimary
 	case isSymbol(t, "["):
-		return primary((*parser).parseListValueConstructor)
+		return asPrimary((*parser).parseListValueConstructor)
 	case isSymbol(t, "{"):
-		return primary((*parser).parseRecordConstructor)
+		return asPrimary((*parser).parseRecordConstructor)
 	}
 	return p.otherAreaKeywordPrimaryAt(n)
 }
@@ -130,8 +130,8 @@ var otherAreaKeywordPrimaries = func() map[string]keywordPrimary {
 	anything := func(token) bool { return true }
 	paren := func(t token) bool { return isSymbol(t, "(") }
 	str := func(t token) bool { return t.kind == tokString }
-	aggregate := keywordPrimary{paren, primary((*parser).parseAggregateFunction)}
-	list := keywordPrimary{func(t token) bool { return isSymbol(t, "[") }, primary((*parser).parseListValueConstructor)}
+	aggregate := keywordPrimary{paren, asPrimary((*parser).parseAggregateFunction)}
+	list := keywordPrimary{func(t token) bool { return isSymbol(t, "[") }, asPrimary((*parser).parseListValueConstructor)}
 	literal := keywordPrimary{anything, unsignedLiteralPrimary}
 	temporal := keywordPrimary{str, unsignedLiteralPrimary}
 	return map[string]keywordPrimary{
@@ -140,9 +140,9 @@ var otherAreaKeywordPrimaries = func() map[string]keywordPrimary {
 		"COUNT": aggregate, "AVG": aggregate, "MAX": aggregate, "MIN": aggregate, "SUM": aggregate,
 		"COLLECT_LIST": aggregate, "STDDEV_SAMP": aggregate, "STDDEV_POP": aggregate,
 		"PERCENTILE_CONT": aggregate, "PERCENTILE_DISC": aggregate,
-		"ELEMENT_ID": {paren, primary((*parser).parseElementIDFunction)},
-		"PATH":       {func(t token) bool { return isSymbol(t, "[") }, primary((*parser).parsePathValueConstructor)},
-		"RECORD":     {func(t token) bool { return isSymbol(t, "{") }, primary((*parser).parseRecordConstructor)},
+		"ELEMENT_ID": {paren, asPrimary((*parser).parseElementIDFunction)},
+		"PATH":       {func(t token) bool { return isSymbol(t, "[") }, asPrimary((*parser).parsePathValueConstructor)},
+		"RECORD":     {func(t token) bool { return isSymbol(t, "{") }, asPrimary((*parser).parseRecordConstructor)},
 		"LIST":       list, "ARRAY": list,
 	}
 }()
@@ -154,9 +154,9 @@ func unsignedLiteralPrimary(p *parser) (ast.ValueExpression, bindingPower, error
 	return e, 0, err
 }
 
-// primary adapts a parse function to a primaryRule's parse, which reports the
+// asPrimary adapts a parse function to a primaryRule's parse, which reports the
 // level it built: zero, the rule's own.
-func primary[N ast.ValueExpression](parse func(*parser) (N, error)) func(*parser) (ast.ValueExpression, bindingPower, error) {
+func asPrimary[N ast.ValueExpression](parse func(*parser) (N, error)) func(*parser) (ast.ValueExpression, bindingPower, error) {
 	return func(p *parser) (ast.ValueExpression, bindingPower, error) {
 		e, err := widen[ast.ValueExpression](parse(p))
 		return e, 0, err
