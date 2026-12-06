@@ -35,7 +35,7 @@ liveness_control C2 "$fuzz"
 
 # R1 seed-reach: every seed that parses returns through here.
 liveness_row R1 "$parser" \
-    's/^\treturn prog, nil$/\tpanic("planted: R1")/' \
+    's/^\treturn prog, nil$/\t_ = prog\n\tpanic("planted: R1")/' \
     'panic: planted: R1' seeds "$seeds"
 
 # R2 mutation-reach.
