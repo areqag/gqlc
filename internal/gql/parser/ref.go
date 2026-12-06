@@ -90,11 +90,11 @@ func (p *parser) atPredefinedSchemaReference() bool {
 
 // parseAbsoluteCatalogSchemaReference parses an <absolute catalog schema
 // reference>.
-func (p *parser) parseAbsoluteCatalogSchemaReference() (*ast.AbsoluteCatalogSchemaReference, error) {
+func (p *parser) parseAbsoluteCatalogSchemaReference() (ast.AbsoluteCatalogSchemaReference, error) {
 	return p.absoluteCatalogSchemaReference(p.newPathRun(), false)
 }
 
-func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (*ast.AbsoluteCatalogSchemaReference, error) {
+func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (ast.AbsoluteCatalogSchemaReference, error) {
 	t := p.tok()
 	if !isSymbol(t, "/") {
 		return nil, p.unexpected(production("absolute catalog schema reference"))
@@ -104,12 +104,18 @@ func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (*ast
 	if parent {
 		dirs, root = p.parentSplit(1, pairs, true)
 	}
-	if root {
-		if _, err := p.pathSeparator(run, "/"); err != nil {
-			return nil, err
-		}
-		return &ast.AbsoluteCatalogSchemaReference{Pos: t.pos}, nil
+	if !root {
+		return widen[ast.AbsoluteCatalogSchemaReference](p.absoluteDirectorySchemaReference(run, dirs))
 	}
+	if _, err := p.pathSeparator(run, "/"); err != nil {
+		return nil, err
+	}
+	return &ast.RootSchemaReference{Pos: t.pos}, nil
+}
+
+// absoluteDirectorySchemaReference parses an <absolute directory path> of at
+// most dirs directories, then a <schema name>.
+func (p *parser) absoluteDirectorySchemaReference(run *pathRun, dirs int) (*ast.AbsoluteDirectorySchemaReference, error) {
 	dir, err := p.absoluteDirectoryPath(run, dirs)
 	if err != nil {
 		return nil, err
@@ -118,25 +124,20 @@ func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (*ast
 	if err != nil {
 		return nil, err
 	}
-	return &ast.AbsoluteCatalogSchemaReference{Pos: t.pos, Directory: dir, Schema: name}, nil
+	return &ast.AbsoluteDirectorySchemaReference{Pos: dir.Pos, Directory: dir, Schema: name}, nil
 }
 
 // parseRelativeCatalogSchemaReference parses a <relative catalog schema
 // reference>.
-func (p *parser) parseRelativeCatalogSchemaReference() (*ast.RelativeCatalogSchemaReference, error) {
+func (p *parser) parseRelativeCatalogSchemaReference() (ast.RelativeCatalogSchemaReference, error) {
 	return p.relativeCatalogSchemaReference(p.newPathRun(), false)
 }
 
-func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (*ast.RelativeCatalogSchemaReference, error) {
-	t := p.tok()
+func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (ast.RelativeCatalogSchemaReference, error) {
 	if p.atPredefinedSchemaReference() {
-		pre, err := p.parsePredefinedSchemaReference()
-		if err != nil {
-			return nil, err
-		}
-		return &ast.RelativeCatalogSchemaReference{Pos: t.pos, Predefined: pre}, nil
+		return widen[ast.RelativeCatalogSchemaReference](p.parsePredefinedSchemaReference())
 	}
-	if !isSymbol(t, "..") {
+	if !p.atSymbol("..") {
 		return nil, p.unexpected(production("relative catalog schema reference"))
 	}
 	// Only a path that ends in a solidus may go on to directories; one that
@@ -148,6 +149,12 @@ func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (*ast
 			dirs, _ = p.parentSplit(n, dirs, false)
 		}
 	}
+	return widen[ast.RelativeCatalogSchemaReference](p.relativeDirectorySchemaReference(run, dirs))
+}
+
+// relativeDirectorySchemaReference parses a <relative directory path> of at
+// most dirs directories, then a <schema name>.
+func (p *parser) relativeDirectorySchemaReference(run *pathRun, dirs int) (*ast.RelativeDirectorySchemaReference, error) {
 	dir, err := p.relativeDirectoryPath(run, dirs)
 	if err != nil {
 		return nil, err
@@ -156,7 +163,7 @@ func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (*ast
 	if err != nil {
 		return nil, err
 	}
-	return &ast.RelativeCatalogSchemaReference{Pos: t.pos, Directory: dir, Schema: name}, nil
+	return &ast.RelativeDirectorySchemaReference{Pos: dir.Pos, Directory: dir, Schema: name}, nil
 }
 
 // parsePredefinedSchemaReference parses a <predefined schema reference>.
@@ -244,7 +251,7 @@ func (p *parser) parentStep(run *pathRun) error {
 // a directory path, of at most limit directories, or of every one there is when
 // limit is negative. It returns nil when limit is 0 or no directory follows.
 func (p *parser) optionalSimpleDirectoryPath(run *pathRun, limit int) (*ast.SimpleDirectoryPath, error) {
-	if limit == 0 || p.directoryPairsAhead(0) == 0 {
+	if limit == 0 || !p.atDirectoryPair(0) {
 		return nil, nil
 	}
 	return p.simpleDirectoryPath(run, limit)
@@ -269,7 +276,7 @@ func (p *parser) simpleDirectoryPath(run *pathRun, limit int) (*ast.SimpleDirect
 			return nil, err
 		}
 		path.Directories = append(path.Directories, name)
-		if len(path.Directories) == limit || p.directoryPairsAhead(0) == 0 {
+		if len(path.Directories) == limit || !p.atDirectoryPair(0) {
 			return path, nil
 		}
 	}
@@ -405,11 +412,19 @@ func (p *parser) identifierAhead(n int) bool {
 	return t.kind == tokDelimited || (t.kind == tokWord && !isReserved(t.text))
 }
 
+// atDirectoryPair reports whether a <directory name> and a solidus start n
+// tokens ahead.
+func (p *parser) atDirectoryPair(n int) bool {
+	return p.identifierAhead(n) && p.peekSymbol(n+1, "/")
+}
+
 // directoryPairsAhead counts the run of <directory name> and solidus pairs that
-// starts n tokens ahead.
+// starts n tokens ahead, up to one more than MaxPathLength allows: a longer run
+// is refused at the bound whichever reading is taken, so looking further would
+// only buffer input the parse never reads.
 func (p *parser) directoryPairsAhead(n int) int {
 	pairs := 0
-	for p.identifierAhead(n+2*pairs) && p.peekSymbol(n+2*pairs+1, "/") {
+	for pairs <= p.cfg.maxPathLength && p.atDirectoryPair(n+2*pairs) {
 		pairs++
 	}
 	return pairs
@@ -419,14 +434,18 @@ func (p *parser) directoryPairsAhead(n int) int {
 // current token, a double period, without consuming it. It reports whether the
 // path ends in the solidus after which a <simple directory path> may follow,
 // which ISO allows after two double periods or more, and if so the offset just
-// past that solidus.
+// past that solidus. It looks no further than MaxPathLength allows, and
+// reports a longer path as not open: the parse then refuses it at the bound.
 func (p *parser) relativeHeadAhead() (n int, open bool) {
 	n = 1
-	if !p.peekSymbol(n, "/") || !p.peekSymbol(n+1, "..") {
-		return n, false
-	}
 	for p.peekSymbol(n, "/") && p.peekSymbol(n+1, "..") {
+		if n > 2*p.cfg.maxPathLength {
+			return n, false
+		}
 		n += 2
+	}
+	if n == 1 {
+		return n, false
 	}
 	if !p.peekSymbol(n, "/") {
 		return n, false

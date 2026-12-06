@@ -1,7 +1,10 @@
 package parser
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
@@ -18,17 +21,17 @@ func init() {
 func TestSchemaReference(t *testing.T) {
 	testProduction(t, (*parser).parseSchemaReference, []productionCase{
 		{name: "root", src: "/", want: `
-			AbsoluteCatalogSchemaReference @1:1
+			RootSchemaReference @1:1
 		`},
 		{name: "schema under the root", src: "/s", want: `
-			AbsoluteCatalogSchemaReference @1:1
+			AbsoluteDirectorySchemaReference @1:1
 			  Directory: AbsoluteDirectoryPath @1:1
 			  Schema: Identifier @1:2
 			    Name: "s"
 			    Form: regular
 		`},
 		{name: "schema under directories", src: `/a/"b c"/s`, want: `
-			AbsoluteCatalogSchemaReference @1:1
+			AbsoluteDirectorySchemaReference @1:1
 			  Directory: AbsoluteDirectoryPath @1:1
 			    Path: SimpleDirectoryPath @1:2
 			      Directories: [2]
@@ -43,7 +46,7 @@ func TestSchemaReference(t *testing.T) {
 			    Form: regular
 		`},
 		{name: "parent then schema", src: ".. s", want: `
-			RelativeCatalogSchemaReference @1:1
+			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 1
 			  Schema: Identifier @1:4
@@ -51,7 +54,7 @@ func TestSchemaReference(t *testing.T) {
 			    Form: regular
 		`},
 		{name: "grandparent then schema", src: "../../s", want: `
-			RelativeCatalogSchemaReference @1:1
+			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 2
 			  Schema: Identifier @1:7
@@ -59,7 +62,7 @@ func TestSchemaReference(t *testing.T) {
 			    Form: regular
 		`},
 		{name: "grandparent, directory, schema", src: "../../a/s", want: `
-			RelativeCatalogSchemaReference @1:1
+			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 2
 			    Path: SimpleDirectoryPath @1:7
@@ -72,19 +75,16 @@ func TestSchemaReference(t *testing.T) {
 			    Form: regular
 		`},
 		{name: "home schema", src: "home_schema", want: `
-			RelativeCatalogSchemaReference @1:1
-			  Predefined: PredefinedSchemaReference @1:1
-			    Schema: HOME_SCHEMA
+			PredefinedSchemaReference @1:1
+			  Schema: HOME_SCHEMA
 		`},
 		{name: "current schema", src: "CURRENT_SCHEMA", want: `
-			RelativeCatalogSchemaReference @1:1
-			  Predefined: PredefinedSchemaReference @1:1
-			    Schema: CURRENT_SCHEMA
+			PredefinedSchemaReference @1:1
+			  Schema: CURRENT_SCHEMA
 		`},
 		{name: "period", src: ".", want: `
-			RelativeCatalogSchemaReference @1:1
-			  Predefined: PredefinedSchemaReference @1:1
-			    Schema: .
+			PredefinedSchemaReference @1:1
+			  Schema: .
 		`},
 		{name: "parameter", src: "$$p", want: `
 			ReferenceParameterSpecification @1:1
@@ -116,7 +116,7 @@ func TestSchemaReference(t *testing.T) {
 			err: `1:4: syntax error: path has too many segments: found ".."`,
 		},
 		{name: "path at the bound", src: "/a/b/s", opts: []Option{MaxPathLength(3)}, want: `
-			AbsoluteCatalogSchemaReference @1:1
+			AbsoluteDirectorySchemaReference @1:1
 			  Directory: AbsoluteDirectoryPath @1:1
 			    Path: SimpleDirectoryPath @1:2
 			      Directories: [2]
@@ -136,10 +136,10 @@ func TestSchemaReference(t *testing.T) {
 func TestAbsoluteCatalogSchemaReference(t *testing.T) {
 	testProduction(t, (*parser).parseAbsoluteCatalogSchemaReference, []productionCase{
 		{name: "root", src: "/", want: `
-			AbsoluteCatalogSchemaReference @1:1
+			RootSchemaReference @1:1
 		`},
 		{name: "schema", src: "/a/s", want: `
-			AbsoluteCatalogSchemaReference @1:1
+			AbsoluteDirectorySchemaReference @1:1
 			  Directory: AbsoluteDirectoryPath @1:1
 			    Path: SimpleDirectoryPath @1:2
 			      Directories: [1]
@@ -157,12 +157,11 @@ func TestAbsoluteCatalogSchemaReference(t *testing.T) {
 func TestRelativeCatalogSchemaReference(t *testing.T) {
 	testProduction(t, (*parser).parseRelativeCatalogSchemaReference, []productionCase{
 		{name: "predefined", src: "HOME_SCHEMA", want: `
-			RelativeCatalogSchemaReference @1:1
-			  Predefined: PredefinedSchemaReference @1:1
-			    Schema: HOME_SCHEMA
+			PredefinedSchemaReference @1:1
+			  Schema: HOME_SCHEMA
 		`},
 		{name: "directory and schema", src: "..s", want: `
-			RelativeCatalogSchemaReference @1:1
+			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
 			    Parents: 1
 			  Schema: Identifier @1:3
@@ -311,7 +310,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "root", src: "/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: RootSchemaReference @1:1
 			  Name: Identifier @1:2
 			    Name: "g"
 			    Form: regular
@@ -319,7 +318,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "schema under the root", src: "/s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			      Schema: Identifier @1:2
 			        Name: "s"
@@ -332,7 +331,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "schema under directories", src: "/a/b/s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			        Path: SimpleDirectoryPath @1:2
 			          Directories: [2]
@@ -355,7 +354,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "schema then name without solidus", src: "/s g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			      Schema: Identifier @1:2
 			        Name: "s"
@@ -367,7 +366,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "objects under the root", src: "/o.g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: RootSchemaReference @1:1
 			    Objects: [1]
 			      [0] Identifier @1:2
 			        Name: "o"
@@ -379,7 +378,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "objects under a schema", src: "/a/s/o.p.g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			        Path: SimpleDirectoryPath @1:2
 			          Directories: [1]
@@ -404,7 +403,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "objects after a schema without solidus", src: "/a/s o.g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			        Path: SimpleDirectoryPath @1:2
 			          Directories: [1]
@@ -425,9 +424,8 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "home schema and solidus", src: "HOME_SCHEMA/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
-			      Predefined: PredefinedSchemaReference @1:1
-			        Schema: HOME_SCHEMA
+			    Schema: PredefinedSchemaReference @1:1
+			      Schema: HOME_SCHEMA
 			    Solidus: true
 			  Name: Identifier @1:13
 			    Name: "g"
@@ -436,9 +434,8 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "current schema then name", src: "CURRENT_SCHEMA g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
-			      Predefined: PredefinedSchemaReference @1:1
-			        Schema: CURRENT_SCHEMA
+			    Schema: PredefinedSchemaReference @1:1
+			      Schema: CURRENT_SCHEMA
 			  Name: Identifier @1:16
 			    Name: "g"
 			    Form: regular
@@ -446,9 +443,8 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "period and solidus", src: "./g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
-			      Predefined: PredefinedSchemaReference @1:1
-			        Schema: .
+			    Schema: PredefinedSchemaReference @1:1
+			      Schema: .
 			    Solidus: true
 			  Name: Identifier @1:3
 			    Name: "g"
@@ -457,9 +453,8 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "period then object", src: ".o.g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
-			      Predefined: PredefinedSchemaReference @1:1
-			        Schema: .
+			    Schema: PredefinedSchemaReference @1:1
+			      Schema: .
 			    Objects: [1]
 			      [0] Identifier @1:2
 			        Name: "o"
@@ -471,7 +466,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "parent, schema, solidus", src: "..s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 1
 			      Schema: Identifier @1:3
@@ -485,7 +480,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "grandparent, schema, solidus", src: "../../s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
 			      Schema: Identifier @1:7
@@ -499,7 +494,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "grandparent, directory, schema", src: "../../a/s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
 			        Path: SimpleDirectoryPath @1:7
@@ -518,7 +513,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "grandparent, schema, name", src: "../../s g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
 			      Directory: RelativeDirectoryPath @1:1
 			        Parents: 2
 			      Schema: Identifier @1:7
@@ -592,9 +587,8 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		{name: "period is not a separator", src: "./g", opts: []Option{MaxPathLength(1)}, want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: RelativeCatalogSchemaReference @1:1
-			      Predefined: PredefinedSchemaReference @1:1
-			        Schema: .
+			    Schema: PredefinedSchemaReference @1:1
+			      Schema: .
 			    Solidus: true
 			  Name: Identifier @1:3
 			    Name: "g"
@@ -646,7 +640,7 @@ func TestGraphTypeReference(t *testing.T) {
 		{name: "schema and name", src: "/s/gt", want: `
 			CatalogGraphTypeParentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
-			    Schema: AbsoluteCatalogSchemaReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
 			      Directory: AbsoluteDirectoryPath @1:1
 			      Schema: Identifier @1:2
 			        Name: "s"
@@ -773,4 +767,67 @@ func TestREFSyntaxErrors(t *testing.T) {
 	_, err = p.parseSchemaReference()
 	var se *SyntaxError
 	mustErrorAs(t, err, &se)
+}
+
+// TestREFLookaheadIsBounded holds the lookahead of a reference to the path
+// bound (review of PR #3207, finding 1): a chain of directories far past
+// MaxPathLength is refused at the bound having buffered only about as many
+// tokens as the bound allows, not the whole chain.
+func TestREFLookaheadIsBounded(t *testing.T) {
+	src := "/" + strings.Repeat("a/", 100_000) + "s"
+	for name, parse := range map[string]func(*parser) error{
+		"schema reference": func(p *parser) error { _, err := p.parseSchemaReference(); return err },
+		"parent reference": func(p *parser) error { _, err := p.parseCatalogObjectParentReference(); return err },
+	} {
+		p := mustParser(t, src)
+		err := parse(p)
+		mustErrorText(t, err, `1:65: syntax error: path has too many segments: found "/"`)
+		if limit := 2*DefaultMaxPathLength + 8; len(p.buf) > limit {
+			t.Errorf("%s: %d tokens buffered, want at most %d", name, len(p.buf), limit)
+		}
+	}
+	rel := strings.Repeat("../", 100_000) + "s"
+	p := mustParser(t, rel)
+	_, err := p.parseSchemaReference()
+	mustErrorIs(t, err, ErrPathTooLong)
+	if limit := 2*DefaultMaxPathLength + 8; len(p.buf) > limit {
+		t.Errorf("relative: %d tokens buffered, want at most %d", len(p.buf), limit)
+	}
+}
+
+// TestREFLookaheadIsLinear reads a long chain under a bound raised out of the
+// way. Each directory must be looked at a bounded number of times: reading the
+// rest of the chain again for every directory, as simpleDirectoryPath once did,
+// takes minutes here where a linear read takes milliseconds.
+func TestREFLookaheadIsLinear(t *testing.T) {
+	const pairs = 50_000
+	src := "/" + strings.Repeat("a/", pairs) + "s/g"
+	done := make(chan error, 1)
+	go func() {
+		p, err := newParser([]byte(src), []Option{MaxPathLength(1 << 30)})
+		if err == nil {
+			var ref ast.CatalogObjectParentReference
+			ref, err = p.parseCatalogObjectParentReference()
+			if err == nil {
+				parent, isSchema := ref.(*ast.SchemaObjectParentReference)
+				var abs *ast.AbsoluteDirectorySchemaReference
+				if isSchema {
+					abs, isSchema = parent.Schema.(*ast.AbsoluteDirectorySchemaReference)
+				}
+				switch {
+				case !isSchema:
+					err = fmt.Errorf("parent is %s, want an absolute directory path and name", ast.Dump(ref))
+				case len(abs.Directory.Path.Directories) != pairs:
+					err = fmt.Errorf("%d directories, want %d", len(abs.Directory.Path.Directories), pairs)
+				}
+			}
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		mustNoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%d directories took over 10s: the lookahead is not linear", pairs)
+	}
 }

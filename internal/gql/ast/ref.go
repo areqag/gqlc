@@ -9,7 +9,7 @@ import "strconv"
 // area partition. Area REF owns this file (doc.go).
 
 // SchemaReference is a <schema reference>, a choice: an
-// *AbsoluteCatalogSchemaReference, a *RelativeCatalogSchemaReference or a
+// AbsoluteCatalogSchemaReference, a RelativeCatalogSchemaReference or a
 // *ReferenceParameterSpecification. Areas PROG and QRES name it.
 type SchemaReference interface {
 	Node
@@ -17,25 +17,43 @@ type SchemaReference interface {
 }
 
 // AbsoluteCatalogSchemaReference is an <absolute catalog schema reference>: a
-// schema named from the root of the catalog's directories. ISO gives it two
-// alternatives, the bare <solidus> that names the root, and an <absolute
-// directory path> followed by a <schema name>. The bare solidus is the node with
-// Directory and Schema both nil; otherwise both are set.
-type AbsoluteCatalogSchemaReference struct {
+// schema named from the root of the catalog's directories. It is a choice: a
+// *RootSchemaReference, the bare solidus, or an
+// *AbsoluteDirectorySchemaReference.
+type AbsoluteCatalogSchemaReference interface {
+	SchemaReference
+	isAbsoluteCatalogSchemaReference()
+}
+
+// RootSchemaReference is the alternative of <absolute catalog schema
+// reference> that is a bare <solidus>.
+type RootSchemaReference struct {
+	Pos
+}
+
+// AbsoluteDirectorySchemaReference is the alternative of <absolute catalog
+// schema reference> that is an <absolute directory path> followed by a <schema
+// name>.
+type AbsoluteDirectorySchemaReference struct {
 	Pos
 	Directory *AbsoluteDirectoryPath
 	Schema    *Identifier
 }
 
-// RelativeCatalogSchemaReference is a <relative catalog schema reference>, which
-// is either a <predefined schema reference>, when Predefined is set and the
-// other fields are nil, or a <relative directory path> followed by a <schema
-// name>, when Directory and Schema are set and Predefined is nil.
-type RelativeCatalogSchemaReference struct {
+// RelativeCatalogSchemaReference is a <relative catalog schema reference>, a
+// choice: a *PredefinedSchemaReference or a *RelativeDirectorySchemaReference.
+type RelativeCatalogSchemaReference interface {
+	SchemaReference
+	isRelativeCatalogSchemaReference()
+}
+
+// RelativeDirectorySchemaReference is the alternative of <relative catalog
+// schema reference> that is a <relative directory path> followed by a <schema
+// name>.
+type RelativeDirectorySchemaReference struct {
 	Pos
-	Predefined *PredefinedSchemaReference
-	Directory  *RelativeDirectoryPath
-	Schema     *Identifier
+	Directory *RelativeDirectoryPath
+	Schema    *Identifier
 }
 
 // PredefinedSchema says which <predefined schema reference> was written.
@@ -153,10 +171,16 @@ type ExternalObjectReference struct {
 	Pos
 }
 
-func (*AbsoluteCatalogSchemaReference) isSchemaReference()           {}
-func (*RelativeCatalogSchemaReference) isSchemaReference()           {}
-func (*SchemaObjectParentReference) isCatalogObjectParentReference() {}
-func (*ObjectParentReference) isCatalogObjectParentReference()       {}
+func (*RootSchemaReference) isSchemaReference()                             {}
+func (*RootSchemaReference) isAbsoluteCatalogSchemaReference()              {}
+func (*AbsoluteDirectorySchemaReference) isSchemaReference()                {}
+func (*AbsoluteDirectorySchemaReference) isAbsoluteCatalogSchemaReference() {}
+func (*PredefinedSchemaReference) isSchemaReference()                       {}
+func (*PredefinedSchemaReference) isRelativeCatalogSchemaReference()        {}
+func (*RelativeDirectorySchemaReference) isSchemaReference()                {}
+func (*RelativeDirectorySchemaReference) isRelativeCatalogSchemaReference() {}
+func (*SchemaObjectParentReference) isCatalogObjectParentReference()        {}
+func (*ObjectParentReference) isCatalogObjectParentReference()              {}
 
 // The markers that make other areas' nodes alternatives of this area's
 // sealed interfaces. They live here so that neither area edits the other's
