@@ -355,6 +355,26 @@ func TestRegistration(t *testing.T) {
 	mustEqual(t, "(a IS NULL)", render(e))
 }
 
+// TestFallbackPrimary holds that a fallback primary is tried only after every
+// other rule has declined, though registered first.
+func TestFallbackPrimary(t *testing.T) {
+	withRules(t, nil, nil)
+	fallback := wordPrimary
+	fallback.fallback = true
+	registerPrimary(fallback)
+	registerPrimary(primaryRule{production: "element_id function", at: func(p *parser) bool { return p.atKeyword("ELEMENTS") }, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+		t := p.next()
+		return &testPrimary{ast.UnaryExpression{Pos: t.pos, Operator: "taken"}}, 0, nil
+	}})
+	for src, want := range map[string]string{"elements": "taken", "a": "a"} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		e, err := parseExpression(p)
+		mustNoError(t, err)
+		mustEqual(t, want, render(e), "%q", src)
+	}
+}
+
 // TestPostfixOperands holds that a postfix form admits the operands its set
 // names, and that the zero set is ISO's usual one at the form's level: a
 // <boolean primary> for the truth test, a <value expression primary> for a

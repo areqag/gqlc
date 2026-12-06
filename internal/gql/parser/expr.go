@@ -209,14 +209,20 @@ type primaryRule struct {
 	// A value function, such as <fold>, is bpValueFunction.
 	level bindingPower
 	// at reports whether the primary opens at the current token. The rules of
-	// all areas must not overlap: the first registered that matches is taken,
-	// and registration runs in source file order.
+	// all areas must not overlap, a fallback rule aside: the first registered
+	// that matches is taken, and registration runs in source file order.
 	at func(p *parser) bool
 	// parse reads the primary and returns the level it built, or zero for the
 	// rule's level. Only a primary that encloses an expression returns another
 	// level: a parenthesized expression returns parenthesizedLevel of the level
 	// expressionAt reports for the expression inside.
 	parse func(p *parser) (ast.ValueExpression, bindingPower, error)
+	// fallback defers the rule until every other rule has declined the
+	// token, whatever the registration order. It is for a primary that opens
+	// at any token of a class others open at too: <binding variable
+	// reference> opens at any word that is not reserved, and so do primaries
+	// led by a non-reserved word, such as GRAPH or ELEMENTS.
+	fallback bool
 }
 
 // builds returns the level r builds at, its zero value resolved.
@@ -369,14 +375,12 @@ func (p *parser) prefixExpression(floor bindingPower) (ast.ValueExpression, bind
 		}
 		return &ast.UnaryExpression{Pos: t.pos, Operator: name, Operand: operand}, op.bp, nil
 	}
-	for _, r := range primaryRules {
-		if r.builds() >= floor && r.at(p) {
-			e, level, err := r.parse(p)
-			if level == 0 {
-				level = r.builds()
-			}
-			return e, level, err
+	if r, ok := p.primaryAhead(floor); ok {
+		e, level, err := r.parse(p)
+		if level == 0 {
+			level = r.builds()
 		}
+		return e, level, err
 	}
 	return nil, bpPrimary, p.unexpected(production("value expression primary"))
 }
@@ -404,6 +408,20 @@ func (p *parser) prefixAhead() (string, prefixOperator, bool) {
 	name := operatorName(p.tok())
 	op, ok := prefixOperators[name]
 	return name, op, ok
+}
+
+// primaryAhead returns the primary rule that opens at the current token and
+// builds at floor or tighter: the first registered, a fallback rule only when
+// no other matches.
+func (p *parser) primaryAhead(floor bindingPower) (primaryRule, bool) {
+	for _, fallback := range []bool{false, true} {
+		for _, r := range primaryRules {
+			if r.fallback == fallback && r.builds() >= floor && r.at(p) {
+				return r, true
+			}
+		}
+	}
+	return primaryRule{}, false
 }
 
 func (p *parser) postfixAhead() (postfixRule, bool) {
