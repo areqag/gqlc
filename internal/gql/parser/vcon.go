@@ -31,10 +31,19 @@ import (
 //  3. GROUP continues a value type only when LIST or ARRAY follows it, so INT
 //     GROUP BY leaves GROUP BY to the caller.
 //  4. After a [ ANY ] node or edge synonym, the reference is closed (a node or
-//     edge type specification) when the next token can continue one: TYPE, an
-//     identifier, a left parenthesis, LABEL, LABELS, IS before an identifier,
-//     a colon, a left brace, or an <implies>. Otherwise it is open. ANY never
-//     opens a closed one. A bare left parenthesis opens an edge type pattern
+//     edge type specification) when the next token can continue a node type
+//     specification: TYPE, an identifier, a left parenthesis, LABEL, LABELS,
+//     IS before an identifier, a colon, a left brace, or an <implies>.
+//     Otherwise it is open. ANY never opens a closed one. Edges take the same
+//     set although fewer of it can continue an edge: an <edge type phrase>
+//     puts an <edge kind> before its synonym, which makes the reference closed
+//     before the synonym is reached, and an <edge type pattern> puts TYPE or a
+//     name after it. So after a bare EDGE or RELATIONSHIP, a colon, a brace,
+//     a parenthesis, IS or an <implies> opens the closed form, which then
+//     fails at that token for want of an <edge type name>; LABEL and LABELS
+//     are not reserved, so there they are read as that name. Open would fail
+//     at the same token, with a less telling message, so the set is not
+//     narrowed for edges. A bare left parenthesis opens an edge type pattern
 //     when the parenthesis it opens is followed by -[, <-[ or ~[, and a node
 //     type pattern otherwise.
 //
@@ -81,15 +90,6 @@ func init() {
 	})
 }
 
-// vconNotNull reads the [ <not null> ] that ends most of this area's
-// types. NOT with no NULL after it is not one, and is left to the caller.
-func (p *parser) vconNotNull() (*ast.NotNull, error) {
-	if !p.atKeyword("NOT") || !p.peekKeyword(1, "NULL") {
-		return nil, nil
-	}
-	return p.parseNotNull()
-}
-
 // angled reads a production between angle brackets: the < at the current
 // token, then inner, then the >. The pair counts one level against MaxDepth.
 func (p *parser) angled(inner func() error) error {
@@ -123,7 +123,7 @@ func (p *parser) parsePathValueType() (*ast.PathValueType, error) {
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (p *parser) listValueTypeTail(l *ast.ListValueType) (*ast.ListValueType, er
 		}
 		l.MaxLength = ml
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (p *parser) parseRecordType() (*ast.RecordType, error) {
 		}
 		r.Fields = fs
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +385,7 @@ func (p *parser) parseOpenDynamicUnionType() (*ast.OpenDynamicUnionType, error) 
 		return nil, err
 	}
 	u := &ast.OpenDynamicUnionType{Pos: t.pos, Value: p.acceptKeyword("VALUE")}
-	if u.NotNull, err = p.vconNotNull(); err != nil {
+	if u.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -397,7 +397,7 @@ func (p *parser) parseDynamicPropertyValueType() (*ast.DynamicPropertyValueType,
 	if _, err := p.expectKeywords("PROPERTY", "VALUE"); err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +614,7 @@ func (p *parser) parseClosedGraphReferenceValueType() (*ast.ClosedGraphReference
 	if g.Spec, err = p.parseNestedGraphTypeSpecification(); err != nil {
 		return nil, err
 	}
-	if g.NotNull, err = p.vconNotNull(); err != nil {
+	if g.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -628,7 +628,7 @@ func (p *parser) parseOpenGraphReferenceValueType() (*ast.OpenGraphReferenceValu
 		return nil, err
 	}
 	var err error
-	if g.NotNull, err = p.vconNotNull(); err != nil {
+	if g.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -641,7 +641,7 @@ func (p *parser) parseBindingTableReferenceValueType() (*ast.BindingTableReferen
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +679,7 @@ func (p *parser) parseClosedNodeReferenceValueType() (*ast.ClosedNodeReferenceVa
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -693,7 +693,7 @@ func (p *parser) parseOpenNodeReferenceValueType() (*ast.OpenNodeReferenceValueT
 	if n.Synonym, err = p.parseNodeSynonym(); err != nil {
 		return nil, err
 	}
-	if n.NotNull, err = p.vconNotNull(); err != nil {
+	if n.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return n, nil
@@ -717,7 +717,7 @@ func (p *parser) parseClosedEdgeReferenceValueType() (*ast.ClosedEdgeReferenceVa
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +731,7 @@ func (p *parser) parseOpenEdgeReferenceValueType() (*ast.OpenEdgeReferenceValueT
 	if e.Synonym, err = p.parseEdgeSynonym(); err != nil {
 		return nil, err
 	}
-	if e.NotNull, err = p.vconNotNull(); err != nil {
+	if e.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return e, nil
