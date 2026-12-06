@@ -165,6 +165,7 @@ func TestValueTypeSuffixes(t *testing.T) {
 	saved := valueTypeSuffixes
 	t.Cleanup(func() { valueTypeSuffixes = saved })
 	valueTypeSuffixes = nil
+	useStandInRules(t)
 	// With no suffix registered, the token that would open one is left to the
 	// caller. The registry is emptied first, so area VCON's suffixes do not
 	// change this row.

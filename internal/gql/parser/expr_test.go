@@ -17,6 +17,7 @@ type testPrimary struct {
 // withRules runs the test with only the given rules registered.
 func withRules(t *testing.T, primaries []primaryRule, postfixes []postfixRule) {
 	t.Helper()
+	useStandInRules(t)
 	savedPrimaries, savedPostfixes := primaryRules, postfixRules
 	primaryRules, postfixRules = primaries, postfixes
 	t.Cleanup(func() { primaryRules, postfixRules = savedPrimaries, savedPostfixes })
