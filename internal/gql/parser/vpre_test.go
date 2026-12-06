@@ -41,7 +41,6 @@ func TestParseValueType(t *testing.T) {
 		{name: "any is a dynamic union", src: "ANY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
 		{name: "property value is a dynamic union", src: "PROPERTY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
 		{name: "any property value is a dynamic union", src: "ANY PROPERTY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
-		{name: "no suffix registered leaves it to the caller", src: "INT LIST", err: `1:5: syntax error: found "LIST", expected end of input`},
 		{name: "identifier", src: "city", err: `1:1: syntax error: found "city", expected <value type>`},
 		{name: "integer", src: "1", err: `1:1: syntax error: found "1", expected <value type>`},
 		{name: "end of input", src: "", err: `1:1: syntax error: found end of input, expected <value type>`},
@@ -55,6 +54,12 @@ func TestValueTypeSuffixes(t *testing.T) {
 	saved := valueTypeSuffixes
 	t.Cleanup(func() { valueTypeSuffixes = saved })
 	valueTypeSuffixes = nil
+	// With no suffix registered, the token that would open one is left to the
+	// caller. The registry is emptied first, so area VCON's suffixes do not
+	// change this row.
+	testProduction(t, (*parser).parseValueType, []productionCase{
+		{name: "no suffix registered leaves it to the caller", src: "INT LIST", err: `1:5: syntax error: found "LIST", expected end of input`},
+	})
 	// A stand-in for area VCON's postfix list: LIST after a value type wraps it
 	// in a vector of dimension 0, so the nesting shows in the dump.
 	registerValueTypeSuffix(valueTypeSuffix{
@@ -756,14 +761,16 @@ func TestExtensionTypes(t *testing.T) {
 
 // TestValueTypeDelimits holds a value type to stopping where its production
 // ends, so that the caller reads what follows: a property type list's comma, a
-// closing brace or angle bracket.
+// closing brace, angle bracket or parenthesis. No row ends in a token that
+// opens a value type suffix (LIST, ARRAY, GROUP, |), so area VCON's suffixes
+// do not change these rows.
 func TestValueTypeDelimits(t *testing.T) {
 	for _, c := range []struct{ src, next string }{
 		{"INT, b", ","},
 		{"STRING(10) NOT NULL }", "}"},
 		{"DECIMAL(10,2) NOT NULL >", ">"},
 		{"FLOAT NOT X", "NOT"},
-		{"TIMESTAMP |", "|"},
+		{"TIMESTAMP )", ")"},
 	} {
 		p, err := newParser([]byte(c.src), nil)
 		require.NoError(t, err)
