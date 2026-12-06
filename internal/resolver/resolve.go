@@ -50,7 +50,8 @@ func resolve(q query.Query, s schema.Schema, r procsig.Registry) (ValidatedQuery
 		orientation.absorb(ev)
 	}
 
-	if err := compareBranchColumns(branchCols); err != nil {
+	columns, err := unionColumns(branchCols)
+	if err != nil {
 		return ValidatedQuery{}, err
 	}
 
@@ -60,7 +61,7 @@ func resolve(q query.Query, s schema.Schema, r procsig.Registry) (ValidatedQuery
 	}
 
 	return ValidatedQuery{
-		Columns:    branchCols[0],
+		Columns:    columns,
 		Parameters: params,
 		Statement:  StatementKind(q.StatementKind),
 		Distinct:   computeDistinct(q),
@@ -441,9 +442,13 @@ func returnsContainAggregate(returns []query.ReturnItem) bool {
 // an invalid fixture, so it carries no golden and -update cannot reach it.
 const unionColumnTypeArm = " projects "
 
-// compareBranchColumns runs the R5 UNION column compatibility check (§4.3).
-// Every branch's column list must equal branch 0's index-wise on count, name,
-// and type (strict Go-value equality; no lattice widening across branches).
+// unionColumns runs the R5 UNION column compatibility check (§4.3) and
+// returns the result columns. Every branch's column list must equal branch
+// 0's index-wise on count, name, and type, with one widening: a column that
+// differs across branches only in nullability, its own or a list element's,
+// is nullable there in the result (gqlc-jjot2.53, the R5 §4.3 amendment).
+// Without it, every demotion that made one branch more precise could turn an
+// accepted UNION into a refusal.
 //
 // All three arms name the failing side of the comparison before branch 0. The
 // count and name arms lead with it outright; the type arm leads with the column,
@@ -459,26 +464,90 @@ const unionColumnTypeArm = " projects "
 // this is a settled question rather than an open one; PR #717 had already moved
 // the type arm to this direction deliberately, and all three arms move together
 // or not at all.
-func compareBranchColumns(branchCols [][]Column) error {
-	if len(branchCols) < 2 {
-		return nil
-	}
+func unionColumns(branchCols [][]Column) ([]Column, error) {
 	base := branchCols[0]
+	if len(branchCols) < 2 {
+		return base, nil
+	}
+	out := slices.Clone(base)
 	for b := 1; b < len(branchCols); b++ {
 		other := branchCols[b]
 		if len(other) != len(base) {
-			return fmt.Errorf("%w: branch %d has %d columns; branch 0 has %d", ErrUnionColumnMismatch, b, len(other), len(base))
+			return nil, fmt.Errorf("%w: branch %d has %d columns; branch 0 has %d", ErrUnionColumnMismatch, b, len(other), len(base))
 		}
 		for i := range base {
 			if other[i].Name != base[i].Name {
-				return fmt.Errorf("%w: branch %d column %d named %q; branch 0 named %q", ErrUnionColumnMismatch, b, i, other[i].Name, base[i].Name)
+				return nil, fmt.Errorf("%w: branch %d column %d named %q; branch 0 named %q", ErrUnionColumnMismatch, b, i, other[i].Name, base[i].Name)
 			}
-			if !resolvedTypeEqual(other[i].Type, base[i].Type) {
-				return fmt.Errorf("%w: column %q"+unionColumnTypeArm+"%s in branch %d but %s in branch 0", ErrUnionColumnMismatch, base[i].Name, describeColumnType(other[i].Type), b, describeColumnType(base[i].Type))
+			widened, ok := widenNullability(out[i].Type, other[i].Type)
+			if !ok {
+				return nil, fmt.Errorf("%w: column %q"+unionColumnTypeArm+"%s in branch %d but %s in branch 0", ErrUnionColumnMismatch, base[i].Name, describeColumnType(other[i].Type), b, describeColumnType(base[i].Type))
 			}
+			out[i].Type = widened
 		}
 	}
-	return nil
+	return out, nil
+}
+
+// widenNullability returns a with b's nullability ORed in, when a and b are
+// the same type up to Nullable: their own, and for a list, its element's at
+// every depth. Any other difference is a mismatch.
+func widenNullability(a, b ResolvedType) (ResolvedType, bool) {
+	if la, ok := a.(ResolvedList); ok {
+		lb, ok := b.(ResolvedList)
+		if !ok {
+			return a, false
+		}
+		el, ok := widenNullability(la.Element, lb.Element)
+		if !ok {
+			return a, false
+		}
+		la.Element = el
+		la.Nullable = la.Nullable || lb.Nullable
+		return la, true
+	}
+	an, aok := withNullable(a, false)
+	bn, bok := withNullable(b, false)
+	if !aok || !bok || !resolvedTypeEqual(an, bn) {
+		return a, resolvedTypeEqual(a, b)
+	}
+	widened, _ := withNullable(a, isNullable(a) || isNullable(b))
+	return widened, true
+}
+
+// withNullable returns t with its own Nullable set to n, for the non-list
+// variants that carry one; ok is false for every other variant.
+func withNullable(t ResolvedType, n bool) (ResolvedType, bool) {
+	switch tt := t.(type) {
+	case ResolvedNode:
+		tt.Nullable = n
+		return tt, true
+	case ResolvedEdge:
+		tt.Nullable = n
+		return tt, true
+	case ResolvedEdgeUnion:
+		tt.Nullable = n
+		return tt, true
+	case ResolvedProperty:
+		tt.Nullable = n
+		return tt, true
+	}
+	return t, false
+}
+
+// isNullable reads the Nullable of one of withNullable's four variants.
+func isNullable(t ResolvedType) bool {
+	switch tt := t.(type) {
+	case ResolvedNode:
+		return tt.Nullable
+	case ResolvedEdge:
+		return tt.Nullable
+	case ResolvedEdgeUnion:
+		return tt.Nullable
+	case ResolvedProperty:
+		return tt.Nullable
+	}
+	return false
 }
 
 // describeColumnType renders a ResolvedType for a fail-message that has to tell
@@ -491,7 +560,7 @@ func compareBranchColumns(branchCols [][]Column) error {
 // whichever keys it committed, and a message built from them prints the same
 // text on both sides of a mismatch.
 //
-// Its name is narrower than its job: it was written for compareBranchColumns
+// Its name is narrower than its job: it was written for unionColumns
 // and now also renders the two sides of ErrParameterTypeConflict and of the two
 // ErrUnknownProperty divergence messages, none of which are columns. Kept
 // because the axes it spells cover resolvedTypeEqual's and unify's, and
@@ -515,7 +584,7 @@ func describeColumnType(t ResolvedType) string {
 	// A nil interface matches no case below and would reach the default's
 	// t.String() with no receiver to dispatch on. It arrives here through the
 	// ResolvedList arm: resolvedTypeEqual guards its own recursion on nil and so
-	// reports the columns unequal, and compareBranchColumns renders exactly the
+	// reports the columns unequal, and unionColumns renders exactly the
 	// pair it was told is unequal. Rendering is the last step of a refusal the
 	// caller has already committed to, so it answers rather than faults —
 	// internal/codegen's resolvedTypeName settled the same fault the same way

@@ -1,0 +1,5 @@
+MATCH (a:Person) RETURN a AS x
+UNION
+OPTIONAL MATCH (a:Person) RETURN a AS x
+UNION
+MATCH (a:Person) RETURN a AS x

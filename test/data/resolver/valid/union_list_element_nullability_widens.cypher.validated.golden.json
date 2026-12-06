@@ -1,0 +1,20 @@
+{
+  "columns": [
+    {
+      "name": "x",
+      "type": {
+        "kind": "list",
+        "element": {
+          "kind": "property",
+          "type": "STRING",
+          "nullable": true
+        },
+        "nullable": false
+      },
+      "groupingKey": false
+    }
+  ],
+  "parameters": [],
+  "statement": "read",
+  "distinct": true
+}

@@ -2207,7 +2207,7 @@ R6's out-of-scope table survives with revisions:
 | Unlabelled node with an empty candidate set from R3-widened touching edges | `ErrUnknownLabel` | (unchanged) |
 | Unlabelled node with a multi-candidate set that survives Phase B fixed-point | `ErrAmbiguousBinding` | (unchanged) |
 | Parameter Uses that do not unify | `ErrParameterTypeConflict` | (unchanged) |
-| UNION branches disagree on column count, names, types, or nullability | `ErrUnionColumnMismatch` | (unchanged) |
+| UNION branches disagree on column count, names, or types (nullability widens since the 2026-12-06 R5 §4.3 amendment) | `ErrUnionColumnMismatch` | (unchanged) |
 | Part K > 0 re-declares a carried variable with a conflicting labelled binding | `ErrPartBindingTypeConflict` | (unchanged; R5) |
 | Part K CALL YIELD carried through WITH; Part K+1 MATCH re-binds the same name as a labelled node | `ErrPartBindingTypeConflict` | **R7 (this stage; §4.1.2.1; message-set widening — §5.3)** |
 | Part K CALL YIELD carried through WITH; Part K+1 MATCH re-binds the same name as an edge | `ErrPartBindingTypeConflict` | **R7 (this stage; §4.1.2.2; message-set widening — §5.3)** |

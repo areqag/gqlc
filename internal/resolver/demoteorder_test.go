@@ -221,3 +221,47 @@ func TestCarriedNameDoesNotProveALaterOptionalGroup(t *testing.T) {
 		}
 	}
 }
+
+// TestUnionWidensADemotedColumn is the #3126 reviewer's query. Its first branch
+// proves b (gqlc-jjot2.50), and its second leaves b nullable. Before the UNION
+// widened nullability, every such demotion gain turned this into
+// ErrUnionColumnMismatch. Now the column is nullable (gqlc-jjot2.53).
+func TestUnionWidensADemotedColumn(t *testing.T) {
+	s, err := gql.New().Parse(strings.NewReader(demoteOrderSchema))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		proved = "OPTIONAL MATCH (a:Post)<-[r1:KNOWS]-(b:Person) OPTIONAL MATCH (a)<-[r2:AUTHORED]-(c:Post) WITH c, b MATCH (c) RETURN b, c"
+		open   = "OPTIONAL MATCH (b:Person) OPTIONAL MATCH (c:Post) RETURN b, c"
+	)
+	nullable := func(src string) []bool {
+		t.Helper()
+		q, err := cypher.New().Parse(strings.NewReader(src))
+		if err != nil {
+			t.Fatalf("parse %q: %v", src, err)
+		}
+		vq, err := resolver.New(s).Resolve(q)
+		if err != nil {
+			t.Fatalf("resolve %q: %v", src, err)
+		}
+		var out []bool
+		for _, c := range vq.Columns {
+			n, ok := c.Type.(resolver.ResolvedNode)
+			if !ok {
+				t.Fatalf("resolve %q: column %s is %T, want ResolvedNode", src, c.Name, c.Type)
+			}
+			out = append(out, n.Nullable)
+		}
+		return out
+	}
+	if got := nullable(proved); got[0] || got[1] {
+		t.Fatalf("%q: b, c nullable = %v, want both proven; the UNION below would not exercise the widening", proved, got)
+	}
+	if got := nullable(proved + " UNION " + open); !got[0] || !got[1] {
+		t.Errorf("UNION of the proven branch and an open one: b, c nullable = %v, want both nullable", got)
+	}
+	if got := nullable(open + " UNION " + proved); !got[0] || !got[1] {
+		t.Errorf("the same UNION with the nullable branch first: b, c nullable = %v, want both nullable", got)
+	}
+}

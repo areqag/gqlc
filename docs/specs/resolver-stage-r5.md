@@ -55,7 +55,8 @@ around either.
 R5 introduces **two new sentinels**: **`ErrUnionColumnMismatch`**
 (§5.1), covering the column-incompatibility shapes UNION branches can
 exhibit (disagreeing column count / disagreeing column names /
-disagreeing column types / disagreeing nullability), and
+disagreeing column types; disagreeing nullability was in this list until the
+2026-12-06 §4.3 amendment, and now widens instead), and
 **`ErrPartBindingTypeConflict`** (§5.1.1), covering the §6.4-discovery
 case where a Part K > 0 re-declares a carried variable with a labelled
 binding whose schema-typed identity differs from the carried type. The
@@ -335,11 +336,13 @@ At R0–R4, `ValidatedQuery.Columns` was the single admitted Part's
 openCypher's rule: a UNION's result columns are named by the first query
 in the union (openCypher §3.6.5, "The names of the columns in the result
 set of a UNION operation are the names of the columns of the first query
-in the union"), and the type is the type branch 0 assigns.
+in the union"). The type is branch 0's with every branch's nullability ORed
+in (amended 2026-12-06, gqlc-jjot2.53; §4.3).
 
 The compatibility check (§4.3) certifies every other branch's final-Part
 columns type-match branch 0's — same count, same names, same
-`ResolvedType`. UNION does not merge types across branches; if branch 1
+`ResolvedType` up to nullability. UNION does not merge types across
+branches beyond that nullability widening; if branch 1
 carries a `ResolvedProperty{INT32}` under the same column name where
 branch 0 has a `ResolvedProperty{INT64}`, the query is
 `ErrUnionColumnMismatch`. No type widening / lattice-join across
@@ -989,8 +992,8 @@ lead instead was asked under `gqlc-eb5j` and answered no — branch 0
 defines the result columns (§3.1), but a reader arrives here already
 knowing that and looking for the branch to go and edit, which is branch
 b. All three arms move together or not at all; see
-`compareBranchColumns`' doc comment, which is where that reasoning
-lives.
+`compareBranchColumns`' doc comment (since 2026-12-06,
+`unionColumns`'), which is where that reasoning lives.
 
 **Judgment call — no lattice widening across branches.** openCypher's
 column-compatibility rule for UNION is stricter than "assignable-from":
@@ -1000,6 +1003,8 @@ mirrors openCypher §3.6.5 "the column names and types of the result set
 match those of the first query". The alternative (widen types across
 branches, unify via a lattice) would be a strictly more permissive
 posture; R5's stricter rule matches openCypher and is the safer default.
+The rule still holds for types and names. Nullability is the one exception,
+amended 2026-12-06 (below).
 
 **Judgment call — no reordering across branches.** Column index (source
 order) is significant: branch 0's `RETURN a, b` and branch 1's
@@ -1015,7 +1020,8 @@ in compatibility.** Two branches disagreeing on whether they emit
 resolve to `ResolvedProperty{STRING, false}`. `ValidatedQuery.Distinct`
 takes the OR, per §3.2.
 
-**Property nullability under UNION.** A column resolved to
+**Property nullability under UNION.** *Superseded 2026-12-06 by the
+amendment below; kept as the record of the original rule.* A column resolved to
 `ResolvedProperty{STRING, false}` in branch 0 and `ResolvedProperty
 {STRING, true}` in branch 1 is `ErrUnionColumnMismatch` — the nullability
 bit is a resolved-type field per R4 §3.4, and the strict-equality rule
@@ -1028,10 +1034,27 @@ the branch-0-typed shape" contract without ambiguity, and mirrors the
 `ErrUnknownProperty` rule (R4 §4.5) where R4's own multi-candidate edge
 union demands `Nullable` agreement before emitting.
 
+**Amended 2026-12-06 (gqlc-jjot2.53, owner ruling): nullability widens.**
+A column whose branches agree on everything except nullability resolves,
+and is nullable if any branch has it nullable. For a list that covers the
+list's own `Nullable` and its element's, at every depth. A type or name
+mismatch is still `ErrUnionColumnMismatch`.
+
+The reason is monotonicity. Nullability is the axis the resolver keeps making
+more precise: every demotion that proves a column non-null in one branch
+(gqlc-jjot2.27, .48, .50 and earlier) would otherwise turn an accepted UNION
+into a refusal. Widening also matches what openCypher's runtime produces.
+
+Codegen consumes the widened column, not branch 0's. A non-null branch 0
+UNIONed with a nullable later branch emits a pointer field. That is
+test/data/codegen/valid/union_widens_nullability.
+
 **Discriminating fixture (§6.4).** `union_column_type_mismatch.cypher`
 mismatches types on one column; `union_column_name_mismatch.cypher`
 mismatches names; `union_column_count_mismatch.cypher` mismatches counts;
-`union_column_nullability_mismatch.cypher` mismatches nullability.
+`union_column_nullability_mismatch.cypher` mismatches nullability
+(moved to valid as `union_column_nullability_widens.cypher` by the
+2026-12-06 amendment above).
 
 ### 4.4 `Part.ReturnsAll` expansion — the resolver-owned wildcard
 
@@ -2209,6 +2232,8 @@ json`, generated with `-update`.
 - `union_column_nullability_mismatch.cypher` — `MATCH (a:Person)
   RETURN a.name AS x UNION MATCH (a:Person) RETURN a.nickname AS x`
   (name is NOT NULL, nickname is nullable). → `ErrUnionColumnMismatch`.
+  Moved 2026-12-06 to `valid/union_column_nullability_widens.cypher`:
+  it now resolves to a nullable STRING (§4.3 amendment).
 - `union_unknown_label_branch.cypher` — `MATCH (a:Person) RETURN
   a.name UNION MATCH (b:NotDeclared) RETURN b.name`. Second branch
   fails resolution independently. → `ErrUnknownLabel` (from branch 1).
@@ -2280,7 +2305,7 @@ var invalidFixtures = map[string]error{
     "union_column_count_mismatch.cypher":                   ErrUnionColumnMismatch,
     "union_column_name_mismatch.cypher":                    ErrUnionColumnMismatch,
     "union_column_type_mismatch.cypher":                    ErrUnionColumnMismatch,
-    "union_column_nullability_mismatch.cypher":             ErrUnionColumnMismatch,
+    "union_column_nullability_mismatch.cypher":             ErrUnionColumnMismatch, // valid since 2026-12-06 (§4.3 amendment)
     "union_unknown_label_branch.cypher":                    ErrUnknownLabel,
     "part_binding_type_conflict.cypher":                    ErrPartBindingTypeConflict,
     "part_binding_type_conflict_edge.cypher":               ErrPartBindingTypeConflict,
@@ -2378,7 +2403,7 @@ R4's out-of-scope table survives with revisions:
 | Unlabelled node with an empty candidate set from R3-widened touching edges | `ErrUnknownLabel` | (unchanged) |
 | Unlabelled node with a multi-candidate set that survives Phase B fixed-point | `ErrAmbiguousBinding` | (unchanged) |
 | Parameter Uses that do not unify | `ErrParameterTypeConflict` | (unchanged) |
-| UNION branches disagree on column count, names, types, or nullability | `ErrUnionColumnMismatch` | **R5 (this stage)** |
+| UNION branches disagree on column count, names, or types (nullability widens since the 2026-12-06 §4.3 amendment) | `ErrUnionColumnMismatch` | **R5 (this stage)** |
 | Nullability upgrades (regime (b), same-Part re-MATCH — Class B: missing-witness model gap) | ~~silently under-demoted~~ **closed** (5xg, 2026-07-10) | ~~gqlc-5xg (model change)~~ **closed** by 5xg change + widening (`docs/specs/model-change-5xg-required-bare-ref.md`); edge-side non-bare missing-witness residual filed as gqlc-0kq |
 | Nullability upgrades (OPTIONAL-clause-sibling — Class A: missing-group-membership model gap) | ~~silently under-demoted~~ **closed** (ay9, 2026-07-10) | ~~gqlc-ay9 (model change)~~ **closed** by ay9 change + widening (`docs/specs/model-change-ay9-optional-group.md`); residual cross-Part carry gap filed as gqlc-984 |
 | `ExprProjection` residual mixed with `AggregateProjection` in the same Part's Returns — grouping-key discrimination gap | silently under-grouped (uniform-exclude posture) | §4.5.3.3 follow-up bead (Shape B `ContainsAggregate` parser-side bit) |
@@ -2408,7 +2433,7 @@ escape hatch." R5 as this spec scopes it:
   unbound-variable refs).
 - **UNION column compatibility:** implemented in §4.3 with
   `ErrUnionColumnMismatch`. Rules 1-3 (count, names, types) plus the
-  nullability sub-rule.
+  nullability sub-rule (since 2026-12-06 a widening, not a refusal).
 - **RETURN * expansion:** implemented in §4.4 through the resolver-
   owned virtual-ReturnItem construction over the in-scope binding set.
 - **Implicit grouping keys:** implemented in §4.5.2 via a per-Part

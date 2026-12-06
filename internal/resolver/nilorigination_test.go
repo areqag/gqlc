@@ -276,7 +276,7 @@ func TestNilColumnTypeIsNotConstructible(t *testing.T) {
 					continue
 				}
 				require.Falsef(t, isNilIdent(ret.Results[0]) && isNilIdent(ret.Results[1]),
-					"%s: `return nil, nil` hands the caller a nil ResolvedType on the success path. That value reaches Column.Type, and from there compareBranchColumns renders it while building ErrUnionColumnMismatch. It is the originator bd gqlc-oltq established does not exist — adding one makes the nil handling in describeColumnType and resolvedTypeEqual live, and it needs a fixture proving the refusal rather than a crash. Return a concrete variant, or nil with an error",
+					"%s: `return nil, nil` hands the caller a nil ResolvedType on the success path. That value reaches Column.Type, and from there unionColumns renders it while building ErrUnionColumnMismatch. It is the originator bd gqlc-oltq established does not exist — adding one makes the nil handling in describeColumnType and resolvedTypeEqual live, and it needs a fixture proving the refusal rather than a crash. Return a concrete variant, or nil with an error",
 					name)
 			}
 		}
