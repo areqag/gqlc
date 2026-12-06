@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -461,6 +462,11 @@ func TestExistsBracesQuery(t *testing.T) {
 		"{ TABLE t = { RETURN 1 } RETURN 1 }":  true,
 		"{ PROPERTY GRAPH g = g RETURN 1 }":    true,
 		"{ BINDING TABLE t = t RETURN 1 }":     true,
+		// A word is looked up case-insensitively (bd gqlc-ie2fj.6.9.2).
+		"{ trail (a) }":          false,
+		"{ any shortest (a) }":   false,
+		"{ Repeatable (a) }":     false,
+		"{ match (a) return a }": true,
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
@@ -483,12 +489,67 @@ func TestQueryStatementInBraces(t *testing.T) {
 		"{ MATCH (a) } RETURN a":            false,
 		"{ MATCH (a)":                       false,
 		"{ MATCH 'a":                        false,
+		// A query word nested a level deeper is not at the brace's depth.
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) RETURN b } }": false,
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) } RETURN a }": true,
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
 		mustEqual(t, want, p.queryStatementInBraces(), "%q", src)
 		mustTrue(t, p.atSymbol("{"), "%q: consumed", src)
 	}
+}
+
+// TestQueryInBracesIsTheScansAnswer checks the answers queryStatementInBraces
+// records for nested brackets against a scan from each bracket itself: asking
+// at the outer brace first must not change what an inner one is told.
+func TestQueryInBracesIsTheScansAnswer(t *testing.T) {
+	for _, src := range []string{
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) RETURN b } }",
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) } RETURN a }",
+		"{ MATCH (a)-[e WHERE EXISTS { RETURN 1 }]->(b) WHERE EXISTS { MATCH (c) } }",
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) WHERE EXISTS { MATCH (c) RETURN c",
+		"{ MATCH (a) WHERE EXISTS { MATCH (b) RETURN b }) RETURN a }",
+	} {
+		toks := lex(src)
+		for i, tok := range toks {
+			if !isSymbol(tok, "{") {
+				continue
+			}
+			fresh, err := newParser([]byte(src), nil)
+			mustNoError(t, err)
+			cached, err := newParser([]byte(src), nil)
+			mustNoError(t, err)
+			cached.queryStatementInBraces()
+			for range i {
+				fresh.consume()
+				cached.consume()
+			}
+			want := fresh.queryStatementInBraces()
+			mustEqual(t, want, cached.queryStatementInBraces(), "%q: the brace at %s", src, tok.pos)
+		}
+	}
+}
+
+// TestExistsLookaheadIsLinear holds existsBracesQuery's look-ahead to a
+// bounded number of looks per token over nested EXISTS { MATCH ... } (ADR 0052,
+// Testing 6; bd gqlc-ie2fj.6.9.2). Each level's brace asks whether a query
+// statement stands at its depth; answering by scanning to the closing brace
+// every time reads the enclosing levels' text again at each level, so the
+// looks grow with the square of the nesting. Measured 2026-12-06 before the fix,
+// from 8 to 64 levels the peeks grew 16.6-fold (1430 to 23774).
+func TestExistsLookaheadIsLinear(t *testing.T) {
+	peeks := func(depth int) int {
+		src := "MATCH (a) WHERE " + strings.Repeat("EXISTS { MATCH (a) WHERE ", depth) + "TRUE" +
+			strings.Repeat(" }", depth) + " RETURN a"
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		_, err = p.parseGQLProgram()
+		mustNoError(t, p.finish(err), "depth %d", depth)
+		return p.peeks
+	}
+	small, large := peeks(8), peeks(64)
+	mustTrue(t, large <= 8*small*3/2, "peeks grew from %d to %d over an 8-fold nesting, past 12-fold", small, large)
 }
 
 // TestPredicateParts pins each predicate's second part, as area VEXP reads it
