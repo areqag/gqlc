@@ -244,7 +244,8 @@ func (p *parser) parseRelativeDirectoryPath() (*ast.RelativeDirectoryPath, error
 // also takes the solidus, and directories, after a single double period: ../s,
 // ../a/s and ../s/g read as one parent, as the schema parser's ANTLR grammar
 // and the schema corpus spell them (test/data/schema/gql/corpus/17-references).
-// ..s, the literal spelling, still parses, to the same tree as ../s. Pinned by
+// ..s, the literal spelling, still parses; the tree's Solidus tells it from
+// ../s (bd gqlc-ie2fj.2.25). Pinned by
 // the one-level rows of TestRelativeDirectoryPath, TestSchemaReference and
 // TestCatalogObjectParentReference.
 func (p *parser) relativeDirectoryPath(run *pathRun, limit int) (*ast.RelativeDirectoryPath, error) {
@@ -266,6 +267,7 @@ func (p *parser) relativeDirectoryPath(run *pathRun, limit int) (*ast.RelativeDi
 	case !open && dir.Parents > 1:
 		return nil, p.unexpected(quoteSymbol("/"))
 	case open:
+		dir.Solidus = true
 		if dir.Path, err = p.optionalSimpleDirectoryPath(run, limit); err != nil {
 			return nil, err
 		}

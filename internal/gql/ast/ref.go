@@ -102,11 +102,17 @@ type AbsoluteDirectoryPath struct {
 // and a simple directory path only after two double periods or more; gqlc also
 // reads them after one (bd gqlc-ie2fj.2.23, relativeDirectoryPath in the
 // parser), so Path may be set whatever Parents is: ../a/s has Parents 1 and
-// directory a. The tree does not record whether a single double period was
-// followed by a solidus, so ../s and ..s read alike (bd gqlc-ie2fj.2.25).
+// directory a.
+//
+// Solidus records the solidus that closes the double periods. ISO requires it
+// after two or more and admits none after one, so it is set whenever Parents
+// is above 1, and with Parents 1 it marks gqlc's extension: ../s sets it and
+// ..s, ISO's spelling, does not, so a consumer can tell the two apart (bd
+// gqlc-ie2fj.2.25; ADR 0052 §3 marks accepted extensions in the tree).
 type RelativeDirectoryPath struct {
 	Pos
 	Parents int
+	Solidus bool
 	Path    *SimpleDirectoryPath
 }
 
