@@ -42,3 +42,26 @@ func TestProseOnly(t *testing.T) {
 		require.Contains(t, isobnf.Productions, p)
 	}
 }
+
+// TestKeywordLists pins the three keyword lists to their productions' sizes,
+// and holds them sorted and apart: a word is in at most one of them.
+func TestKeywordLists(t *testing.T) {
+	for _, c := range []struct {
+		words []string
+		n     int
+	}{
+		{isobnf.ReservedWords, 222},
+		{isobnf.PreReservedWords, 40},
+		{isobnf.NonReservedWords, 48},
+	} {
+		require.Len(t, c.words, c.n)
+		require.True(t, sort.StringsAreSorted(c.words))
+	}
+	seen := map[string]bool{}
+	for _, words := range [][]string{isobnf.ReservedWords, isobnf.PreReservedWords, isobnf.NonReservedWords} {
+		for _, w := range words {
+			require.False(t, seen[w], "%s is in two keyword lists", w)
+			seen[w] = true
+		}
+	}
+}

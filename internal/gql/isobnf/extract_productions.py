@@ -18,6 +18,16 @@ EXPECTED_COUNT = 814
 EXPECTED_PROSE_ONLY = 23
 PROSE_MARK = "!! See the Syntax Rules"
 HEADER_RE = re.compile(r"^<([^>]+)>\s*::=")
+WORD_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# The keyword productions whose alternatives are spelled out: (production, Go
+# name, expected count, the one production reference its body may make).
+# Their alternatives are terminal spellings, the words themselves, not grammar
+# text: a keyword list says no more than the lexer has to say anyway.
+WORD_LISTS = [
+    ("reserved word", "ReservedWords", 222, "pre-reserved word"),
+    ("pre-reserved word", "PreReservedWords", 40, None),
+    ("non-reserved word", "NonReservedWords", 48, None),
+]
 
 
 def main():
@@ -30,13 +40,19 @@ def main():
         sys.exit(f"artefact SHA-256 is {digest}, not {EXPECTED_SHA256}: a new edition? Read SOURCE.md")
     names = []
     prose_only = set()
+    bodies = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             match = HEADER_RE.match(line)
             if match:
                 names.append(match.group(1))
+                bodies[names[-1]] = []
+                continue
             if PROSE_MARK in line and names:
                 prose_only.add(names[-1])
+            if names:
+                bodies[names[-1]].append(line)
+    word_lists = [(go_name, keyword_list(bodies, prod, count, ref)) for prod, go_name, count, ref in WORD_LISTS]
     if len(set(names)) != len(names):
         sys.exit("a production is defined twice in the artefact")
     if len(names) != EXPECTED_COUNT:
@@ -64,6 +80,43 @@ def main():
     for name in sorted(prose_only):
         out.write(f'\t"{name}",\n')
     out.write("}\n")
+    for go_name, words in word_lists:
+        prod = next(w[0] for w in WORD_LISTS if w[1] == go_name)
+        out.write("\n")
+        out.write(f"// {go_name} is every keyword the alternatives of <{prod}> spell\n")
+        if go_name == "ReservedWords":
+            out.write("// out, sorted. <reserved word> also takes every <pre-reserved word>,\n")
+            out.write("// which PreReservedWords lists and this list does not.\n")
+        else:
+            out.write("// out, sorted.\n")
+        out.write(f"var {go_name} = []string{{\n")
+        for word in words:
+            out.write(f'\t"{word}",\n')
+        out.write("}\n")
+
+
+def keyword_list(bodies, prod, count, ref):
+    """The keywords production prod's body spells out, sorted. Its body may name
+    the production ref and nothing else besides keywords."""
+    if prod not in bodies:
+        sys.exit(f"<{prod}> is not defined in the artefact")
+    words = []
+    body = " ".join(bodies[prod])
+    if ref is not None:
+        if body.count(f"<{ref}>") != 1:
+            sys.exit(f"<{prod}> does not name <{ref}> once")
+        body = body.replace(f"<{ref}>", "")
+    for token in body.split():
+        if token == "|":
+            continue
+        if not WORD_RE.match(token):
+            sys.exit(f"<{prod}> has the alternative {token!r}, which is not a keyword")
+        words.append(token)
+    if len(set(words)) != len(words):
+        sys.exit(f"<{prod}> lists a keyword twice")
+    if len(words) != count:
+        sys.exit(f"<{prod}> spells {len(words)} keywords, not {count}")
+    return sorted(words)
 
 
 if __name__ == "__main__":
