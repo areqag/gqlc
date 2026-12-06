@@ -40,6 +40,88 @@ func TestParseValueType(t *testing.T) {
 // STMT that VCON's parse functions reach, at the position each was measured
 // at with VCON on top of this area. Choosing the wrong VCON production
 // stops at a stub the row does not name, and fails it.
+// valueTypeStartRows has one row per keyword that opens a <predefined type>
+// through atPredefinedType's keyword set, plus DURATION and DATE for the
+// temporal branch. Each goes through parseValueType, so a keyword dropped from
+// the start set fails its row rather than only callers in other areas
+// (review of PR #3220, finding 3).
+var valueTypeStartRows = []productionCase{
+	{name: "BOOL", src: "BOOL", want: `
+			BooleanType @1:1
+			  Name: "BOOL"
+		`},
+	{name: "BOOLEAN", src: "BOOLEAN", want: `
+			BooleanType @1:1
+			  Name: "BOOLEAN"
+		`},
+	{name: "STRING", src: "STRING", want: `
+			CharacterStringType @1:1
+			  Name: "STRING"
+		`},
+	{name: "CHAR", src: "CHAR", want: `
+			CharacterStringType @1:1
+			  Name: "CHAR"
+		`},
+	{name: "VARCHAR", src: "VARCHAR", want: `
+			CharacterStringType @1:1
+			  Name: "VARCHAR"
+		`},
+	{name: "BYTES", src: "BYTES", want: `
+			ByteStringType @1:1
+			  Name: "BYTES"
+		`},
+	{name: "BINARY", src: "BINARY", want: `
+			ByteStringType @1:1
+			  Name: "BINARY"
+		`},
+	{name: "VARBINARY", src: "VARBINARY", want: `
+			ByteStringType @1:1
+			  Name: "VARBINARY"
+		`},
+	{name: "NULL", src: "NULL", want: `
+			NullType @1:1
+		`},
+	{name: "NOTHING", src: "NOTHING", want: `
+			EmptyType @1:1
+			  Name: "NOTHING"
+		`},
+	{name: "UUID", src: "UUID", want: `
+			UUIDType @1:1
+		`},
+	{name: "VECTOR", src: "VECTOR<FLOAT32>(3)", want: `
+			VectorType @1:1
+			  Element: ApproximateNumericType @1:8
+			    Name: "FLOAT32"
+			  Dimension: UnsignedInteger @1:17
+			    Text: "3"
+			    Base: 10
+		`},
+	{name: "DURATION", src: "DURATION(DAY TO SECOND)", want: `
+			TemporalDurationType @1:1
+			  Qualifier: TemporalDurationQualifier @1:10
+			    Name: "DAY TO SECOND"
+		`},
+	{name: "DATE", src: "DATE", want: `
+			DateType @1:1
+		`},
+}
+
+func TestValueTypeStartSet(t *testing.T) {
+	testProduction(t, (*parser).parseValueType, valueTypeStartRows)
+}
+
+// TestValueTypeStartSetCovered holds valueTypeStartRows to naming every
+// keyword of predefinedStarts, so a keyword added to the set comes with a row.
+func TestValueTypeStartSetCovered(t *testing.T) {
+	rows := map[string]bool{}
+	for _, c := range valueTypeStartRows {
+		rows[c.name] = true
+	}
+	for kw := range predefinedStarts {
+		mustTrue(t, rows[kw], "predefinedStarts keyword %s has no row in valueTypeStartRows", kw)
+	}
+}
+
 func TestValueTypeDispatch(t *testing.T) {
 	const (
 		reference   = "1:1: ISO production <reference value type> is not implemented"

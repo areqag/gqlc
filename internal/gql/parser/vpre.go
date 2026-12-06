@@ -111,11 +111,11 @@ func (p *parser) valueTypeSuffixAt() (valueTypeSuffix, bool) {
 // <constructed value type>: a <path value type>, a <list value type> that
 // opens with its <list value type name>, or a <record type>.
 func (p *parser) atConstructedValueType() bool {
-	return p.atKeywordIn(constructedStarts) || p.atSymbol("{") ||
+	return constructedStarts.at(p) || p.atSymbol("{") ||
 		(p.atKeyword("ANY") && p.peekKeyword(1, "RECORD"))
 }
 
-var constructedStarts = keywordSet("PATH", "LIST", "ARRAY", "GROUP", "RECORD")
+var constructedStarts = vpreKeywordSet("PATH", "LIST", "ARRAY", "GROUP", "RECORD")
 
 // atDynamicUnionType reports whether the current token opens a <dynamic union
 // type> that does not open with a <value type>: ANY or PROPERTY. Called after
@@ -130,27 +130,27 @@ func (p *parser) atDynamicUnionType() bool {
 // node or edge type pattern opens with a left parenthesis.
 func (p *parser) atReferenceValueType() bool {
 	switch {
-	case p.atSymbol("("), p.atKeywordIn(referenceStarts):
+	case p.atSymbol("("), referenceStarts.at(p):
 		return true
 	case p.atKeyword("PROPERTY"):
 		return p.peekKeyword(1, "GRAPH")
 	case p.atKeyword("ANY"):
-		return isKeywordIn(p.peek(1), referenceStarts) ||
+		return referenceStarts.has(p.peek(1)) ||
 			(p.peekKeyword(1, "PROPERTY") && p.peekKeyword(2, "GRAPH"))
 	}
 	return false
 }
 
-var referenceStarts = keywordSet("GRAPH", "BINDING", "TABLE", "NODE", "VERTEX", "EDGE", "RELATIONSHIP", "DIRECTED", "UNDIRECTED")
+var referenceStarts = vpreKeywordSet("GRAPH", "BINDING", "TABLE", "NODE", "VERTEX", "EDGE", "RELATIONSHIP", "DIRECTED", "UNDIRECTED")
 
 // atPredefinedType reports whether the current token opens a <predefined
 // type>, or one of gqlc's extension types, which are filed beside them.
 func (p *parser) atPredefinedType() bool {
-	return p.atKeywordIn(predefinedStarts) || p.atNumericType() || p.atTemporalType() ||
+	return predefinedStarts.at(p) || p.atNumericType() || p.atTemporalType() ||
 		p.atReferenceValueType()
 }
 
-var predefinedStarts = keywordSet(
+var predefinedStarts = vpreKeywordSet(
 	"BOOL", "BOOLEAN",
 	"STRING", "CHAR", "VARCHAR",
 	"BYTES", "BINARY", "VARBINARY",
@@ -274,7 +274,7 @@ func (p *parser) stringType(ranged, fixed, varying string) (stringTypeParts, err
 // one token, so the comma after it says whether it is there.
 func (p *parser) lengthRange() (*ast.MinLength, *ast.MaxLength, error) {
 	var minLen *ast.MinLength
-	if p.peekSymbol(1, ",") {
+	if isSymbol(p.peek(1), ",") {
 		var err error
 		if minLen, err = p.parseMinLength(); err != nil {
 			return nil, nil, err
@@ -320,10 +320,10 @@ func (p *parser) parseFixedLength() (*ast.FixedLength, error) {
 // DECIMAL, DEC, FLOAT) or open a longer name (SIGNED, UNSIGNED, SMALL, BIG,
 // DOUBLE) are read by their parse functions.
 var (
-	signedNames   = keywordSet("INT8", "INT16", "INT32", "INT64", "INT128", "INT256", "SMALLINT", "BIGINT")
-	unsignedNames = keywordSet("UINT8", "UINT16", "UINT32", "UINT64", "UINT128", "UINT256", "USMALLINT", "UBIGINT")
-	verboseNames  = keywordSet("INTEGER8", "INTEGER16", "INTEGER32", "INTEGER64", "INTEGER128", "INTEGER256")
-	approxNames   = keywordSet("FLOAT16", "FLOAT32", "FLOAT64", "FLOAT128", "FLOAT256", "REAL")
+	signedNames   = vpreKeywordSet("INT8", "INT16", "INT32", "INT64", "INT128", "INT256", "SMALLINT", "BIGINT")
+	unsignedNames = vpreKeywordSet("UINT8", "UINT16", "UINT32", "UINT64", "UINT128", "UINT256", "USMALLINT", "UBIGINT")
+	verboseNames  = vpreKeywordSet("INTEGER8", "INTEGER16", "INTEGER32", "INTEGER64", "INTEGER128", "INTEGER256")
+	approxNames   = vpreKeywordSet("FLOAT16", "FLOAT32", "FLOAT64", "FLOAT128", "FLOAT256", "REAL")
 )
 
 func (p *parser) atNumericType() bool {
@@ -339,20 +339,20 @@ func (p *parser) atBinaryExactNumericType() bool {
 }
 
 func (p *parser) atSignedBinaryExactNumericType() bool {
-	return p.atKeywordIn(signedNames) || p.atKeyword("INT") || p.atKeyword("SIGNED") ||
+	return signedNames.at(p) || p.atKeyword("INT") || p.atKeyword("SIGNED") ||
 		p.atVerboseBinaryExactNumericType()
 }
 
 func (p *parser) atUnsignedBinaryExactNumericType() bool {
-	return p.atKeywordIn(unsignedNames) || p.atKeyword("UINT") || p.atKeyword("UNSIGNED")
+	return unsignedNames.at(p) || p.atKeyword("UINT") || p.atKeyword("UNSIGNED")
 }
 
 func (p *parser) atVerboseBinaryExactNumericType() bool {
-	return p.atKeywordIn(verboseNames) || p.atKeyword("INTEGER") || p.atKeyword("SMALL") || p.atKeyword("BIG")
+	return verboseNames.at(p) || p.atKeyword("INTEGER") || p.atKeyword("SMALL") || p.atKeyword("BIG")
 }
 
 func (p *parser) atApproximateNumericType() bool {
-	return p.atKeywordIn(approxNames) || p.atKeyword("FLOAT") || p.atKeyword("DOUBLE")
+	return approxNames.at(p) || p.atKeyword("FLOAT") || p.atKeyword("DOUBLE")
 }
 
 // parseNumericType parses a <numeric type>.
@@ -394,7 +394,7 @@ func (p *parser) parseSignedBinaryExactNumericType() (*ast.SignedBinaryExactNume
 	n := &ast.SignedBinaryExactNumericType{Pos: p.pos()}
 	var err error
 	switch {
-	case p.atKeywordIn(signedNames):
+	case signedNames.at(p):
 		n.Name = asciiUpper(p.next().text)
 	case p.atKeyword("INT"):
 		n.Name = asciiUpper(p.next().text)
@@ -422,7 +422,7 @@ func (p *parser) parseUnsignedBinaryExactNumericType() (*ast.UnsignedBinaryExact
 	n := &ast.UnsignedBinaryExactNumericType{Pos: p.pos()}
 	var err error
 	switch {
-	case p.atKeywordIn(unsignedNames):
+	case unsignedNames.at(p):
 		n.Name = asciiUpper(p.next().text)
 	case p.atKeyword("UINT"):
 		n.Name = asciiUpper(p.next().text)
@@ -450,7 +450,7 @@ func (p *parser) parseVerboseBinaryExactNumericType() (*ast.VerboseBinaryExactNu
 	n := &ast.VerboseBinaryExactNumericType{Pos: p.pos()}
 	var err error
 	switch {
-	case p.atKeywordIn(verboseNames):
+	case verboseNames.at(p):
 		n.Name = asciiUpper(p.next().text)
 	case p.atKeyword("INTEGER"):
 		n.Name = asciiUpper(p.next().text)
@@ -560,7 +560,7 @@ func (p *parser) parseApproximateNumericType() (*ast.ApproximateNumericType, err
 	n := &ast.ApproximateNumericType{Pos: p.pos()}
 	var err error
 	switch {
-	case p.atKeywordIn(approxNames):
+	case approxNames.at(p):
 		n.Name = asciiUpper(p.next().text)
 	case p.atKeyword("FLOAT"):
 		n.Name = asciiUpper(p.next().text)
@@ -587,10 +587,10 @@ func (p *parser) atTemporalType() bool {
 }
 
 func (p *parser) atTemporalInstantType() bool {
-	return p.atKeywordIn(temporalInstantStarts)
+	return temporalInstantStarts.at(p)
 }
 
-var temporalInstantStarts = keywordSet("ZONED", "LOCAL", "TIMESTAMP", "DATE", "TIME")
+var temporalInstantStarts = vpreKeywordSet("ZONED", "LOCAL", "TIMESTAMP", "DATE", "TIME")
 
 // parseTemporalType parses a <temporal type>.
 func (p *parser) parseTemporalType() (ast.TemporalType, error) {
@@ -892,3 +892,21 @@ func (p *parser) keywordsAhead(kws []string) int {
 	}
 	return n
 }
+
+// vpreKeywords is a set of keywords, written in upper case, that VPRE chooses
+// among: the start sets above and the one-keyword type names.
+type vpreKeywords map[string]bool
+
+func vpreKeywordSet(kws ...string) vpreKeywords {
+	s := make(vpreKeywords, len(kws))
+	for _, kw := range kws {
+		s[kw] = true
+	}
+	return s
+}
+
+// has reports whether t is one of the keywords in s.
+func (s vpreKeywords) has(t token) bool { return t.kind == tokWord && s[asciiUpper(t.text)] }
+
+// at reports whether p's current token is one of the keywords in s.
+func (s vpreKeywords) at(p *parser) bool { return s.has(p.tok()) }
