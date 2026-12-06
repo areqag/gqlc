@@ -2358,6 +2358,25 @@ test-race-dfacache:
 test-gql-iso:
     GQLC_GQL_PARSER=iso go test -count=1 ./internal/schema/gql/
 
+# TestParseTimeIsLinear, the hand-written GQL parser's wall-clock linearity
+# assertion (ADR 0052, Testing 6), which every other run skips. A clock under
+# load flakes, so it is in no required check: the nightly fuzz workflow runs
+# this, where a red night opens the fuzz-red issue and blocks no merge (bd
+# gqlc-ie2fj.5.5). It refuses a run in which the test did not pass for any
+# reason, a skip and a -run that matched nothing included: go test exits 0 on
+# both.
+test-parser-timing:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="$(mktemp "{{ scratch_root }}/gqlc-parser-timing-XXXXXX")"
+    trap 'rm -f "${out}"' EXIT
+    cd {{ quote(justfile_directory()) }}
+    GQLC_PARSER_TIMING=1 go test -count=1 -v -run '^TestParseTimeIsLinear$' ./internal/gql/parser/ 2>&1 | tee "${out}"
+    if ! command grep -q '^--- PASS: TestParseTimeIsLinear ' "${out}"; then
+        echo "error: test-parser-timing: TestParseTimeIsLinear did not run and pass (a skip, or no test matched), so linearity was not timed" >&2
+        exit 1
+    fi
+
 # Guard: the golangci-lint analysis cache must be non-empty after lint.
 # Fails if GOLANGCI_LINT_CACHE in the justfile diverges from the path: in ci.yml (gqlc-b63).
 lint-cache-check:

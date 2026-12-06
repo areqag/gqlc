@@ -27,6 +27,21 @@ const DefaultMaxPathLength = 32
 // what a production opens and closes as one, such as ( ) or -[ ]->: each
 // production counts the brackets it opens (openBracket, descend), so a < that
 // is a comparison operator is not one. n must be at least 1.
+//
+// Some nesting the grammar opens without a bracket counts too: CASE ... END,
+// LET ... END, each bar of a bare union type and each postfix list type, as
+// in INT LIST LIST (bd gqlc-ie2fj.5.3). So MaxDepth bounds the parser's
+// recursion and each bracket and each run of postfix lists, not the depth of
+// the tree. Two shapes build a tree deeper than n:
+//
+//   - A run of postfix lists counts from where it opens and gives its levels
+//     back when it ends, so runs inside nested LIST< > brackets add up: a list
+//     type nests at most about n*n/2 deep (vcon.go, decision 5;
+//     TestMaxDepthBoundsListNestingQuadratically).
+//   - A left-associative operator chain does not count at all, as in a.p.q,
+//     a || b || c or x OR y OR z: the parser reads it in a loop, and a program
+//     may chain far more than n, so a recursive walker of an expression meets
+//     a left spine one level per link (TestMaxDepthDoesNotCountOperatorChains).
 func MaxDepth(n int) Option {
 	return func(c *config) { c.maxDepth = n }
 }

@@ -234,6 +234,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # TestParseTimeIsLinear, the GQL parser's wall-clock linearity assertion (ADR
+  # 0052, Testing 6), which every other run skips (bd gqlc-ie2fj.5.5). It rides
+  # this nightly because a clock on a shared runner flakes: here a red night
+  # opens the fuzz-red issue below and blocks no merge. It needs no target, so
+  # it does not wait for discover, and a dispatch runs it whatever `targets`
+  # names.
+  parser-timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-go
+        with:
+          save: "false"
+      - uses: ./.github/actions/setup-just
+      - name: time the parser against its input
+        run: just test-parser-timing
+
   # Modelled on codegen-live.yml's nightly-alert (bd gqlc-0oau): one tracking
   # issue, opened or reopened and commented on every red night, closed by hand.
   # Scheduled runs only, for that job's reason: whoever dispatched a run is
@@ -241,7 +259,7 @@ jobs:
   # timeout-minutes is a hang candidate, and silence is the failure mode. A
   # discovery refusal fails `discover`, which reaches here through `needs`.
   fuzz-alert:
-    needs: [discover, fuzz]
+    needs: [discover, fuzz, parser-timing]
     if: >-
       ${{ always() && github.event_name == 'schedule'
       && (contains(needs.*.result, 'failure')
@@ -268,6 +286,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DISCOVER_RESULT: ${{ needs.discover.result }}
           FUZZ_RESULT: ${{ needs.fuzz.result }}
+          PARSER_TIMING_RESULT: ${{ needs.parser-timing.result }}
           MATRIX: ${{ needs.discover.outputs.matrix }}
         run: |
           set -euo pipefail
@@ -294,6 +313,7 @@ jobs:
               "" \
               "- discover: \`${DISCOVER_RESULT}\`" \
               "- fuzz: \`${FUZZ_RESULT}\`" \
+              "- parser-timing: \`${PARSER_TIMING_RESULT}\` (\`just test-parser-timing\`; its log is on the run)" \
               "- run: ${RUN_URL}" \
               "" \
               "Per target (\`<name> <outcome> corpus=<restored|none|failed|unknown>(<files>) <last fuzz: line>\`):" \
