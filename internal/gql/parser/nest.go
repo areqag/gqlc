@@ -13,18 +13,18 @@ import (
 // specification>: a graph type specification body between braces. Areas CAT,
 // STMT and VCON call it.
 func (p *parser) parseNestedGraphTypeSpecification() (*ast.NestedGraphTypeSpecification, error) {
-	t, err := p.expectSymbol("{")
-	if err != nil {
+	pos := p.pos()
+	if err := p.openBracket("{"); err != nil {
 		return nil, err
 	}
 	body, err := p.parseGraphTypeSpecificationBody()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expectSymbol("}"); err != nil {
+	if err := p.closeBracket("}"); err != nil {
 		return nil, err
 	}
-	return &ast.NestedGraphTypeSpecification{Pos: t.pos, Body: body}, nil
+	return &ast.NestedGraphTypeSpecification{Pos: pos, Body: body}, nil
 }
 
 // parseGraphTypeSpecificationBody parses a <graph type specification body>,

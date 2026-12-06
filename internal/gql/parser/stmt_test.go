@@ -1,20 +1,16 @@
 package parser
 
-import (
-	"testing"
-
-	"github.com/stretchr/testify/require"
-)
+import "testing"
 
 // Area STMT's tests, and its registration with the ISO production gate
 // (gate_test.go). Area STMT owns this file: it adds its per-production table
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
 //
-// A row here ends inside area STMT or the foundation, so the rows hold whatever
-// order the other areas land in. Which other area's parse function a token
-// leads to is pinned on lookahead alone: TestParentAhead,
-// TestGraphExpressionAhead and TestCopyOfGraphTypeAhead.
+// A row that runs on into another area names that area's stub in pending
+// (productionCase). Which other area's parse function a token leads to is also
+// pinned on lookahead alone: TestParentAhead, TestGraphExpressionAhead and
+// TestCopyOfGraphTypeAhead.
 
 func init() {
 	registerArea(gateArea{name: "STMT", bead: "gqlc-ie2fj.2.2", files: []string{"stmt.go"}, absentRatchet: 0})
@@ -84,6 +80,47 @@ func TestParseCreateGraphTypeStatement(t *testing.T) {
 		{name: "no name", src: "CREATE GRAPH TYPE LIKE g", err: `1:19: syntax error: found "LIKE", expected <catalog graph type parent and name>`},
 		{name: "no source", src: "CREATE GRAPH TYPE t", err: `1:20: syntax error: found end of input, expected AS, COPY, LIKE or "{"`},
 		{name: "source fails", src: "CREATE GRAPH TYPE t AS {}", err: `1:25: syntax error: found "}", expected <element type specification>`},
+		{
+			name: "parent", src: "CREATE GRAPH TYPE /s/t LIKE g",
+			pending: []string{"1:19: ISO production <catalog object parent reference> is not implemented"},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+			`,
+		},
+		{
+			name: "as copy of", src: "CREATE GRAPH TYPE t AS COPY OF /s/u",
+			pending: []string{
+				"1:32: ISO production <graph type reference> is not implemented",
+				"1:32: ISO production <catalog object parent reference> is not implemented",
+			},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+				    Name: Identifier @1:19
+				      Name: "t"
+				      Form: regular
+				  Source: GraphTypeSource @1:21
+				    As: true
+				    Copy: CopyOfGraphType @1:24
+				      Reference: CatalogGraphTypeParentAndName @1:32
+			`,
+		},
+		{
+			name: "nested", src: "CREATE GRAPH TYPE t { (a) }",
+			pending: []string{"1:23: ISO production <node type specification> is not implemented"},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+				    Name: Identifier @1:19
+				      Name: "t"
+				      Form: regular
+				  Source: GraphTypeSource @1:21
+				    Nested: NestedGraphTypeSpecification @1:21
+				      Body: ElementTypeList @1:23
+				        Elements: [1]
+			`,
+		},
 		{name: "trailing", src: "CREATE GRAPH TYPE t LIKE g h", err: `1:28: syntax error: found "h", expected end of input`},
 	})
 }
@@ -106,6 +143,14 @@ func TestParseDropGraphTypeStatement(t *testing.T) {
 			      Name: "t"
 			      Form: double-quoted
 		`},
+		{
+			name: "parent", src: "DROP GRAPH TYPE /s/t",
+			pending: []string{"1:17: ISO production <catalog object parent reference> is not implemented"},
+			want: `
+				DropGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:17
+			`,
+		},
 		{name: "not drop", src: "CREATE GRAPH TYPE t", err: `1:1: syntax error: found "CREATE", expected DROP`},
 		{name: "drop takes no or replace", src: "DROP OR REPLACE GRAPH TYPE t", err: `1:6: syntax error: found "OR", expected GRAPH`},
 		{name: "no type", src: "DROP GRAPH t", err: `1:12: syntax error: found "t", expected TYPE`},
@@ -151,8 +196,8 @@ func TestCopyOfGraphTypeAhead(t *testing.T) {
 		"'http://example.com/t'": false, "LIKE": false, "": false,
 	} {
 		p, err := newParser([]byte(src), nil)
-		require.NoError(t, err)
-		require.Equal(t, want, p.atCatalogGraphTypeParentAndName(), "%q", src)
+		mustNoError(t, err)
+		mustEqual(t, want, p.atCatalogGraphTypeParentAndName(), "%q", src)
 	}
 }
 
@@ -164,6 +209,14 @@ func TestParseGraphTypeLikeGraph(t *testing.T) {
 			    Name: "g"
 			    Form: regular
 		`},
+		{
+			name: "current graph", src: "LIKE CURRENT_GRAPH",
+			pending: []string{"1:6: ISO production <current graph> is not implemented"},
+			want: `
+				GraphTypeLikeGraph @1:1
+				  Graph: CurrentGraph @1:6
+			`,
+		},
 		{name: "no like", src: "g", err: `1:1: syntax error: found "g", expected LIKE`},
 	})
 }
@@ -197,9 +250,9 @@ func TestParentAhead(t *testing.T) {
 		"t": false, "`t`": false, "t LIKE g": false, "t/u": false, "IF": false, "": false, "SELECT.t": false,
 	} {
 		p, err := newParser([]byte(src), nil)
-		require.NoError(t, err)
-		require.Equal(t, want, p.parentAhead(), "%q", src)
-		require.Equal(t, 1, p.pos().Column, "%q: parentAhead consumes nothing", src)
+		mustNoError(t, err)
+		mustEqual(t, want, p.parentAhead(), "%q", src)
+		mustEqual(t, 1, p.pos().Column, "%q: parentAhead consumes nothing", src)
 	}
 }
 
@@ -215,6 +268,16 @@ func TestParseGraphExpression(t *testing.T) {
 			  Name: "type"
 			  Form: regular
 		`},
+		{name: "home graph", src: "HOME_GRAPH", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
+		{name: "delimited graph name", src: "`g`", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
+		{
+			name: "catalog graph", src: "/s/g",
+			pending: []string{
+				"1:1: ISO production <graph reference> is not implemented",
+				"1:1: ISO production <catalog object parent reference> is not implemented",
+			},
+		},
+		{name: "current graph", src: "current_property_graph", pending: []string{"1:1: ISO production <current graph> is not implemented"}},
 	})
 }
 
@@ -248,9 +311,9 @@ func TestGraphExpressionAhead(t *testing.T) {
 		"":                       "object expression primary",
 	} {
 		p, err := newParser([]byte(src), nil)
-		require.NoError(t, err)
-		require.Equal(t, want, p.graphExpressionAhead(), "%q", src)
-		require.Equal(t, 1, p.pos().Column, "%q: graphExpressionAhead consumes nothing", src)
+		mustNoError(t, err)
+		mustEqual(t, want, p.graphExpressionAhead(), "%q", src)
+		mustEqual(t, 1, p.pos().Column, "%q: graphExpressionAhead consumes nothing", src)
 	}
 }
 
