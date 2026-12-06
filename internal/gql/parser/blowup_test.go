@@ -102,7 +102,10 @@ func TestANTLRBlowUpRegressions(t *testing.T) {
 }
 
 // TestLongProgramsHoldTheProperties runs every linear shape at
-// fuzzkit.MaxInput against FuzzParseProgram's properties. They are the inputs
+// fuzzkit.MaxInput against FuzzParseProgram's properties, all but the time
+// limit (checkProgramUntimed): a whole 256 KiB parse is a third of a second
+// alone and over a second under load, too close to Guard's 2 s for a one-shot
+// test. Their time is TestParseTimeIsLinear's. They are the inputs
 // that parse to the end at the cap, so they are the ones the memory bound
 // reaches: a blow-up row stops at a stub, a lexical error or a bound within
 // its first KiB, and a seed file is swamped by allocSlack (review of PR #3257,
@@ -122,7 +125,7 @@ func TestLongProgramsHoldTheProperties(t *testing.T) {
 			if _, err := parser.ParseProgram([]byte(src)); err != nil {
 				t.Fatalf("at %d bytes the shape does not parse: %v", len(src), err)
 			}
-			if msg := checkProgram(t, src); msg != "" {
+			if msg := checkProgramUntimed(src); msg != "" {
 				t.Fatal(msg)
 			}
 		})

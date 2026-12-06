@@ -138,9 +138,24 @@ func parse(src string, opts ...parser.Option) outcome {
 // results break, or "".
 func checkProgram(t *testing.T, src string) string {
 	t.Helper()
+	return programViolation(src, func(fn func()) { fuzzkit.Guard(t, fuzzLimit, fn) })
+}
+
+// checkProgramUntimed is checkProgram without Guard: every property but the
+// time limit, which is the one that depends on the machine. A test that parses
+// an input of the full size once, rather than a fuzzer that parses millions,
+// cannot hold a single call to a wall-clock limit without flaking under load
+// (review of PR #3257, round 2: 2 of 8 runs at load ~35).
+func checkProgramUntimed(src string) string {
+	return programViolation(src, func(fn func()) { fn() })
+}
+
+// programViolation makes checkProgram's three calls, each through call, and
+// returns the first property the results break, or "".
+func programViolation(src string, call func(func())) string {
 	var first, second, wide outcome
-	fuzzkit.Guard(t, fuzzLimit, func() { first = parse(src) })
-	fuzzkit.Guard(t, fuzzLimit, func() { second = parse(src) })
+	call(func() { first = parse(src) })
+	call(func() { second = parse(src) })
 	if msg := resultViolation(src, first); msg != "" {
 		return msg
 	}
@@ -148,7 +163,7 @@ func checkProgram(t *testing.T, src string) string {
 		return fmt.Sprintf("property determinism: two calls on one input disagreed: (%q, %q) then (%q, %q)",
 			errText(first.err), first.dump, errText(second.err), second.dump)
 	}
-	fuzzkit.Guard(t, fuzzLimit, func() {
+	call(func() {
 		wide = parse(src, parser.MaxDepth(2*parser.DefaultMaxDepth), parser.MaxPathLength(2*parser.DefaultMaxPathLength))
 	})
 	if msg := resultViolation(src, wide); msg != "" {
