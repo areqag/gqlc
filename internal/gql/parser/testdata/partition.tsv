@@ -1,0 +1,815 @@
+index	production	area	in_ddl_closure
+0	GQL-program	PROG	no
+1	program activity	PROG	no
+2	session activity	PROG	no
+3	transaction activity	PROG	no
+4	end transaction command	PROG	no
+5	session set command	PROG	no
+6	session set schema clause	PROG	no
+7	session set graph clause	PROG	no
+8	session set time zone clause	PROG	no
+9	set time zone value	PROG	no
+10	session set parameter clause	PROG	no
+11	session set graph parameter clause	PROG	no
+12	session set binding table parameter clause	PROG	no
+13	session set value parameter clause	PROG	no
+14	session set parameter name	PROG	no
+15	session reset command	PROG	no
+16	session reset arguments	PROG	no
+17	session close command	PROG	no
+18	session parameter specification	PROG	no
+19	start transaction command	PROG	no
+20	transaction characteristics	PROG	no
+21	transaction mode	PROG	no
+22	transaction access mode	PROG	no
+23	implementation-defined access mode	PROG	no
+24	rollback command	PROG	no
+25	commit command	PROG	no
+26	nested procedure specification	PROC	no
+27	procedure specification	PROC	no
+28	catalog-modifying procedure specification	PROC	no
+29	nested data-modifying procedure specification	PROC	no
+30	data-modifying procedure specification	PROC	no
+31	nested query specification	PROC	no
+32	query specification	PROC	no
+33	procedure body	PROC	no
+34	binding variable definition block	PROC	no
+35	binding variable definition	PROC	no
+36	statement block	PROC	no
+37	statement	PROC	no
+38	next statement	PROC	no
+39	graph variable definition	PROC	no
+40	opt typed graph initializer	PROC	no
+41	graph initializer	PROC	no
+42	binding table variable definition	PROC	no
+43	opt typed binding table initializer	PROC	no
+44	binding table initializer	PROC	no
+45	value variable definition	PROC	no
+46	opt typed value initializer	PROC	no
+47	value initializer	PROC	no
+48	graph expression	STMT	yes
+49	current graph	PROC	no
+50	binding table expression	PROC	no
+51	nested binding table query specification	PROC	no
+52	object expression primary	PROC	no
+53	linear catalog-modifying statement	CAT	no
+54	simple catalog-modifying statement	CAT	no
+55	primitive catalog-modifying statement	CAT	no
+56	create schema statement	CAT	no
+57	drop schema statement	CAT	no
+58	create graph statement	CAT	no
+59	open graph type	CAT	no
+60	of graph type	CAT	no
+61	graph type like graph	STMT	yes
+62	graph source	CAT	no
+63	drop graph statement	CAT	no
+64	create graph type statement	STMT	yes
+65	graph type source	STMT	yes
+66	copy of graph type	STMT	yes
+67	drop graph type statement	STMT	yes
+68	call catalog-modifying procedure statement	CAT	no
+69	linear data-modifying statement	DML	no
+70	focused linear data-modifying statement	DML	no
+71	focused linear data-modifying statement body	DML	no
+72	focused nested data-modifying procedure specification	DML	no
+73	ambient linear data-modifying statement	DML	no
+74	ambient linear data-modifying statement body	DML	no
+75	simple linear data-accessing statement	DML	no
+76	simple data-accessing statement	DML	no
+77	simple data-modifying statement	DML	no
+78	primitive data-modifying statement	DML	no
+79	insert statement	DML	no
+80	set statement	DML	no
+81	set item list	DML	no
+82	set item	DML	no
+83	set property item	DML	no
+84	set all properties item	DML	no
+85	set label item	DML	no
+86	remove statement	DML	no
+87	remove item list	DML	no
+88	remove item	DML	no
+89	remove property item	DML	no
+90	remove label item	DML	no
+91	delete statement	DML	no
+92	delete item list	DML	no
+93	delete item	DML	no
+94	call data-modifying procedure statement	DML	no
+95	composite query statement	QLIN	no
+96	composite query expression	QLIN	no
+97	query conjunction	QLIN	no
+98	set operator	QLIN	no
+99	composite query primary	QLIN	no
+100	linear query statement	QLIN	no
+101	focused linear query statement	QLIN	no
+102	focused linear query statement part	QLIN	no
+103	focused linear query and primitive result statement part	QLIN	no
+104	focused primitive result statement	QLIN	no
+105	focused nested query specification	QLIN	no
+106	ambient linear query statement	QLIN	no
+107	simple linear query statement	QLIN	no
+108	simple query statement	QLIN	no
+109	primitive query statement	QLIN	no
+110	match statement	QLIN	no
+111	simple match statement	QLIN	no
+112	optional match statement	QLIN	no
+113	optional operand	QLIN	no
+114	match statement block	QLIN	no
+115	call query statement	QLIN	no
+116	filter statement	QLIN	no
+117	let statement	QLIN	no
+118	let variable definition list	QLIN	no
+119	let variable definition	QLIN	no
+120	for statement	QLIN	no
+121	for item	QLIN	no
+122	for item alias	QLIN	no
+123	for item source	QLIN	no
+124	for ordinality or offset	QLIN	no
+125	order by and page statement	QLIN	no
+126	primitive result statement	QRES	no
+127	return statement	QRES	no
+128	return statement body	QRES	no
+129	return item list	QRES	no
+130	return item	QRES	no
+131	return item alias	QRES	no
+132	select statement	QRES	no
+133	select item list	QRES	no
+134	select item	QRES	no
+135	select item alias	QRES	no
+136	having clause	QRES	no
+137	select statement body	QRES	no
+138	select graph match list	QRES	no
+139	select graph match	QRES	no
+140	select query specification	QRES	no
+141	call procedure statement	QRES	no
+142	procedure call	QRES	no
+143	inline procedure call	QRES	no
+144	variable scope clause	QRES	no
+145	binding variable reference list	QRES	no
+146	named procedure call	QRES	no
+147	procedure argument list	QRES	no
+148	procedure argument	QRES	no
+149	at schema clause	QRES	no
+150	use graph clause	QRES	no
+151	graph pattern binding table	QRES	no
+152	graph pattern yield clause	QRES	no
+153	graph pattern yield item list	QRES	no
+154	graph pattern yield item	QRES	no
+155	graph pattern	PAT	no
+156	match mode	PAT	no
+157	repeatable elements match mode	PAT	no
+158	different edges match mode	PAT	no
+159	element bindings or elements	PAT	no
+160	edge bindings or edges	PAT	no
+161	path pattern list	PAT	no
+162	path pattern	PAT	no
+163	path variable declaration	PAT	no
+164	keep clause	PAT	no
+165	graph pattern where clause	PAT	no
+166	insert graph pattern	DML	no
+167	insert path pattern list	DML	no
+168	insert path pattern	DML	no
+169	insert node pattern	DML	no
+170	insert edge pattern	DML	no
+171	insert edge pointing left	DML	no
+172	insert edge pointing right	DML	no
+173	insert edge undirected	DML	no
+174	insert element pattern filler	DML	no
+175	label and property set specification	DML	no
+176	path pattern prefix	PAT	no
+177	path mode prefix	PAT	no
+178	path mode	PAT	no
+179	path search prefix	PAT	no
+180	all path search	PAT	no
+181	path or paths	PAT	no
+182	any path search	PAT	no
+183	number of paths	PAT	no
+184	shortest path search	PAT	no
+185	all shortest path search	PAT	no
+186	any shortest path search	PAT	no
+187	counted shortest path search	PAT	no
+188	counted shortest group search	PAT	no
+189	number of groups	PAT	no
+190	path pattern expression	PAT	no
+191	path multiset alternation	PAT	no
+192	path pattern union	PAT	no
+193	path term	PAT	no
+194	path concatenation	PAT	no
+195	path factor	PAT	no
+196	quantified path primary	PAT	no
+197	questioned path primary	PAT	no
+198	path primary	PAT	no
+199	element pattern	PAT	no
+200	node pattern	PAT	no
+201	element pattern filler	PAT	no
+202	element variable declaration	PAT	no
+203	is label expression	PAT	no
+204	is or colon	LABEL	yes
+205	element pattern predicate	PAT	no
+206	element pattern where clause	PAT	no
+207	element property specification	PAT	no
+208	property key value pair list	PAT	no
+209	property key value pair	PAT	no
+210	edge pattern	PAT	no
+211	full edge pattern	PAT	no
+212	full edge pointing left	PAT	no
+213	full edge undirected	PAT	no
+214	full edge pointing right	PAT	no
+215	full edge left or undirected	PAT	no
+216	full edge undirected or right	PAT	no
+217	full edge left or right	PAT	no
+218	full edge any direction	PAT	no
+219	abbreviated edge pattern	PAT	no
+220	parenthesized path pattern expression	PAT	no
+221	subpath variable declaration	PAT	no
+222	parenthesized path pattern where clause	PAT	no
+223	label expression	LBLQ	no
+224	label disjunction	LBLQ	no
+225	label term	LBLQ	no
+226	label conjunction	LBLQ	no
+227	label factor	LBLQ	no
+228	label negation	LBLQ	no
+229	label primary	LBLQ	no
+230	wildcard label	LBLQ	no
+231	parenthesized label expression	LBLQ	no
+232	path variable reference	LBLQ	no
+233	element variable reference	LBLQ	no
+234	graph pattern quantifier	LBLQ	no
+235	fixed quantifier	LBLQ	no
+236	general quantifier	LBLQ	no
+237	lower bound	LBLQ	no
+238	upper bound	LBLQ	no
+239	simplified path pattern expression	LBLQ	no
+240	simplified defaulting left	LBLQ	no
+241	simplified defaulting undirected	LBLQ	no
+242	simplified defaulting right	LBLQ	no
+243	simplified defaulting left or undirected	LBLQ	no
+244	simplified defaulting undirected or right	LBLQ	no
+245	simplified defaulting left or right	LBLQ	no
+246	simplified defaulting any direction	LBLQ	no
+247	simplified contents	LBLQ	no
+248	simplified path union	LBLQ	no
+249	simplified multiset alternation	LBLQ	no
+250	simplified term	LBLQ	no
+251	simplified concatenation	LBLQ	no
+252	simplified factor low	LBLQ	no
+253	simplified conjunction	LBLQ	no
+254	simplified factor high	LBLQ	no
+255	simplified quantified	LBLQ	no
+256	simplified questioned	LBLQ	no
+257	simplified tertiary	LBLQ	no
+258	simplified direction override	LBLQ	no
+259	simplified override left	LBLQ	no
+260	simplified override undirected	LBLQ	no
+261	simplified override right	LBLQ	no
+262	simplified override left or undirected	LBLQ	no
+263	simplified override undirected or right	LBLQ	no
+264	simplified override left or right	LBLQ	no
+265	simplified override any direction	LBLQ	no
+266	simplified secondary	LBLQ	no
+267	simplified negation	LBLQ	no
+268	simplified primary	LBLQ	no
+269	where clause	QLIN	no
+270	yield clause	QLIN	no
+271	yield item list	QLIN	no
+272	yield item	QLIN	no
+273	yield item name	QLIN	no
+274	yield item alias	QLIN	no
+275	group by clause	QLIN	no
+276	grouping element list	QLIN	no
+277	grouping element	QLIN	no
+278	empty grouping set	QLIN	no
+279	order by clause	QLIN	no
+280	sort specification list	QLIN	no
+281	sort specification	QLIN	no
+282	sort key	QLIN	no
+283	ordering specification	QLIN	no
+284	null ordering	QLIN	no
+285	limit clause	QLIN	no
+286	offset clause	QLIN	no
+287	offset synonym	QLIN	no
+288	schema reference	REF	yes
+289	absolute catalog schema reference	REF	yes
+290	catalog schema parent and name	CAT	no
+291	relative catalog schema reference	REF	yes
+292	predefined schema reference	REF	yes
+293	absolute directory path	REF	yes
+294	relative directory path	REF	yes
+295	simple directory path	REF	yes
+296	graph reference	CAT	no
+297	catalog graph parent and name	CAT	no
+298	home graph	CAT	no
+299	graph type reference	REF	yes
+300	catalog graph type parent and name	STMT	yes
+301	binding table reference	CAT	no
+302	catalog binding table parent and name	CAT	no
+303	procedure reference	CAT	no
+304	catalog procedure parent and name	CAT	no
+305	catalog object parent reference	REF	yes
+306	reference parameter specification	REF	yes
+307	external object reference	REF	yes
+308	nested graph type specification	NEST	yes
+309	graph type specification body	NEST	yes
+310	element type list	NEST	yes
+311	element type specification	NEST	yes
+312	node type specification	NODE	yes
+313	node type pattern	NODE	yes
+314	node type phrase	NODE	yes
+315	node type phrase filler	NODE	yes
+316	node type filler	NODE	yes
+317	local node type alias	NODE	yes
+318	node type implied content	NODE	yes
+319	node type key label set	NODE	yes
+320	node type label set	NODE	yes
+321	node type property types	NODE	yes
+322	edge type specification	EDGE	yes
+323	edge type pattern	EDGE	yes
+324	edge type phrase	EDGE	yes
+325	edge type phrase filler	EDGE	yes
+326	edge type filler	EDGE	yes
+327	edge type implied content	EDGE	yes
+328	edge type key label set	EDGE	yes
+329	edge type label set	EDGE	yes
+330	edge type property types	EDGE	yes
+331	edge type pattern directed	EDGE	yes
+332	edge type pattern pointing right	EDGE	yes
+333	edge type pattern pointing left	EDGE	yes
+334	edge type pattern undirected	EDGE	yes
+335	arc type pointing right	EDGE	yes
+336	arc type pointing left	EDGE	yes
+337	arc type undirected	EDGE	yes
+338	source node type reference	EDGE	yes
+339	destination node type reference	EDGE	yes
+340	edge kind	EDGE	yes
+341	endpoint pair phrase	EDGE	yes
+342	endpoint pair	EDGE	yes
+343	endpoint pair directed	EDGE	yes
+344	endpoint pair pointing right	EDGE	yes
+345	endpoint pair pointing left	EDGE	yes
+346	endpoint pair undirected	EDGE	yes
+347	connector pointing right	EDGE	yes
+348	connector undirected	EDGE	yes
+349	source node type alias	EDGE	yes
+350	destination node type alias	EDGE	yes
+351	label set phrase	LABEL	yes
+352	label set specification	LABEL	yes
+353	property types specification	LABEL	yes
+354	property type list	LABEL	yes
+355	property type	LABEL	yes
+356	property value type	LABEL	yes
+357	binding table type	VCON	yes
+358	value type	VPRE	yes
+359	typed	STMT	yes
+360	predefined type	VPRE	yes
+361	boolean type	VPRE	yes
+362	character string type	VPRE	yes
+363	byte string type	VPRE	yes
+364	min length	VPRE	yes
+365	max length	VPRE	yes
+366	fixed length	VPRE	yes
+367	numeric type	VPRE	yes
+368	exact numeric type	VPRE	yes
+369	binary exact numeric type	VPRE	yes
+370	signed binary exact numeric type	VPRE	yes
+371	unsigned binary exact numeric type	VPRE	yes
+372	verbose binary exact numeric type	VPRE	yes
+373	decimal exact numeric type	VPRE	yes
+374	precision	VPRE	yes
+375	scale	VPRE	yes
+376	approximate numeric type	VPRE	yes
+377	temporal type	VPRE	yes
+378	temporal instant type	VPRE	yes
+379	datetime type	VPRE	yes
+380	localdatetime type	VPRE	yes
+381	date type	VPRE	yes
+382	time type	VPRE	yes
+383	localtime type	VPRE	yes
+384	temporal duration type	VPRE	yes
+385	temporal duration qualifier	VPRE	yes
+386	reference value type	VCON	yes
+387	immaterial value type	VPRE	yes
+388	null type	VPRE	yes
+389	empty type	VPRE	yes
+390	graph reference value type	VCON	yes
+391	closed graph reference value type	VCON	yes
+392	open graph reference value type	VCON	yes
+393	binding table reference value type	VCON	yes
+394	node reference value type	VCON	yes
+395	closed node reference value type	VCON	yes
+396	open node reference value type	VCON	yes
+397	edge reference value type	VCON	yes
+398	closed edge reference value type	VCON	yes
+399	open edge reference value type	VCON	yes
+400	constructed value type	VCON	yes
+401	path value type	VCON	yes
+402	list value type	VCON	yes
+403	list value type name	VCON	yes
+404	list value type name synonym	VCON	yes
+405	record type	VCON	yes
+406	field types specification	VCON	yes
+407	field type list	VCON	yes
+408	dynamic union type	VCON	yes
+409	open dynamic union type	VCON	yes
+410	dynamic property value type	VCON	yes
+411	closed dynamic union type	VCON	yes
+412	component type list	VCON	yes
+413	component type	VCON	yes
+414	not null	VPRE	yes
+415	field type	VCON	yes
+416	search condition	PRED	no
+417	predicate	PRED	no
+418	comparison predicate	PRED	no
+419	comparison predicate part 2	PRED	no
+420	comp op	PRED	no
+421	comparison predicand	PRED	no
+422	exists predicate	PRED	no
+423	null predicate	PRED	no
+424	null predicate part 2	PRED	no
+425	value type predicate	PRED	no
+426	value type predicate part 2	PRED	no
+427	normalized predicate	PRED	no
+428	normalized predicate part 2	PRED	no
+429	directed predicate	PRED	no
+430	directed predicate part 2	PRED	no
+431	labeled predicate	PRED	no
+432	labeled predicate part 2	PRED	no
+433	is labeled or colon	PRED	no
+434	source/destination predicate	PRED	no
+435	node reference	PRED	no
+436	source predicate part 2	PRED	no
+437	destination predicate part 2	PRED	no
+438	edge reference	PRED	no
+439	all_different predicate	PRED	no
+440	same predicate	PRED	no
+441	property_exists predicate	PRED	no
+442	value expression	VEXP	no
+443	common value expression	VEXP	no
+444	reference value expression	VEXP	no
+445	graph reference value expression	VEXP	no
+446	binding table reference value expression	VEXP	no
+447	node reference value expression	VEXP	no
+448	edge reference value expression	VEXP	no
+449	record expression	VEXP	no
+450	aggregating value expression	VEXP	no
+451	value expression primary	VEXP	no
+452	parenthesized value expression	VEXP	no
+453	non-parenthesized value expression primary	VEXP	no
+454	non-parenthesized value expression primary special case	VEXP	no
+455	value specification	VEXP	no
+456	unsigned value specification	VEXP	no
+457	non-negative integer specification	VEXP	no
+458	general value specification	VEXP	no
+459	dynamic parameter specification	VEXP	no
+460	let value expression	VEXP	no
+461	value query expression	VEXP	no
+462	case expression	VEXP	no
+463	case abbreviation	VEXP	no
+464	case specification	VEXP	no
+465	simple case	VEXP	no
+466	searched case	VEXP	no
+467	simple when clause	VEXP	no
+468	searched when clause	VEXP	no
+469	else clause	VEXP	no
+470	case operand	VEXP	no
+471	when operand list	VEXP	no
+472	when operand	VEXP	no
+473	result	VEXP	no
+474	result expression	VEXP	no
+475	cast specification	VEXP	no
+476	cast operand	VEXP	no
+477	cast target	VEXP	no
+478	aggregate function	AGGL	no
+479	general set function	AGGL	no
+480	binary set function	AGGL	no
+481	general set function type	AGGL	no
+482	set quantifier	AGGL	no
+483	binary set function type	AGGL	no
+484	dependent value expression	AGGL	no
+485	independent value expression	AGGL	no
+486	element_id function	AGGL	no
+487	property reference	AGGL	no
+488	property source	AGGL	no
+489	binding variable reference	AGGL	no
+490	path value expression	AGGL	no
+491	path value concatenation	AGGL	no
+492	path value expression 1	AGGL	no
+493	path value primary	AGGL	no
+494	path value constructor	AGGL	no
+495	path value constructor by enumeration	AGGL	no
+496	path element list	AGGL	no
+497	path element list start	AGGL	no
+498	path element list step	AGGL	no
+499	list value expression	AGGL	no
+500	list concatenation	AGGL	no
+501	list value expression 1	AGGL	no
+502	list primary	AGGL	no
+503	list value function	AGGL	no
+504	trim list function	AGGL	no
+505	elements function	AGGL	no
+506	list value constructor	AGGL	no
+507	list value constructor by enumeration	AGGL	no
+508	list element list	AGGL	no
+509	list element	AGGL	no
+510	record constructor	AGGL	no
+511	fields specification	AGGL	no
+512	field list	AGGL	no
+513	field	AGGL	no
+514	boolean value expression	BNUM	no
+515	boolean term	BNUM	no
+516	boolean factor	BNUM	no
+517	boolean test	BNUM	no
+518	truth value	BNUM	no
+519	boolean primary	BNUM	no
+520	boolean predicand	BNUM	no
+521	parenthesized boolean value expression	BNUM	no
+522	numeric value expression	BNUM	no
+523	term	BNUM	no
+524	factor	BNUM	no
+525	numeric primary	BNUM	no
+526	numeric value function	BNUM	no
+527	length expression	BNUM	no
+528	cardinality expression	BNUM	no
+529	cardinality expression argument	BNUM	no
+530	char length expression	BNUM	no
+531	byte length expression	BNUM	no
+532	path length expression	BNUM	no
+533	absolute value expression	BNUM	no
+534	modulus expression	BNUM	no
+535	numeric value expression dividend	BNUM	no
+536	numeric value expression divisor	BNUM	no
+537	trigonometric function	BNUM	no
+538	trigonometric function name	BNUM	no
+539	general logarithm function	BNUM	no
+540	general logarithm base	BNUM	no
+541	general logarithm argument	BNUM	no
+542	common logarithm	BNUM	no
+543	natural logarithm	BNUM	no
+544	exponential function	BNUM	no
+545	power function	BNUM	no
+546	numeric value expression base	BNUM	no
+547	numeric value expression exponent	BNUM	no
+548	square root	BNUM	no
+549	floor function	BNUM	no
+550	ceiling function	BNUM	no
+551	string value expression	STR	no
+552	character string value expression	STR	no
+553	character string concatenation	STR	no
+554	character string primary	STR	no
+555	byte string value expression	STR	no
+556	byte string primary	STR	no
+557	byte string concatenation	STR	no
+558	character string function	STR	no
+559	substring function	STR	no
+560	fold	STR	no
+561	trim function	STR	no
+562	single-character trim function	STR	no
+563	multi-character trim function	STR	no
+564	trim operands	STR	no
+565	trim source	STR	no
+566	trim specification	STR	no
+567	trim character string	STR	no
+568	normalize function	STR	no
+569	normal form	STR	no
+570	string length	STR	no
+571	byte string function	STR	no
+572	byte string substring function	STR	no
+573	byte string trim function	STR	no
+574	byte string trim operands	STR	no
+575	byte string trim source	STR	no
+576	trim byte string	STR	no
+577	datetime value expression	TEMP	no
+578	datetime primary	TEMP	no
+579	datetime value function	TEMP	no
+580	date function	TEMP	no
+581	time function	TEMP	no
+582	localtime function	TEMP	no
+583	datetime function	TEMP	no
+584	localdatetime function	TEMP	no
+585	date function parameters	TEMP	no
+586	time function parameters	TEMP	no
+587	datetime function parameters	TEMP	no
+588	duration value expression	TEMP	no
+589	duration addition and subtraction	TEMP	no
+590	datetime subtraction	TEMP	no
+591	datetime subtraction parameters	TEMP	no
+592	duration term	TEMP	no
+593	duration factor	TEMP	no
+594	duration primary	TEMP	no
+595	duration value expression 1	TEMP	no
+596	duration term 1	TEMP	no
+597	duration term 2	TEMP	no
+598	datetime value expression 1	TEMP	no
+599	datetime value expression 2	TEMP	no
+600	duration value function	TEMP	no
+601	duration function	TEMP	no
+602	duration function parameters	TEMP	no
+603	duration absolute value function	TEMP	no
+604	authorization identifier	F	no
+605	object name	F	yes
+606	object name or binding variable	F	no
+607	directory name	F	yes
+608	schema name	F	yes
+609	graph name	F	no
+610	delimited graph name	F	no
+611	graph type name	F	yes
+612	node type name	F	yes
+613	edge type name	F	yes
+614	binding table name	F	no
+615	delimited binding table name	F	no
+616	procedure name	F	no
+617	label name	F	yes
+618	property name	F	yes
+619	field name	F	yes
+620	parameter name	F	yes
+621	graph pattern variable	F	no
+622	path or subpath variable	F	no
+623	element variable	F	no
+624	path variable	F	no
+625	subpath variable	F	no
+626	binding variable	F	no
+627	literal	LIT	no
+628	unsigned literal	LIT	no
+629	general literal	LIT	no
+630	boolean literal	LIT	no
+631	character string literal	LIT	no
+632	single quoted character sequence	LIT	no
+633	double quoted character sequence	F	yes
+634	accent quoted character sequence	F	yes
+635	no escape	F	yes
+636	unbroken single quoted character sequence	LIT	no
+637	unbroken double quoted character sequence	F	yes
+638	unbroken accent quoted character sequence	F	yes
+639	single quoted character representation	LIT	no
+640	double quoted character representation	F	yes
+641	accent quoted character representation	F	yes
+642	character representation	F	yes
+643	double single quote	LIT	no
+644	double double quote	F	yes
+645	double grave accent	F	yes
+646	string literal character	LIT	no
+647	escaped character	LIT	no
+648	escaped reverse solidus	LIT	no
+649	escaped quote	LIT	no
+650	escaped double quote	LIT	no
+651	escaped grave accent	LIT	no
+652	escaped tab	LIT	no
+653	escaped backspace	LIT	no
+654	escaped newline	LIT	no
+655	escaped carriage return	LIT	no
+656	escaped form feed	LIT	no
+657	unicode escape value	LIT	no
+658	unicode 4 digit escape value	LIT	no
+659	unicode 6 digit escape value	LIT	no
+660	byte string literal	LIT	no
+661	signed numeric literal	LIT	no
+662	sign	LIT	no
+663	unsigned numeric literal	LIT	no
+664	exact numeric literal	LIT	no
+665	exact number suffix	LIT	no
+666	unsigned decimal in scientific notation	LIT	no
+667	mantissa	LIT	no
+668	exponent	LIT	no
+669	unsigned decimal in common notation	LIT	no
+670	unsigned integer	F	yes
+671	signed decimal integer	LIT	no
+672	unsigned decimal integer	F	yes
+673	unsigned hexadecimal integer	F	yes
+674	unsigned octal integer	F	yes
+675	unsigned binary integer	F	yes
+676	approximate numeric literal	LIT	no
+677	approximate number suffix	LIT	no
+678	temporal literal	LIT	no
+679	date literal	LIT	no
+680	time literal	LIT	no
+681	datetime literal	LIT	no
+682	date string	LIT	no
+683	time string	LIT	no
+684	datetime string	LIT	no
+685	time zone string	LIT	no
+686	SQL-datetime literal	LIT	no
+687	duration literal	LIT	no
+688	duration string	LIT	no
+689	iso8601 years and months	LIT	no
+690	iso8601 years	LIT	no
+691	iso8601 months	LIT	no
+692	iso8601 days	LIT	no
+693	iso8601 days and time	LIT	no
+694	iso8601 hours	LIT	no
+695	iso8601 minutes	LIT	no
+696	iso8601 seconds	LIT	no
+697	iso8601 sint	LIT	no
+698	iso8601 uint	LIT	no
+699	SQL-interval literal	LIT	no
+700	null literal	LIT	no
+701	list literal	LIT	no
+702	record literal	LIT	no
+703	token	F	no
+704	non-delimiter token	F	no
+705	identifier	F	yes
+706	separated identifier	F	yes
+707	non-delimited identifier	F	no
+708	regular identifier	F	yes
+709	extended identifier	F	yes
+710	delimited identifier	F	yes
+711	identifier start	F	yes
+712	identifier extend	F	yes
+713	substituted parameter reference	REF	yes
+714	general parameter reference	F	no
+715	keyword	F	no
+716	reserved word	F	no
+717	pre-reserved word	F	no
+718	non-reserved word	F	no
+719	multiset alternation operator	F	no
+720	delimiter token	F	no
+721	bracket right arrow	F	yes
+722	bracket tilde right arrow	F	no
+723	concatenation operator	F	no
+724	double colon	F	yes
+725	double dollar sign	F	yes
+726	double minus sign	F	no
+727	double period	F	yes
+728	greater than operator	F	no
+729	greater than or equals operator	F	no
+730	left arrow	F	yes
+731	left arrow tilde	F	no
+732	left arrow bracket	F	yes
+733	left arrow tilde bracket	F	no
+734	left minus right	F	no
+735	left minus slash	F	no
+736	left tilde slash	F	no
+737	less than operator	F	no
+738	less than or equals operator	F	no
+739	minus left bracket	F	yes
+740	minus slash	F	no
+741	not equals operator	F	no
+742	right arrow	F	yes
+743	right bracket minus	F	yes
+744	right bracket tilde	F	yes
+745	right double arrow	F	yes
+746	slash minus	F	no
+747	slash minus right	F	no
+748	slash tilde	F	no
+749	slash tilde right	F	no
+750	tilde left bracket	F	yes
+751	tilde right arrow	F	no
+752	tilde slash	F	no
+753	double solidus	F	no
+754	separator	F	no
+755	whitespace	F	no
+756	truncating whitespace	F	no
+757	bidirectional control character	F	no
+758	comment	F	no
+759	simple comment	F	no
+760	simple comment introducer	F	no
+761	simple comment character	F	no
+762	bracketed comment	F	no
+763	bracketed comment introducer	F	no
+764	bracketed comment terminator	F	no
+765	bracketed comment contents	F	no
+766	newline	F	no
+767	edge synonym	EDGE	yes
+768	edges synonym	F	no
+769	node synonym	NODE	yes
+770	implies	F	yes
+771	GQL terminal character	F	no
+772	GQL language character	F	no
+773	simple Latin letter	F	no
+774	simple Latin lower-case letter	F	no
+775	simple Latin upper-case letter	F	no
+776	hex digit	F	yes
+777	digit	F	yes
+778	standard digit	F	yes
+779	octal digit	F	yes
+780	binary digit	F	yes
+781	other digit	F	yes
+782	GQL special character	F	no
+783	space	F	no
+784	ampersand	F	yes
+785	asterisk	F	no
+786	colon	F	yes
+787	comma	F	yes
+788	commercial at	F	yes
+789	dollar sign	F	no
+790	double quote	F	yes
+791	equals operator	F	no
+792	exclamation mark	F	no
+793	right angle bracket	F	yes
+794	grave accent	F	yes
+795	left brace	F	yes
+796	left bracket	F	yes
+797	left paren	F	yes
+798	left angle bracket	F	yes
+799	minus sign	F	no
+800	percent	F	no
+801	period	F	yes
+802	plus sign	F	no
+803	question mark	F	no
+804	quote	F	no
+805	reverse solidus	F	no
+806	right brace	F	yes
+807	right bracket	F	yes
+808	right paren	F	yes
+809	solidus	F	yes
+810	tilde	F	yes
+811	underscore	F	yes
+812	vertical bar	F	yes
+813	other language character	F	no
