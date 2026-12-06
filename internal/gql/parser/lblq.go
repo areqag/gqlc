@@ -193,12 +193,6 @@ func (p *parser) parseElementVariableReference() (*ast.ElementVariableReference,
 	return &ast.ElementVariableReference{Pos: r.Pos, Reference: r}, nil
 }
 
-// atGraphPatternQuantifier reports whether the current token opens a <graph
-// pattern quantifier>.
-func (p *parser) atGraphPatternQuantifier() bool {
-	return p.atSymbol("*") || p.atSymbol("+") || p.atSymbol("{")
-}
-
 // parseGraphPatternQuantifier parses a <graph pattern quantifier>: *, +, a
 // <fixed quantifier> or a <general quantifier>. A brace holding one integer
 // and nothing else is the fixed one.
