@@ -124,3 +124,26 @@ func TestGraphTypeOpenings(t *testing.T) {
 		})
 	}
 }
+
+// TestOpeningWord pins how ErrUnsupportedStatement names a statement: by the
+// word at its first token, read rune by rune, so a non-ASCII letter does not
+// cut the word short (bd gqlc-ie2fj.3.1), or by its first character when no
+// word starts there.
+func TestOpeningWord(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		off  int
+		want string
+	}{
+		{"RETURN 1", 0, "RETURN"},
+		{"x RETURN_2 y", 2, "RETURN_2"},
+		{"naïve x", 0, "naïve"},
+		{"Ωmega(", 0, "Ωmega"},
+		{"(x)", 0, "("},
+		{"é", 0, "é"},
+		{"", 0, ""},
+		{"x", 5, ""},
+	} {
+		require.Equal(t, tc.want, gql.OpeningWord([]byte(tc.src), tc.off), "%q at %d", tc.src, tc.off)
+	}
+}

@@ -337,3 +337,23 @@ func TestLoaderReportsTheReferencedFilesOwnErrors(t *testing.T) {
 	_, err := gql.NewLoader(fsys).Load("root.gql")
 	require.ErrorIs(t, err, gql.ErrLikeGraphSource)
 }
+
+// TestLoaderNamesTheReferenceAsWritten pins the reference text the Loader's
+// COPY OF diagnostics carry: the source span the author wrote, not a
+// re-spelling of the lowered reference. CURRENT_SCHEMA/gt and ./gt lower to
+// the same one-segment reference as a bare gt, so a re-spelling printed all
+// three as `gt` (bd gqlc-ie2fj.3.1). The span runs from the reference's first
+// token to its name, so a comment inside it stays and the source after it
+// does not.
+func TestLoaderNamesTheReferenceAsWritten(t *testing.T) {
+	for _, ref := range []string{
+		"gt", "./gt", "CURRENT_SCHEMA/gt", "/gt", "/a/b/gt", "../s/gt", "CURRENT_SCHEMA /* c */ / gt",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			fsys := fstest.MapFS{"x/root.gql": file(copyOf("Copied", ref) + "\n-- trailing\n")}
+			_, err := gql.NewLoader(fsys).Load("x/root.gql")
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "COPY OF "+ref+": ")
+		})
+	}
+}

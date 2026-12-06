@@ -157,14 +157,19 @@ func (lw *lowering) unsupported(n ast.Node) error {
 }
 
 // openingWord is the word that starts at off in src, or its first character
-// when no word does.
+// when no word does. It reads runes, not bytes, so a word with a non-ASCII
+// letter in it is one word (bd gqlc-ie2fj.3.1).
 func openingWord(src []byte, off int) string {
 	if off < 0 || off >= len(src) {
 		return ""
 	}
 	end := off
-	for end < len(src) && (src[end] == '_' || unicode.IsLetter(rune(src[end])) || unicode.IsDigit(rune(src[end]))) {
-		end++
+	for end < len(src) {
+		r, w := utf8.DecodeRune(src[end:])
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			break
+		}
+		end += w
 	}
 	if end == off {
 		_, w := utf8.DecodeRune(src[off:])
@@ -252,9 +257,8 @@ func (lw *lowering) statement(st ast.Statement) error {
 			if err := lw.createGraph(s); err != nil {
 				return err
 			}
-		case *ast.CallCatalogModifyingProcedureStatement:
-			return lw.unsupported(s)
 		default:
+			// A CALL of a catalog-modifying procedure among them.
 			return lw.unsupported(s)
 		}
 	}
@@ -323,7 +327,7 @@ func (lw *lowering) graphTypeSource(src *ast.GraphTypeSource) error {
 		p := src.Like.Position()
 		return fmt.Errorf("%w: LIKE at %d:%d", ErrLikeGraphSource, p.Line, p.Column-1)
 	case src.Copy != nil:
-		ref, err := lowerCopyOfISO(src.Copy)
+		ref, err := lowerCopyOf(src.Copy, lw.src)
 		if err != nil {
 			return err
 		}
