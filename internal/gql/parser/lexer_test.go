@@ -4,8 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
@@ -150,10 +148,10 @@ func TestLexicalProductions(t *testing.T) {
 		for _, c := range cases {
 			lx := newLexer([]byte(c.src))
 			got := lx.next()
-			require.NoError(t, got.err, "<%s> %q", prod, c.src)
+			mustNoError(t, got.err, "<%s> %q", prod, c.src)
 			got.pos = ast.Pos{}
-			require.Equal(t, c.want, got, "<%s> %q", prod, c.src)
-			require.Equal(t, tokEOF, lx.next().kind, "<%s> %q is one token", prod, c.src)
+			mustEqual(t, c.want, got, "<%s> %q", prod, c.src)
+			mustEqual(t, tokEOF, lx.next().kind, "<%s> %q is one token", prod, c.src)
 		}
 	}
 }
@@ -191,7 +189,7 @@ func TestLexerSplitsLongestFirst(t *testing.T) {
 				got = append(got, tk.text)
 			}
 		}
-		require.Equal(t, want, got, "%q", src)
+		mustEqual(t, want, got, "%q", src)
 	}
 }
 
@@ -201,7 +199,7 @@ func TestLexerSeparators(t *testing.T) {
 	for _, tk := range toks[:len(toks)-1] {
 		got = append(got, tk.text)
 	}
-	require.Equal(t, []string{"a", "b", "c", "d", "e"}, got)
+	mustEqual(t, []string{"a", "b", "c", "d", "e"}, got)
 }
 
 // TestLexerPositions pins line and column: both count from 1, a column counts
@@ -219,18 +217,18 @@ func TestLexerPositions(t *testing.T) {
 	for _, tk := range toks {
 		got = append(got, tk.pos)
 	}
-	require.Equal(t, want, got)
+	mustEqual(t, want, got)
 }
 
 func TestLexerKeepsCase(t *testing.T) {
-	require.Equal(t, "CrEaTe", lex("CrEaTe")[0].text)
+	mustEqual(t, "CrEaTe", lex("CrEaTe")[0].text)
 }
 
 func TestLexerParameters(t *testing.T) {
 	toks := lex("$x $$`a b` $\"q\"")
-	require.Equal(t, token{kind: tokGeneralParameter, pos: ast.Pos{Line: 1, Column: 1}, text: "$x", value: "x", form: ast.ExtendedIdentifier}, toks[0])
-	require.Equal(t, token{kind: tokSubstitutedParameter, pos: ast.Pos{Offset: 3, Line: 1, Column: 4}, text: "$$`a b`", value: "a b", form: ast.AccentQuotedIdentifier}, toks[1])
-	require.Equal(t, token{kind: tokGeneralParameter, pos: ast.Pos{Offset: 11, Line: 1, Column: 12}, text: `$"q"`, value: "q", form: ast.DoubleQuotedIdentifier}, toks[2])
+	mustEqual(t, token{kind: tokGeneralParameter, pos: ast.Pos{Line: 1, Column: 1}, text: "$x", value: "x", form: ast.ExtendedIdentifier}, toks[0])
+	mustEqual(t, token{kind: tokSubstitutedParameter, pos: ast.Pos{Offset: 3, Line: 1, Column: 4}, text: "$$`a b`", value: "a b", form: ast.AccentQuotedIdentifier}, toks[1])
+	mustEqual(t, token{kind: tokGeneralParameter, pos: ast.Pos{Offset: 11, Line: 1, Column: 12}, text: `$"q"`, value: "q", form: ast.DoubleQuotedIdentifier}, toks[2])
 }
 
 func TestLexerEscapes(t *testing.T) {
@@ -247,8 +245,8 @@ func TestLexerEscapes(t *testing.T) {
 		`"\u1234\u5678\u9abc"`: "\u1234\u5678\u9abc",
 	} {
 		toks := lex(src)
-		require.Equal(t, tokDelimited, toks[0].kind, "%q: %v", src, toks[0].err)
-		require.Equal(t, want, toks[0].value, "%q", src)
+		mustEqual(t, tokDelimited, toks[0].kind, "%q: %v", src, toks[0].err)
+		mustEqual(t, want, toks[0].value, "%q", src)
 	}
 }
 
@@ -266,8 +264,6 @@ func TestLexerErrors(t *testing.T) {
 		{`"\u12"`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\u"`, nil},
 		{`"\uzzzz"`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\u"`, nil},
 		{`"\`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\"`, nil},
-		{`@"x"`, `1:1: syntax error: @-prefixed delimited identifier: what its contents denote is not settled by the ISO BNF: found "@\""`, ErrNoEscapeIdentifier},
-		{"x @`y`", "1:3: syntax error: @-prefixed delimited identifier: what its contents denote is not settled by the ISO BNF: found \"@`\"", ErrNoEscapeIdentifier},
 		{"\"open\nx\"", `1:1: syntax error: delimited identifier is not closed on its line: found "\""`, nil},
 		{"`open", "1:1: syntax error: delimited identifier is not closed on its line: found \"`\"", nil},
 		{"a /* never", `1:3: syntax error: bracketed comment is not closed: found "/*"`, nil},
@@ -289,12 +285,12 @@ func TestLexerErrors(t *testing.T) {
 	} {
 		toks := lex(c.src)
 		last := toks[len(toks)-1]
-		require.Equal(t, tokError, last.kind, "%q", c.src)
-		require.EqualError(t, last.err, c.err, "%q", c.src)
+		mustEqual(t, tokError, last.kind, "%q", c.src)
+		mustErrorText(t, last.err, c.err, "%q", c.src)
 		var se *SyntaxError
-		require.ErrorAs(t, last.err, &se)
+		mustErrorAs(t, last.err, &se)
 		if c.is != nil {
-			require.ErrorIs(t, last.err, c.is, "%q", c.src)
+			mustErrorIs(t, last.err, c.is, "%q", c.src)
 		}
 	}
 }
@@ -303,22 +299,22 @@ func TestLexerErrors(t *testing.T) {
 // read: the lexer reports end of input from then on.
 func TestLexerStopsAtItsFirstError(t *testing.T) {
 	lx := newLexer([]byte("# b"))
-	require.Equal(t, tokError, lx.next().kind)
-	require.Equal(t, tokEOF, lx.next().kind)
-	require.Equal(t, tokEOF, lx.next().kind)
+	mustEqual(t, tokError, lx.next().kind)
+	mustEqual(t, tokEOF, lx.next().kind)
+	mustEqual(t, tokEOF, lx.next().kind)
 }
 
 func TestTokenDescribe(t *testing.T) {
-	require.Equal(t, "end of input", token{kind: tokEOF}.describe())
-	require.Equal(t, `"GRAPH"`, word("GRAPH").describe())
-	require.Equal(t, `"]->"`, sym("]->").describe())
-	require.Equal(t, `"\"a\"\"b\""`, dq(`"a""b"`, `a"b`).describe())
+	mustEqual(t, "end of input", token{kind: tokEOF}.describe())
+	mustEqual(t, `"GRAPH"`, word("GRAPH").describe())
+	mustEqual(t, `"]->"`, sym("]->").describe())
+	mustEqual(t, `"\"a\"\"b\""`, dq(`"a""b"`, `a"b`).describe())
 }
 
 func TestUnescapeIsNotReachedShort(t *testing.T) {
 	_, n, err := unescape([]byte(`\`))
-	require.ErrorIs(t, err, errBadEscape)
-	require.Equal(t, 1, n)
+	mustErrorIs(t, err, errBadEscape)
+	mustEqual(t, 1, n)
 }
 
 func TestLexerNumericLiterals(t *testing.T) {
@@ -337,9 +333,9 @@ func TestLexerNumericLiterals(t *testing.T) {
 		"0x1F":      integer("0x1F", ast.Hexadecimal),
 	} {
 		toks := lex(src)
-		require.Len(t, toks, 2, "%q: %v", src, toks[0].err)
+		mustLen(t, toks, 2, "%q: %v", src, toks[0].err)
 		toks[0].pos = ast.Pos{}
-		require.Equal(t, want, toks[0], "%q", src)
+		mustEqual(t, want, toks[0], "%q", src)
 	}
 	for src, want := range map[string][]string{
 		"1..2":  {"1", "..", "2"},
@@ -353,7 +349,7 @@ func TestLexerNumericLiterals(t *testing.T) {
 				got = append(got, tk.text)
 			}
 		}
-		require.Equal(t, want, got, "%q", src)
+		mustEqual(t, want, got, "%q", src)
 	}
 }
 
@@ -369,9 +365,9 @@ func TestLexerStringLiterals(t *testing.T) {
 		"X'' /* c */ ''": {kind: tokByteString, text: "X'' /* c */ ''"},
 	} {
 		toks := lex(src)
-		require.Len(t, toks, 2, "%q: %v", src, toks[0].err)
+		mustLen(t, toks, 2, "%q: %v", src, toks[0].err)
 		toks[0].pos = ast.Pos{}
-		require.Equal(t, want, toks[0], "%q", src)
+		mustEqual(t, want, toks[0], "%q", src)
 	}
 	// A byte string's next part needs a separator, and only a quote continues
 	// it.
@@ -379,7 +375,7 @@ func TestLexerStringLiterals(t *testing.T) {
 	for _, tk := range lex("X'00' x X'00''ab'") {
 		got = append(got, tk.text)
 	}
-	require.Equal(t, []string{"X'00'", "x", "X'00'", "'ab'", ""}, got)
+	mustEqual(t, []string{"X'00'", "x", "X'00'", "'ab'", ""}, got)
 	for src, want := range map[string]string{
 		"'open":     `1:1: syntax error: string literal is not closed on its line: found "'"`,
 		"'a\nb'":    `1:1: syntax error: string literal is not closed on its line: found "'"`,
@@ -388,7 +384,7 @@ func TestLexerStringLiterals(t *testing.T) {
 		"X'00' 'ab": `1:7: syntax error: string literal is not closed on its line: found "'"`,
 	} {
 		toks := lex(src)
-		require.EqualError(t, toks[len(toks)-1].err, want, "%q", src)
+		mustErrorText(t, toks[len(toks)-1].err, want, "%q", src)
 	}
 }
 
@@ -489,26 +485,44 @@ func TestLexerReadings(t *testing.T) {
 		if r.pin != "TestLexerReadings" {
 			continue
 		}
-		require.NotEmpty(t, lexerReadings[r.production], "<%s> has a reading and no case that pins it", r.production)
+		mustNotEmpty(t, lexerReadings[r.production], "<%s> has a reading and no case that pins it", r.production)
 	}
 	for prod, cases := range lexerReadings {
-		require.True(t, slices.ContainsFunc(readings, func(r reading) bool { return r.production == prod }), "<%s> is pinned but has no reading", prod)
+		mustTrue(t, slices.ContainsFunc(readings, func(r reading) bool { return r.production == prod }), "<%s> is pinned but has no reading", prod)
 		for _, c := range cases {
 			toks := lex(c.src)
 			last := toks[len(toks)-1]
 			if c.err != "" {
-				require.EqualError(t, last.err, c.err, "<%s> %q", prod, c.src)
+				mustErrorText(t, last.err, c.err, "<%s> %q", prod, c.src)
 				continue
 			}
-			require.NoError(t, last.err, "<%s> %q", prod, c.src)
+			mustNoError(t, last.err, "<%s> %q", prod, c.src)
 			toks = toks[:len(toks)-1]
 			for i := range toks {
 				if i < len(c.pos) {
-					require.Equal(t, c.pos[i], toks[i].pos, "<%s> %q token %d", prod, c.src, i)
+					mustEqual(t, c.pos[i], toks[i].pos, "<%s> %q token %d", prod, c.src, i)
 				}
 				toks[i].pos = ast.Pos{}
 			}
-			require.Equal(t, c.toks, toks, "<%s> %q", prod, c.src)
+			mustEqual(t, c.toks, toks, "<%s> %q", prod, c.src)
 		}
 	}
+}
+
+// TestLexerNoEscape holds that a <no escape> before any quote lexes: the
+// sequence after it is read without escapes, and the token says so.
+func TestLexerNoEscape(t *testing.T) {
+	for src, want := range map[string]token{
+		`@"a\b"`:  {kind: tokDelimited, text: `@"a\b"`, value: `a\b`, form: ast.DoubleQuotedIdentifier, noEscape: true},
+		`@"a""b"`: {kind: tokDelimited, text: `@"a""b"`, value: `a"b`, form: ast.DoubleQuotedIdentifier, noEscape: true},
+		"@`a\\`":  {kind: tokDelimited, text: "@`a\\`", value: `a\`, form: ast.AccentQuotedIdentifier, noEscape: true},
+		`"a\tb"`:  {kind: tokDelimited, text: `"a\tb"`, value: "a\tb", form: ast.DoubleQuotedIdentifier},
+	} {
+		toks := lex(src)
+		mustLen(t, toks, 2, "%q: %v", src, toks[0].err)
+		toks[0].pos = ast.Pos{}
+		mustEqual(t, want, toks[0], "%q", src)
+	}
+	toks := lex(`x @"a`)
+	mustErrorText(t, toks[len(toks)-1].err, `1:4: syntax error: delimited identifier is not closed on its line: found "\""`)
 }

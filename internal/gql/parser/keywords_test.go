@@ -2,8 +2,6 @@ package parser
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 // nonReservedWords are ISO's <non-reserved word>s, from the BNF, and gqlc's
@@ -23,26 +21,26 @@ var nonReservedWords = []string{
 }
 
 func TestReservedWords(t *testing.T) {
-	require.Len(t, reservedWords, 262, "ISO's reserved and pre-reserved words")
-	require.Len(t, nonReservedWords, 50, "ISO's 48 non-reserved words, and UUID and VECTOR")
+	mustLen(t, reservedWords, 262, "ISO's reserved and pre-reserved words")
+	mustLen(t, nonReservedWords, 50, "ISO's 48 non-reserved words, and UUID and VECTOR")
 	for w := range reservedWords {
-		require.Equal(t, asciiUpper(w), w, "reserved words are kept in upper case")
+		mustEqual(t, asciiUpper(w), w, "reserved words are kept in upper case")
 	}
 	for _, w := range nonReservedWords {
-		require.False(t, isReserved(w), "%s is non-reserved", w)
+		mustFalse(t, isReserved(w), "%s is non-reserved", w)
 	}
 	for _, w := range []string{"match", "Match", "CREATE", "abstract", "element_id"} {
-		require.True(t, isReserved(w), "%s", w)
+		mustTrue(t, isReserved(w), "%s", w)
 	}
 	for _, w := range []string{"graph", "\u017fchema", "creat", "CREATED", ""} {
-		require.False(t, isReserved(w), "%q", w)
+		mustFalse(t, isReserved(w), "%q", w)
 	}
 }
 
 func TestASCIIUpper(t *testing.T) {
-	require.Equal(t, "MATCH", asciiUpper("match"))
-	require.Equal(t, "\u017fCHEMA", asciiUpper("\u017fchema"), "only ASCII letters change")
-	require.Equal(t, "\u00e4B", asciiUpper("\u00e4b"))
-	require.Equal(t, "X1_", asciiUpper("x1_"))
-	require.Equal(t, "ABC", asciiUpper("ABC"))
+	mustEqual(t, "MATCH", asciiUpper("match"))
+	mustEqual(t, "\u017fCHEMA", asciiUpper("\u017fchema"), "only ASCII letters change")
+	mustEqual(t, "\u00e4B", asciiUpper("\u00e4b"))
+	mustEqual(t, "X1_", asciiUpper("x1_"))
+	mustEqual(t, "ABC", asciiUpper("ABC"))
 }

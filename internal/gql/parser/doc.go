@@ -57,21 +57,34 @@
 //   - value expressions (expr.go): see below.
 //
 // The lexer (lexer.go) reads every token of the grammar: words, delimited
-// identifiers, parameters, every ISO symbol, integers, and the other numeric,
-// character string and byte string literals. It only finds where a literal
-// ends: area LIT reads a literal's structure from the token's text.
+// sequences, parameters, every ISO symbol, integers, and the other numeric,
+// character string and byte string literals. Where a literal ends it learns
+// from scanning functions in area LIT's file (lit.go); area LIT reads a
+// literal's structure from the token's text. A <no escape> before any quote
+// lexes, @"a" as well as @'a': the token says so, and the identifier
+// productions refuse one (ErrNoEscapeIdentifier).
 //
-// Bounds need nothing from a parse function. The cursor counts brackets and
-// path separators as it consumes them, and the first token that breaks
-// MaxDepth or MaxPathLength becomes the parse's error; the cursor then reports
-// end of input, so the running production fails and ParseProgram returns the
-// bound's error in place of that failure. Lexical errors reach the parse the
-// same way, when the parser arrives at them. Recursion that nests without a
-// bracket calls descend, as the expression engine's prefix operators do.
+// Lexical errors reach the parse when the parser arrives at them: the cursor
+// then reports end of input, so the running production fails and ParseProgram
+// returns the lexical error in place of that failure.
+//
+// The bounds are the productions' to apply, because only a production knows
+// what a token is. A production that opens a bracket opens it with
+// openBracket and closes it with closeBracket, which count it towards
+// MaxDepth, and recursion the grammar opens without a bracket counts itself
+// with descend and ascend. A path production starts a pathRun and passes it
+// each separator it consumes, which counts towards MaxPathLength. The cursor
+// counts nothing: < is a comparison as often as a bracket, and / a division as
+// often as a separator (review findings 1 and 2, PR #3187).
 //
 // Tests use testProduction (helpers_test.go): a table of source text and
 // either the golden tree, as ast.Dump prints it, or the exact error text, whose
-// line:col pins the position.
+// line:col pins the position. A row may expect its own area's ErrUnimplemented
+// but not another area's, which would go red when that area lands. A row whose
+// parse runs on into another area names the stubs it may stop at in pending,
+// at their positions, and states its eventual result: testProduction accepts a
+// pending stop only while its production is absent (productionCase). So every
+// area's tests hold in any landing order.
 //
 // # Value expressions
 //
@@ -79,16 +92,26 @@
 // production, which recursive descent cannot follow. expr.go reads them by
 // precedence climbing instead: expression(bp) reads a value expression whose
 // operators bind at least as tightly as bp, loosest first: OR XOR, AND, NOT,
-// the IS tests, comparison, ||, infix + -, * /, the signs, and postfix forms
-// such as a property reference. The engine owns the operators and builds
-// ast.BinaryExpression and ast.UnaryExpression for them.
+// the truth test, the predicates (comparison and the IS forms), ||, infix +
+// -, * /, the signs, and postfix forms such as a property reference. The
+// engine owns the operators and builds ast.BinaryExpression and
+// ast.UnaryExpression for them.
+//
+// It follows ISO's levels, not a generic precedence table: NOT applies only at
+// <boolean factor> and a sign only at <factor>, each once, so NOT NOT a and a
+// + NOT b are errors; a comparison does not associate; and each postfix form
+// states the loosest operand it takes, so a + b IS NULL is an error. Two kinds
+// of ISO restriction are not a matter of level, and the engine does not yet
+// refuse them: a numeric expression standing as a boolean operand (NOT a + b),
+// and || mixed with + or * without parentheses (bd gqlc-ie2fj.2.14).
 //
 // The primaries and the postfix forms belong to the expression areas. An area
 // adds one by calling registerPrimary or registerPostfix from an init function
 // in its own source file, naming the ISO production it reads, so no list is
 // shared between areas. Rules must not overlap: the first that matches is
 // taken. An area's production at one level, such as <numeric value
-// expression>, is expression at that level.
+// expression>, is expression at that level. A primary that nests, such as a
+// parenthesised expression, counts its bracket with openBracket.
 //
 // # Areas
 //
@@ -110,8 +133,8 @@
 //	VCON   gqlc-ie2fj.2.8
 //
 // Area F's files are doc.go, errors.go, expr.go, keywords.go, lexer.go,
-// names.go, options.go and parser.go, with foundation_test.go and the other
-// test files that are not an area's.
+// names.go, options.go, parser.go and readings.go, with foundation_test.go and
+// the other test files that are not an area's.
 //
 // The foundation laid every area's files down as stubs, generated from ISO's
 // BNF and the partition. A stub parse function exists for each production that
@@ -139,6 +162,16 @@
 //     file calls unimplemented with its name. Area F's lexical productions count
 //     as implemented by the lexer when lexicalProductions in lexer_test.go has a
 //     case for them.
+//   - A production whose text lies inside one token, such as <exponent> or
+//     <escaped tab>, is implemented as a lexical function, a plain function or
+//     lexer method rather than a parse method. It counts when registered with
+//     registerLexical from an init function in its owner's source file, naming
+//     the function, which lives in the owner's source or in area F's, and a
+//     Test function that pins it (readings.go). F's unescape decodes every
+//     <escaped character>, for identifiers and strings alike: area LIT
+//     registers its escape productions against it rather than writing a second
+//     decoder. Area F's own token productions count through lexicalProductions
+//     in lexer_test.go instead.
 //   - The 23 productions whose ISO body defers to the Syntax Rules
 //     (isobnf.ProseOnly), prose gqlc has not bought, count differently: one is
 //     implemented when its reading, gqlc's own decision (ADR 0049), is
@@ -155,8 +188,11 @@
 //     calling file's area owns. To reach another area's production, call its
 //     parse function, which reports itself unimplemented until written.
 //
+// The gate's rules are one function, checkGate, and TestGateRules gives each
+// rule a synthetic violator, so none can pass over nothing.
+//
 // To fill in an area: replace the stubs in its source file, add a parse
-// function per production, register its expression rules and its readings if
-// it has any, add its tests to its test file, run the gate, and set the ratchet
-// to the count the gate prints.
+// function per production, register its expression rules, readings and
+// lexical functions if it has any, add its tests to its test file, run the
+// gate, and set the ratchet to the count the gate prints.
 package parser

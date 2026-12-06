@@ -1,9 +1,10 @@
 package parser
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
@@ -11,50 +12,50 @@ import (
 func mustParser(t *testing.T, src string, opts ...Option) *parser {
 	t.Helper()
 	p, err := newParser([]byte(src), opts)
-	require.NoError(t, err)
+	mustNoError(t, err)
 	return p
 }
 
 func TestCursorLookahead(t *testing.T) {
 	p := mustParser(t, "create ( graph")
-	require.True(t, p.atKeyword("CREATE"), "keywords match in any case")
-	require.False(t, p.atKeyword("CREAT"))
-	require.True(t, p.peekSymbol(1, "("))
-	require.False(t, p.peekSymbol(1, ")"))
-	require.True(t, p.peekKeyword(2, "GRAPH"))
-	require.Equal(t, tokEOF, p.peek(3).kind)
-	require.Equal(t, ast.Pos{Offset: 0, Line: 1, Column: 1}, p.pos(), "looking ahead consumes nothing")
+	mustTrue(t, p.atKeyword("CREATE"), "keywords match in any case")
+	mustFalse(t, p.atKeyword("CREAT"))
+	mustTrue(t, p.peekSymbol(1, "("))
+	mustFalse(t, p.peekSymbol(1, ")"))
+	mustTrue(t, p.peekKeyword(2, "GRAPH"))
+	mustEqual(t, tokEOF, p.peek(3).kind)
+	mustEqual(t, ast.Pos{Offset: 0, Line: 1, Column: 1}, p.pos(), "looking ahead consumes nothing")
 }
 
 func TestCursorAcceptAndExpect(t *testing.T) {
 	p := mustParser(t, "NOT NULL ( ) x")
-	require.False(t, p.acceptKeyword("NULL"))
-	require.False(t, p.acceptSymbol("("))
+	mustFalse(t, p.acceptKeyword("NULL"))
+	mustFalse(t, p.acceptSymbol("("))
 	tk, err := p.expectKeywords("NOT", "NULL")
-	require.NoError(t, err)
-	require.Equal(t, 1, tk.pos.Column, "expectKeywords returns the first keyword")
-	require.True(t, p.acceptSymbol("("))
+	mustNoError(t, err)
+	mustEqual(t, 1, tk.pos.Column, "expectKeywords returns the first keyword")
+	mustTrue(t, p.acceptSymbol("("))
 	_, err = p.expectKeyword("Y")
-	require.EqualError(t, err, `1:12: syntax error: found ")", expected Y`)
+	mustErrorText(t, err, `1:12: syntax error: found ")", expected Y`)
 	tk, err = p.expectSymbol(")")
-	require.NoError(t, err)
-	require.Equal(t, 12, tk.pos.Column)
+	mustNoError(t, err)
+	mustEqual(t, 12, tk.pos.Column)
 	_, err = p.expectSymbol(";")
-	require.EqualError(t, err, `1:14: syntax error: found "x", expected ";"`)
-	require.True(t, p.acceptKeyword("X"))
-	require.True(t, p.atEOF())
-	require.Equal(t, tokEOF, p.next().kind, "next never consumes end of input")
-	require.Equal(t, "x", p.prev.text)
+	mustErrorText(t, err, `1:14: syntax error: found "x", expected ";"`)
+	mustTrue(t, p.acceptKeyword("X"))
+	mustTrue(t, p.atEOF())
+	mustEqual(t, tokEOF, p.next().kind, "next never consumes end of input")
+	mustEqual(t, "x", p.prev.text)
 	_, err = p.expectKeywords("A", "B")
-	require.EqualError(t, err, `1:15: syntax error: found end of input, expected A`)
+	mustErrorText(t, err, `1:15: syntax error: found end of input, expected A`)
 }
 
 func TestUnexpectedAhead(t *testing.T) {
 	p := mustParser(t, "a b #")
-	require.EqualError(t, p.unexpectedAhead(1, "C"), `1:3: syntax error: found "b", expected C`)
-	require.EqualError(t, p.unexpectedAhead(2, "C"), `1:5: syntax error: character cannot begin a token: found "#"`,
+	mustErrorText(t, p.unexpectedAhead(1, "C"), `1:3: syntax error: found "b", expected C`)
+	mustErrorText(t, p.unexpectedAhead(2, "C"), `1:5: syntax error: character cannot begin a token: found "#"`,
 		"a lexical error ahead is the first error in the input")
-	require.NoError(t, p.err, "looking at an error ahead does not reach it")
+	mustNoError(t, p.err, "looking at an error ahead does not reach it")
 }
 
 // TestStickyLexicalError holds that a lexical error becomes the parse's error
@@ -62,75 +63,195 @@ func TestUnexpectedAhead(t *testing.T) {
 func TestStickyLexicalError(t *testing.T) {
 	p := mustParser(t, "a #")
 	p.next()
-	require.True(t, p.atEOF())
-	require.EqualError(t, p.finish(p.unexpected("B")), `1:3: syntax error: character cannot begin a token: found "#"`)
-	require.NoError(t, mustParser(t, "a").finish(nil))
+	mustTrue(t, p.atEOF())
+	mustErrorText(t, p.finish(p.unexpected("B")), `1:3: syntax error: character cannot begin a token: found "#"`)
+	mustNoError(t, mustParser(t, "a").finish(nil))
 }
 
+// TestMaxDepth holds openBracket and closeBracket to MaxDepth: a production
+// counts the brackets it opens, and nothing else counts.
 func TestMaxDepth(t *testing.T) {
-	p := mustParser(t, "( [ { < -[ ~[ <-[ ]-> ]~ ]- > } ] )", MaxDepth(7))
-	for !p.atEOF() {
-		p.next()
+	p := mustParser(t, "( -[ <~[ ]~> ]-> )", MaxDepth(3))
+	for _, sym := range []string{"(", "-[", "<~["} {
+		err := p.openBracket(sym)
+		mustNoError(t, err, "%s", sym)
 	}
-	require.NoError(t, p.finish(nil), "seven brackets fit a bound of seven")
-	require.Equal(t, 0, p.depth, "each closer closes")
+	mustEqual(t, 3, p.depth)
+	for _, sym := range []string{"]~>", "]->", ")"} {
+		err := p.closeBracket(sym)
+		mustNoError(t, err, "%s", sym)
+	}
+	mustEqual(t, 0, p.depth, "each closer gives its level back")
+	mustTrue(t, p.atEOF())
 
 	p = mustParser(t, "(((", MaxDepth(2))
-	for !p.atEOF() {
-		p.next()
-	}
-	err := p.finish(nil)
-	require.ErrorIs(t, err, ErrTooDeep)
-	require.EqualError(t, err, `1:3: syntax error: brackets nested too deep: found "("`)
+	err := p.openBracket("(")
+	mustNoError(t, err)
+	err = p.openBracket("(")
+	mustNoError(t, err)
+	err = p.openBracket("(")
+	mustErrorIs(t, err, ErrTooDeep)
+	mustErrorText(t, err, `1:3: syntax error: brackets nested too deep: found "("`)
+
+	p = mustParser(t, "[", MaxDepth(2))
+	err = p.openBracket("(")
+	mustErrorText(t, err, `1:1: syntax error: found "[", expected "("`)
+	mustEqual(t, 0, p.depth, "a bracket not found is not counted")
+	err = p.closeBracket(")")
+	mustErrorText(t, err, `1:1: syntax error: found "[", expected ")"`)
 }
 
-func TestMaxPathLength(t *testing.T) {
-	p := mustParser(t, "/a/b/c x /d", MaxPathLength(3))
-	for !p.atEOF() {
-		p.next()
-	}
-	require.NoError(t, p.finish(nil), "a token that is not a separator ends the run")
+// TestMaxDepthRegressions are review finding 1's cases (PR #3187): the cursor
+// once counted < and > as brackets, which the expression engine reads as
+// comparison operators.
+func TestMaxDepthRegressions(t *testing.T) {
+	withRules(t, testPrimaries, testPostfixes)
+	// Each > once gave a level back, so 5000 comparisons bought 5000 levels of
+	// recursion past the bound: the 129th bracket must still fail.
+	head := strings.Repeat("a > b OR ", 5000)
+	src := head + strings.Repeat("(", 5000) + "a" + strings.Repeat(")", 5000)
+	p := mustParser(t, src)
+	_, err := parseExpression(p)
+	mustErrorIs(t, p.finish(err), ErrTooDeep)
+	mustErrorText(t, p.finish(err), fmt.Sprintf(`1:%d: syntax error: brackets nested too deep: found "("`, len(head)+DefaultMaxDepth+1))
 
-	p = mustParser(t, "../a/b", MaxPathLength(2))
-	for !p.atEOF() {
+	// Each < once took a level, so 200 comparisons were refused as too deep.
+	p = mustParser(t, strings.Repeat("a < b OR ", 200)+"a")
+	_, err = parseExpression(p)
+	mustNoError(t, p.finish(err))
+	mustTrue(t, p.atEOF())
+
+	// The bound itself, through the engine: DefaultMaxDepth brackets fit.
+	p = mustParser(t, strings.Repeat("(", DefaultMaxDepth)+"a"+strings.Repeat(")", DefaultMaxDepth))
+	_, err = parseExpression(p)
+	mustNoError(t, p.finish(err))
+	mustEqual(t, 0, p.depth)
+}
+
+// TestMaxPathLength holds pathRun to MaxPathLength: a path production counts
+// the separators it consumes, and nothing else counts.
+func TestMaxPathLength(t *testing.T) {
+	p := mustParser(t, "/a/b/c", MaxPathLength(2))
+	run := p.newPathRun()
+	for i, want := range []string{"", "", `1:5: syntax error: path has too many segments: found "/"`} {
+		sep := p.next()
+		err := run.separator(sep)
 		p.next()
+		if want == "" {
+			mustNoError(t, err, "separator %d", i)
+			continue
+		}
+		mustErrorIs(t, err, ErrPathTooLong)
+		mustErrorText(t, err, want)
 	}
-	err := p.finish(nil)
-	require.ErrorIs(t, err, ErrPathTooLong)
-	require.EqualError(t, err, `1:5: syntax error: path has too many segments: found "/"`)
+	mustEqual(t, 0, p.newPathRun().separators, "each path counts from zero")
+}
+
+// TestMaxPathLengthRegressions are review finding 2's cases (PR #3187): the
+// cursor once counted every / and . as a path separator, so a long division
+// was refused as a long path.
+func TestMaxPathLengthRegressions(t *testing.T) {
+	withRules(t, testPrimaries, testPostfixes)
+	src := "a" + strings.Repeat(" / a", DefaultMaxPathLength+1)
+	p := mustParser(t, src)
+	_, err := parseExpression(p)
+	mustNoError(t, p.finish(err), "%d divisions", DefaultMaxPathLength+1)
+	mustTrue(t, p.atEOF())
 }
 
 func TestOptions(t *testing.T) {
 	_, err := ParseProgram([]byte("COMMIT"), MaxDepth(0))
-	require.EqualError(t, err, "parser: MaxDepth(0): the bound must be at least 1")
+	mustErrorText(t, err, "parser: MaxDepth(0): the bound must be at least 1")
 	_, err = ParseProgram([]byte("COMMIT"), MaxPathLength(-1))
-	require.EqualError(t, err, "parser: MaxPathLength(-1): the bound must be at least 1")
+	mustErrorText(t, err, "parser: MaxPathLength(-1): the bound must be at least 1")
 	p := mustParser(t, "")
-	require.Equal(t, DefaultMaxDepth, p.cfg.maxDepth)
-	require.Equal(t, DefaultMaxPathLength, p.cfg.maxPathLength)
+	mustEqual(t, DefaultMaxDepth, p.cfg.maxDepth)
+	mustEqual(t, DefaultMaxPathLength, p.cfg.maxPathLength)
 }
 
 func TestParseProgram(t *testing.T) {
 	prog, err := ParseProgram([]byte("ROLLBACK"))
-	require.NoError(t, err)
-	require.Equal(t, "GQLProgram @1:1\n  Activity: TransactionActivity @1:1\n    End: RollbackCommand @1:1\n", ast.Dump(prog))
+	mustNoError(t, err)
+	mustEqual(t, "GQLProgram @1:1\n  Activity: TransactionActivity @1:1\n    End: RollbackCommand @1:1\n", ast.Dump(prog))
 	prog, err = ParseProgram([]byte("CREATE SCHEMA /s"))
-	require.Nil(t, prog)
+	mustNil(t, prog)
 	var u ErrUnimplemented
-	require.ErrorAs(t, err, &u)
-	require.Equal(t, "create schema statement", u.Production)
+	mustErrorAs(t, err, &u)
+	mustEqual(t, "create schema statement", u.Production)
 }
 
 func TestWiden(t *testing.T) {
 	s, err := widen[ast.EndTransactionCommand](&ast.CommitCommand{}, nil)
-	require.NoError(t, err)
-	require.IsType(t, &ast.CommitCommand{}, s)
+	mustNoError(t, err)
+	_, isCommit := s.(*ast.CommitCommand)
+	mustTrue(t, isCommit)
 	s, err = widen[ast.EndTransactionCommand]((*ast.CommitCommand)(nil), ErrTooDeep)
-	require.ErrorIs(t, err, ErrTooDeep)
-	require.Nil(t, s, "a failed parse is a nil interface, not a nil pointer in one")
-	require.Panics(t, func() {
+	mustErrorIs(t, err, ErrTooDeep)
+	mustNil(t, s, "a failed parse is a nil interface, not a nil pointer in one")
+	mustPanic(t, func() {
 		if _, err := widen[ast.EndTransactionCommand](&ast.SessionCloseCommand{}, nil); err != nil {
 			t.Error(err)
 		}
 	})
+}
+
+// TestCallerArea holds callerArea to the stem rule: this file is parser's,
+// which area F owns.
+func TestCallerArea(t *testing.T) {
+	mustEqual(t, "F", callerArea(t))
+}
+
+// TestRowProblem is the negative control of testProduction's refusals.
+func TestRowProblem(t *testing.T) {
+	owner := map[string]string{"own": "A", "other": "B"}
+	stub := func(p string) string { return "1:3: ISO production <" + p + "> is not implemented" }
+	for _, c := range []struct {
+		row  productionCase
+		want string
+	}{
+		{productionCase{want: "X"}, ""},
+		{productionCase{err: stub("own")}, ""},
+		{productionCase{err: stub("other")}, "the row expects area B's stub <other>"},
+		{productionCase{}, "set exactly one of want and err"},
+		{productionCase{want: "X", err: "e"}, "set exactly one of want and err"},
+		{productionCase{err: "e", errAt: "1:1"}, "errAt goes with pending"},
+		{productionCase{pending: []string{stub("other")}}, ""},
+		{productionCase{pending: []string{stub("other")}, want: "X", errAt: "1:1"}, "set at most one"},
+		{productionCase{pending: []string{"1:1: syntax error"}}, "is not an ErrUnimplemented's text"},
+	} {
+		got := rowProblem("A", owner, c.row)
+		if c.want == "" {
+			mustEqual(t, "", got, "%+v", c.row)
+			continue
+		}
+		mustContain(t, got, c.want, "%+v", c.row)
+	}
+}
+
+// TestAcrossAreasProblem is the negative control of the pending form: a stop
+// is accepted while its production is absent, and never once it lands.
+func TestAcrossAreasProblem(t *testing.T) {
+	stop := ErrUnimplemented{Production: "value type", Pos: ast.Pos{Line: 1, Column: 4}}
+	row := productionCase{pending: []string{stop.Error()}, err: `1:9: syntax error: found "x"`}
+	absent := func(string) bool { return true }
+	landed := func(string) bool { return false }
+	n := &ast.Identifier{Pos: ast.Pos{Line: 1, Column: 1}, Name: "a", Form: ast.RegularIdentifier}
+	eventual := &SyntaxError{Pos: ast.Pos{Line: 1, Column: 9}, Found: `"x"`}
+
+	mustEqual(t, "", acrossAreasProblem(row, nil, stop, absent), "a named stop, still absent")
+	mustContain(t, acrossAreasProblem(row, nil, stop, landed), "is implemented now")
+	other := ErrUnimplemented{Production: "typed", Pos: ast.Pos{Line: 1, Column: 2}}
+	mustContain(t, acrossAreasProblem(row, nil, other, absent), "does not name in pending")
+	mustEqual(t, "", acrossAreasProblem(row, nil, eventual, landed), "the eventual error")
+	mustContain(t, acrossAreasProblem(row, nil, errors.New("other"), landed), "eventual error")
+
+	at := productionCase{pending: row.pending, errAt: "1:9"}
+	mustEqual(t, "", acrossAreasProblem(at, nil, eventual, landed))
+	mustContain(t, acrossAreasProblem(at, nil, &SyntaxError{Pos: ast.Pos{Line: 1, Column: 8}}, landed), "want a syntax error at 1:9")
+
+	ok := productionCase{pending: row.pending, want: "Identifier @1:1\n"}
+	mustEqual(t, "", acrossAreasProblem(ok, n, nil, landed), "want is a prefix")
+	mustContain(t, acrossAreasProblem(ok, n, eventual, landed), "want the parse to succeed")
+	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
+	mustEqual(t, "", acrossAreasProblem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
 }

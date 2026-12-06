@@ -22,26 +22,20 @@ const DefaultMaxDepth = 128
 // carries 5 (measured 2026-11-04 at b03688e5).
 const DefaultMaxPathLength = 32
 
-// MaxDepth bounds bracket nesting: a bracket that opens more than n deep fails
-// the parse with a *SyntaxError carrying ErrTooDeep, at the bracket. The
-// brackets counted are ( [ { and the angle brackets < >, and the compound
-// tokens that open or close an arc: -[ ~[ <-[ and ]- ]~ ]->. n must be at
-// least 1.
-//
-// The bound is applied as the parser consumes each bracket, so it holds for
-// every production without any production having to ask for it.
+// MaxDepth bounds nesting: a bracket that opens more than n deep fails the
+// parse with a *SyntaxError carrying ErrTooDeep, at the bracket. A bracket is
+// what a production opens and closes as one, such as ( ) or -[ ]->: each
+// production counts the brackets it opens (openBracket, descend), so a < that
+// is a comparison operator is not one. n must be at least 1.
 func MaxDepth(n int) Option {
 	return func(c *config) { c.maxDepth = n }
 }
 
 // MaxPathLength bounds paths: a separator that takes a path past n separators
 // fails the parse with a *SyntaxError carrying ErrPathTooLong, at the
-// separator. A path is a run of names joined by / . or .., as in /a/b/c or
-// a.b.c; separators count within a run that never has two non-separators in a
-// row, the same rule the schema parser's pre-scan applies. n must be at least
-// 1.
-//
-// Like MaxDepth, the bound is applied as the parser consumes each token.
+// separator. A path is what a path production reads, such as /a/b/c in an
+// <absolute directory path>: each path production counts its separators
+// (pathRun), so a division a / b is not one. n must be at least 1.
 func MaxPathLength(n int) Option {
 	return func(c *config) { c.maxPathLength = n }
 }

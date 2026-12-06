@@ -26,11 +26,14 @@ func (p *parser) parseRegularIdentifier() (*ast.Identifier, error) {
 }
 
 // parseDelimitedIdentifier parses a <delimited identifier>. The lexer has
-// decoded it already.
+// decoded it already. One after a <no escape> it refuses (ErrNoEscapeIdentifier).
 func (p *parser) parseDelimitedIdentifier() (*ast.Identifier, error) {
 	t := p.tok()
 	if t.kind != tokDelimited {
 		return nil, p.unexpected(production("delimited identifier"))
+	}
+	if t.noEscape {
+		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrNoEscapeIdentifier}
 	}
 	p.next()
 	return &ast.Identifier{Pos: t.pos, Name: t.value, Form: t.form}, nil

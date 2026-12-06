@@ -25,8 +25,12 @@ const (
 	// <regular identifier> unless it is a reserved word, and a keyword wherever
 	// the grammar names it.
 	tokWord
-	// tokDelimited is a <delimited identifier>; value is its decoded name and
-	// form says which quote delimited it.
+	// tokDelimited is a <double quoted character sequence> or an <accent quoted
+	// character sequence>: a <delimited identifier>, or a double-quoted
+	// <character string literal>, which the grammar tells apart. value is what
+	// it denotes, form says which quote delimited it, and noEscape says whether
+	// a <no escape> preceded it, in which case its reverse solidi are ordinary
+	// characters and value keeps them.
 	tokDelimited
 	// tokInteger is an <unsigned integer>, in base.
 	tokInteger
@@ -63,6 +67,8 @@ type token struct {
 	form  ast.IdentifierForm
 	base  ast.IntegerBase
 	err   error
+	// noEscape marks a tokDelimited after a <no escape>.
+	noEscape bool
 }
 
 // describe renders t for SyntaxError.Found.
@@ -198,7 +204,7 @@ func (lx *lexer) token(start ast.Pos, r rune) token {
 	case r == '\'':
 		return lx.quoted(start, true)
 	case r == '"' || r == '`':
-		return lx.delimited(start, start)
+		return lx.delimited(start, start, true)
 	case r == '@':
 		return lx.commercialAt(start)
 	case r == '$':
@@ -208,7 +214,10 @@ func (lx *lexer) token(start ast.Pos, r rune) token {
 }
 
 // commercialAt reads an @: a symbol on its own, but a <no escape> before a
-// quote, which the lexer refuses (ErrNoEscapeIdentifier).
+// quote. The quoted sequence after it is then read without escapes, whichever
+// quote opens it: the grammar decides whether it is a string literal or a
+// delimited identifier, and the identifier productions refuse it
+// (ErrNoEscapeIdentifier).
 func (lx *lexer) commercialAt(start ast.Pos) token {
 	q := lx.peekByte(1)
 	if q == '\'' {
@@ -216,7 +225,8 @@ func (lx *lexer) commercialAt(start ast.Pos) token {
 		return lx.quoted(start, false)
 	}
 	if q == '"' || q == '`' {
-		return lx.fail(start, strconv.Quote(string(lx.src[lx.off:lx.off+2])), ErrNoEscapeIdentifier)
+		lx.advanceBytes(1)
+		return lx.delimited(start, lx.pos(), false)
 	}
 	lx.advanceBytes(1)
 	return token{kind: tokSymbol, pos: start, text: "@"}
@@ -308,77 +318,8 @@ func (lx *lexer) word(start ast.Pos) token {
 	return token{kind: tokWord, pos: start, text: string(lx.src[from:lx.off])}
 }
 
-// quoted scans a single-quoted <character string literal> whose opening quote
-// is at the cursor; start is earlier when an @ precedes it. With escapes, a
-// reverse solidus takes the character after it along, so \' does not close
-// the literal; without, after @, it does not. Either way a doubled quote stands
-// for one and a line break is not allowed. The lexer only finds the literal's
-// end: area LIT decodes it.
-func (lx *lexer) quoted(start ast.Pos, escapes bool) token {
-	quote := lx.pos()
-	lx.advanceBytes(1)
-	for {
-		r, w := lx.peekRune()
-		switch {
-		case w == 0 || isLineBreak(r):
-			return lx.fail(quote, `"'"`, errUnterminatedString)
-		case r == utf8.RuneError && w == 1:
-			t, _ := lx.failBadByte(r, w)
-			return t
-		case r == '\'' && lx.peekByte(1) == '\'':
-			lx.advanceBytes(2)
-		case r == '\'':
-			lx.advanceBytes(1)
-			return token{kind: tokString, pos: start, text: string(lx.src[start.Offset:lx.off])}
-		default:
-			lx.stringCharacter(r, w, escapes)
-		}
-	}
-}
-
-// stringCharacter moves past the character r, w bytes long, in a quoted
-// literal. With escapes, a reverse solidus takes the character after it along,
-// unless that is a line break, a byte that is not UTF-8 or the end of input,
-// which the literal then fails on.
-func (lx *lexer) stringCharacter(r rune, w int, escapes bool) {
-	lx.advance(r, w)
-	if r != '\\' || !escapes {
-		return
-	}
-	if r, w := lx.peekRune(); w > 0 && !isLineBreak(r) && (r != utf8.RuneError || w > 1) {
-		lx.advance(r, w)
-	}
-}
-
 // isLineBreak reports whether r ends a line.
 func isLineBreak(r rune) bool { return r == '\n' || r == '\r' }
-
-// byteString scans a <byte string literal>, whose X has been read: a quoted
-// part, then any number of further quoted parts, each after a separator. The
-// lexer only finds the literal's end; area LIT checks its hex digits.
-func (lx *lexer) byteString(start ast.Pos) token {
-	for {
-		quote := lx.pos()
-		lx.advanceBytes(1)
-		for lx.peekByte(0) != '\'' {
-			r, w := lx.peekRune()
-			if w == 0 || isLineBreak(r) {
-				return lx.fail(quote, `"'"`, errUnterminatedString)
-			}
-			if t, failed := lx.failBadByte(r, w); failed {
-				return t
-			}
-			lx.advance(r, w)
-		}
-		lx.advanceBytes(1)
-		end := lx.off
-		saved := *lx
-		if _, failed := lx.skipSeparators(); failed || lx.off == end || lx.peekByte(0) != '\'' {
-			*lx = saved
-			return token{kind: tokByteString, pos: start, text: string(lx.src[start.Offset:end])}
-		}
-	}
-}
 
 // extendWhile moves past runes while ok holds.
 func (lx *lexer) extendWhile(ok func(rune) bool) {
@@ -440,68 +381,6 @@ func (lx *lexer) prefixedBase() (ast.IntegerBase, func(byte) bool) {
 	return ast.Decimal, isDecimalDigit
 }
 
-// decimalTail reads what may follow a decimal literal's integer part, or open a
-// literal that starts with a period: a period and an optional fraction, an
-// exponent E with an optional sign, and a suffix M, F or D. It returns
-// tokNumber when it read any of them, and false when a fraction or an exponent
-// it started is malformed.
-func (lx *lexer) decimalTail() (tokenKind, bool) {
-	fraction, ok := lx.fraction()
-	if !ok {
-		return tokNumber, false
-	}
-	exponent, ok := lx.exponent()
-	if !ok {
-		return tokNumber, false
-	}
-	if lx.numberSuffix() || fraction || exponent {
-		return tokNumber, true
-	}
-	return tokInteger, true
-}
-
-// fraction reads a period and the digits after it, if any, and reports whether
-// it read a period and whether the digits are well formed. A period before
-// another is the .. symbol, not a fraction.
-func (lx *lexer) fraction() (read, ok bool) {
-	if lx.peekByte(0) != '.' || lx.peekByte(1) == '.' {
-		return false, true
-	}
-	lx.advanceBytes(1)
-	return true, !isDecimalDigit(lx.peekByte(0)) || lx.digitGroups(isDecimalDigit, false)
-}
-
-// exponent reads E, an optional sign and digits, and reports whether it read
-// one and whether its digits are well formed. An E without a digit after it is
-// left alone, for the suffix check to refuse.
-func (lx *lexer) exponent() (read, ok bool) {
-	if c := lx.peekByte(0); c != 'e' && c != 'E' {
-		return false, true
-	}
-	n := 1
-	if s := lx.peekByte(1); s == '+' || s == '-' {
-		n = 2
-	}
-	if !isDecimalDigit(lx.peekByte(n)) {
-		return false, true
-	}
-	lx.advanceBytes(n)
-	return true, lx.digitGroups(isDecimalDigit, false)
-}
-
-// numberSuffix reads an exact or approximate number suffix, M, F or D in either
-// case, when no identifier character follows it, and reports whether it did.
-func (lx *lexer) numberSuffix() bool {
-	if !strings.ContainsRune("mMfFdD", rune(lx.peekByte(0))) || lx.peekByte(0) == 0 {
-		return false
-	}
-	if r, w := utf8.DecodeRune(lx.src[lx.off+1:]); w > 0 && isIdentifierExtend(r) {
-		return false
-	}
-	lx.advanceBytes(1)
-	return true
-}
-
 // digitGroups reads { [ _ ] digit }..., where leadingUnderscore says whether
 // the first digit may have an underscore before it. It reports whether it read
 // at least one digit and ended on one.
@@ -543,7 +422,7 @@ func (lx *lexer) parameter(start ast.Pos) token {
 		name := string(lx.src[nameFrom:lx.off])
 		return token{kind: kind, pos: start, text: string(lx.src[from:lx.off]), value: name, form: ast.ExtendedIdentifier}
 	case r == '"' || r == '`':
-		t := lx.delimited(start, lx.pos())
+		t := lx.delimited(start, lx.pos(), true)
 		if t.kind == tokDelimited {
 			t.kind = kind
 		}
@@ -556,10 +435,12 @@ func (lx *lexer) parameter(start ast.Pos) token {
 // token starts at start, which is earlier when a $ or $$ precedes the quote.
 //
 // Between the quotes, a doubled delimiter stands for one, a reverse solidus
-// opens an escape, and a line break is not allowed. Only the identifier's own
-// delimiter doubles: the other quote is ordinary content. The escapes are \\
-// \' \" \` \t \b \n \r \f, \u with four hex digits and \U with six.
-func (lx *lexer) delimited(start, quote ast.Pos) token {
+// opens an escape when escapes is set, and a line break is not allowed. Only
+// the sequence's own delimiter doubles: the other quote is ordinary content.
+// The escapes are \\ \' \" \` \t \b \n \r \f, \u with four hex digits and \U
+// with six. Without escapes, after a <no escape>, a reverse solidus is an
+// ordinary character, as the <character representation> reading says.
+func (lx *lexer) delimited(start, quote ast.Pos, escapes bool) token {
 	delim := lx.peekByte(0)
 	form := ast.DoubleQuotedIdentifier
 	if delim == '`' {
@@ -578,8 +459,8 @@ func (lx *lexer) delimited(start, quote ast.Pos) token {
 			lx.advanceBytes(2)
 		case r == rune(delim):
 			lx.advanceBytes(1)
-			return token{kind: tokDelimited, pos: start, text: string(lx.src[start.Offset:lx.off]), value: name.String(), form: form}
-		case r == '\\':
+			return token{kind: tokDelimited, pos: start, text: string(lx.src[start.Offset:lx.off]), value: name.String(), form: form, noEscape: !escapes}
+		case r == '\\' && escapes:
 			if t, failed := lx.escape(&name); failed {
 				return t
 			}

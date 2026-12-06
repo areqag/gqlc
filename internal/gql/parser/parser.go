@@ -27,8 +27,8 @@ func ParseProgram(src []byte, opts ...Option) (*ast.GQLProgram, error) {
 	return prog, nil
 }
 
-// parser is the state of one parse: a cursor over the tokens, and the depth
-// and path accounting that enforce MaxDepth and MaxPathLength.
+// parser is the state of one parse: a cursor over the tokens, and the nesting
+// depth that enforces MaxDepth.
 //
 // Parse functions are methods named after the ISO production they implement,
 // parse then the production's name with each word capitalised (doc.go). Each
@@ -42,17 +42,14 @@ type parser struct {
 	buf []token
 	// prev is the last token consumed.
 	prev token
-	// err is the first lexical or bound error. Once it is set the cursor
-	// reports end of input, so whatever production is running fails, and
-	// finish returns err in place of that failure.
+	// err is the first lexical error. Once it is set the cursor reports end of
+	// input, so whatever production is running fails, and finish returns err in
+	// place of that failure.
 	err error
 
-	// depth is how many brackets are open.
+	// depth is how many levels of nesting the productions have opened
+	// (openBracket, descend).
 	depth int
-	// pathSeparators counts the separators of the path being read, and
-	// afterSeparator says whether the last token consumed was one.
-	pathSeparators int
-	afterSeparator bool
 }
 
 func newParser(src []byte, opts []Option) (*parser, error) {
@@ -63,8 +60,8 @@ func newParser(src []byte, opts []Option) (*parser, error) {
 	return &parser{lx: newLexer(src), cfg: cfg}, nil
 }
 
-// finish returns the error a parse ends with: the sticky lexical or bound error
-// when there is one, which is what made the running production fail, else err.
+// finish returns the error a parse ends with: the sticky lexical error when
+// there is one, which is what made the running production fail, else err.
 func (p *parser) finish(err error) error {
 	if p.err != nil {
 		return p.err
@@ -104,9 +101,8 @@ func (p *parser) fail(err error) {
 	}
 }
 
-// next consumes the current token and returns it. It keeps the bracket depth
-// and the path length, and records ErrTooDeep or ErrPathTooLong at the token
-// that breaks a bound. It never consumes end of input.
+// next consumes the current token and returns it. It never consumes end of
+// input.
 func (p *parser) next() token {
 	t := p.tok()
 	if t.kind == tokEOF {
@@ -114,41 +110,68 @@ func (p *parser) next() token {
 	}
 	p.buf = p.buf[1:]
 	p.prev = t
-	p.account(t)
 	return t
 }
 
-// Brackets and path separators, as MaxDepth and MaxPathLength count them.
-var (
-	openers    = map[string]bool{"(": true, "[": true, "{": true, "<": true, "-[": true, "~[": true, "<-[": true}
-	closers    = map[string]bool{")": true, "]": true, "}": true, ">": true, "]-": true, "]~": true, "]->": true}
-	separators = map[string]bool{"/": true, ".": true, "..": true}
-)
+// openBracket consumes the opening bracket sym, such as ( or -[, and counts
+// one level of nesting for MaxDepth, which closeBracket gives back. A node that
+// starts at the bracket takes p.pos() before the call. The
+// production that opens a bracket closes it: the cursor counts nothing, so a <
+// that is a comparison operator is never mistaken for one (bd gqlc-ie2fj.2.1,
+// review finding 1).
+func (p *parser) openBracket(sym string) error {
+	t, err := p.expectSymbol(sym)
+	if err != nil {
+		return err
+	}
+	return p.descend(t)
+}
 
-func (p *parser) account(t token) {
-	sep := t.kind == tokSymbol && separators[t.text]
-	switch {
-	case sep:
-		p.pathSeparators++
-		if p.pathSeparators > p.cfg.maxPathLength {
-			p.fail(&SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrPathTooLong})
-		}
-	case !p.afterSeparator:
-		p.pathSeparators = 0
+// closeBracket consumes the closing bracket sym of a bracket openBracket
+// opened, such as ) or ]->, and gives its level of nesting back.
+func (p *parser) closeBracket(sym string) error {
+	if _, err := p.expectSymbol(sym); err != nil {
+		return err
 	}
-	p.afterSeparator = sep
-	if t.kind != tokSymbol {
-		return
+	p.ascend()
+	return nil
+}
+
+// descend counts one level of nesting at t, for recursion the grammar opens
+// without a bracket, and fails with ErrTooDeep at t past MaxDepth. ascend
+// gives the level back.
+func (p *parser) descend(t token) error {
+	p.depth++
+	if p.depth > p.cfg.maxDepth {
+		return &SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrTooDeep}
 	}
-	switch {
-	case openers[t.text]:
-		p.depth++
-		if p.depth > p.cfg.maxDepth {
-			p.fail(&SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrTooDeep})
-		}
-	case closers[t.text]:
-		p.depth--
+	return nil
+}
+
+// ascend gives back a level of nesting descend counted.
+func (p *parser) ascend() { p.depth-- }
+
+// pathRun counts the separators of one path for MaxPathLength. A path
+// production, such as <absolute directory path>, starts one with newPathRun and
+// passes it each separator it consumes: only a path production counts, so a
+// division or a property reference is never mistaken for a path.
+type pathRun struct {
+	p          *parser
+	separators int
+}
+
+// newPathRun starts counting the separators of a path.
+func (p *parser) newPathRun() *pathRun { return &pathRun{p: p} }
+
+// separator counts the separator t, which the path production has consumed,
+// and fails with ErrPathTooLong at t when the path then has more separators
+// than MaxPathLength.
+func (r *pathRun) separator(t token) error {
+	r.separators++
+	if r.separators > r.p.cfg.maxPathLength {
+		return &SyntaxError{Pos: t.pos, Found: t.describe(), Err: ErrPathTooLong}
 	}
+	return nil
 }
 
 // atEOF reports whether the input is used up.

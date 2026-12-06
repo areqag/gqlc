@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	goast "go/ast"
 	goparser "go/parser"
@@ -13,9 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/chibidi-io/gqlc/internal/gql/isobnf"
 	ddlclosure "github.com/chibidi-io/gqlc/internal/schema/gql/isobnf"
@@ -25,6 +25,11 @@ import (
 // explains it to an area; this file is the mechanism, and the foundation owns
 // it. No area edits this file: each registers itself from its own test file,
 // and testdata/partition.tsv, which the foundation writes, says who owns what.
+//
+// The rules are one function, checkGate, over everything the gate judges.
+// TestISOProductionGate runs it over the package; TestGateRules runs it over a
+// synthetic package once compliant and once per rule with a single violator,
+// so that no rule can go green over nothing.
 
 // gateArea is one area's registration with the gate. Which productions an
 // area owns is not here: testdata/partition.tsv says, for all of them at once.
@@ -34,6 +39,8 @@ type gateArea struct {
 	// bead is the bead that writes the area.
 	bead string
 	// files are the source files the area owns; its parse functions live there.
+	// A test file belongs to the area that owns the source file of its stem:
+	// stmt_test.go to the owner of stmt.go.
 	files []string
 	// absentRatchet is the exact count of owned productions not implemented.
 	absentRatchet int
@@ -50,35 +57,52 @@ func registerArea(a gateArea) {
 	gateAreas[a.name] = a
 }
 
-// readPartition reads testdata/partition.tsv: which area owns each production.
-func readPartition(t *testing.T) map[string]string {
-	t.Helper()
+// loadPartition reads testdata/partition.tsv: which area owns each production.
+// A production listed twice is an error.
+func loadPartition() (map[string]string, error) {
 	f, err := os.Open(filepath.Join("testdata", "partition.tsv"))
-	require.NoError(t, err)
-	defer func() { require.NoError(t, f.Close()) }()
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() //nolint:errcheck // read-only
 	r := csv.NewReader(f)
 	r.Comma = '\t'
 	rows, err := r.ReadAll()
-	require.NoError(t, err)
-	require.NotEmpty(t, rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, errors.New("partition.tsv is empty")
+	}
 	col := map[string]int{}
 	for i, h := range rows[0] {
 		col[h] = i
 	}
-	require.Contains(t, col, "production")
-	require.Contains(t, col, "area")
+	pc, okP := col["production"]
+	ac, okA := col["area"]
+	if !okP || !okA {
+		return nil, errors.New("partition.tsv has no production or no area column")
+	}
 	owner := map[string]string{}
 	for _, row := range rows[1:] {
-		p := row[col["production"]]
-		require.NotContains(t, owner, p, "partition.tsv lists %q twice", p)
-		owner[p] = row[col["area"]]
+		if _, dup := owner[row[pc]]; dup {
+			return nil, fmt.Errorf("partition.tsv lists %q twice", row[pc])
+		}
+		owner[row[pc]] = row[ac]
 	}
+	return owner, nil
+}
+
+func readPartition(tb testing.TB) map[string]string {
+	tb.Helper()
+	owner, err := loadPartition()
+	mustNoError(tb, err)
 	return owner
 }
 
 // parseFuncName is the parse function a production's name gives: parse, then
-// each word capitalised (id as Go's initialism ID), with the spaces, hyphens, solidi and underscores
-// between words dropped.
+// each word capitalised (id as Go's initialism ID), with the spaces, hyphens,
+// solidi and underscores between words dropped.
 func parseFuncName(production string) string {
 	var b strings.Builder
 	b.WriteString("parse")
@@ -92,18 +116,21 @@ func parseFuncName(production string) string {
 }
 
 func TestParseFuncName(t *testing.T) {
-	require.Equal(t, "parseCreateGraphTypeStatement", parseFuncName("create graph type statement"))
-	require.Equal(t, "parseGQLProgram", parseFuncName("GQL-program"))
-	require.Equal(t, "parseLinearCatalogModifyingStatement", parseFuncName("linear catalog-modifying statement"))
-	require.Equal(t, "parseSourceDestinationPredicate", parseFuncName("source/destination predicate"))
-	require.Equal(t, "parseAllDifferentPredicate", parseFuncName("all_different predicate"))
-	require.Equal(t, "parseElementIDFunction", parseFuncName("element_id function"))
+	mustEqual(t, "parseCreateGraphTypeStatement", parseFuncName("create graph type statement"))
+	mustEqual(t, "parseGQLProgram", parseFuncName("GQL-program"))
+	mustEqual(t, "parseLinearCatalogModifyingStatement", parseFuncName("linear catalog-modifying statement"))
+	mustEqual(t, "parseSourceDestinationPredicate", parseFuncName("source/destination predicate"))
+	mustEqual(t, "parseAllDifferentPredicate", parseFuncName("all_different predicate"))
+	mustEqual(t, "parseElementIDFunction", parseFuncName("element_id function"))
 }
 
-// sourceFacts is what the gate reads off the package's non-test source.
+// sourceFacts is what the gate reads off the package's source.
 type sourceFacts struct {
 	// parseFuncs maps each parse function of parser to its file.
 	parseFuncs map[string]string
+	// funcs maps each other top-level function and method to its file, for
+	// the lexical functions areas register.
+	funcs map[string]string
 	// unimplemented maps each name passed to unimplemented, or set as an
 	// ErrUnimplemented's Production, to the files that pass it.
 	unimplemented map[string][]string
@@ -113,34 +140,49 @@ type sourceFacts struct {
 	tests map[string]bool
 }
 
-func readSource(t *testing.T) sourceFacts {
-	t.Helper()
+func newSourceFacts() sourceFacts {
+	return sourceFacts{
+		parseFuncs: map[string]string{}, funcs: map[string]string{},
+		unimplemented: map[string][]string{}, tests: map[string]bool{},
+	}
+}
+
+// loadSource reads the package's source files.
+func loadSource() (sourceFacts, error) {
 	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
-	facts := sourceFacts{parseFuncs: map[string]string{}, unimplemented: map[string][]string{}, tests: map[string]bool{}}
+	if err != nil {
+		return sourceFacts{}, err
+	}
+	facts := newSourceFacts()
 	fset := gotoken.NewFileSet()
 	for _, name := range files {
 		f, err := goparser.ParseFile(fset, name, nil, 0)
-		require.NoError(t, err)
-		if strings.HasSuffix(name, "_test.go") {
-			for _, d := range f.Decls {
-				if fn, ok := d.(*goast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
-					facts.tests[fn.Name.Name] = true
-				}
-			}
-			continue
+		if err != nil {
+			return sourceFacts{}, err
 		}
 		facts.read(fset, name, f)
 	}
-	return facts
+	return facts, nil
 }
 
+// read records what file says: its Test functions if it is a test file, else
+// its functions and the productions it reports unimplemented.
 func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
+	if strings.HasSuffix(file, "_test.go") {
+		for _, d := range f.Decls {
+			if fn, ok := d.(*goast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+				s.tests[fn.Name.Name] = true
+			}
+		}
+		return
+	}
 	goast.Inspect(f, func(n goast.Node) bool {
 		switch n := n.(type) {
 		case *goast.FuncDecl:
 			if n.Recv != nil && strings.HasPrefix(n.Name.Name, "parse") {
 				s.parseFuncs[n.Name.Name] = file
+			} else {
+				s.funcs[n.Name.Name] = file
 			}
 		case *goast.CallExpr:
 			if sel, ok := n.Fun.(*goast.SelectorExpr); ok && sel.Sel.Name == "unimplemented" && len(n.Args) == 1 {
@@ -186,116 +228,218 @@ func (s *sourceFacts) name(fset *gotoken.FileSet, file string, e goast.Expr) {
 	}
 }
 
-// TestISOProductionGate is the gate. Its subtests are its rules, in the order
-// doc.go states them.
-func TestISOProductionGate(t *testing.T) {
-	owner := readPartition(t)
-	require.ElementsMatch(t, isobnf.Productions, slices.Collect(maps.Keys(owner)),
-		"testdata/partition.tsv must name every ISO production once")
-	areas := slices.Sorted(maps.Keys(gateAreas))
-	partitioned := slices.Compact(slices.Sorted(maps.Values(owner)))
-	require.Equal(t, partitioned, areas, "every area in partition.tsv registers from its own test file, and only those")
+// gateInput is everything the gate judges.
+type gateInput struct {
+	productions []string
+	proseOnly   []string
+	owner       map[string]string
+	areas       map[string]gateArea
+	src         sourceFacts
+	readings    []reading
+	lexical     []lexicalFunction
+	// foundationLexical are the productions area F's lexer reads, with a case
+	// each in lexicalProductions (lexer_test.go).
+	foundationLexical []string
+}
 
-	src := readSource(t)
-	require.Empty(t, src.problems)
+// The gate's rules, as checkGate names its violations.
+const (
+	rulePartition      = "partition.tsv names every ISO production once"
+	ruleAreas          = "the registered areas are the partition's"
+	ruleLiteral        = "names passed to unimplemented are string literals"
+	ruleFuncName       = "parse functions are named after productions"
+	ruleFuncFile       = "a parse function lives in its production's area"
+	ruleFuncCollision  = "no two productions give one parse function name"
+	ruleUnimplFile     = "every source file belongs to an area"
+	ruleUnimplOwner    = "unimplemented names a production of the calling file's area"
+	ruleReadingProse   = "readings are of prose-only productions"
+	ruleReadingOnce    = "a production has one reading"
+	ruleReadingOwner   = "a reading is registered by its production's area"
+	ruleReadingSays    = "a reading states its decision"
+	ruleReadingPin     = "a reading's pin is a Test function"
+	ruleLexicalProse   = "lexical functions are not of prose-only productions"
+	ruleLexicalOnce    = "a production has one lexical function"
+	ruleLexicalOwner   = "a lexical function is registered by its production's area"
+	ruleLexicalFunc    = "a lexical function exists in its area's or area F's source"
+	ruleLexicalPin     = "a lexical function's pin is a Test function"
+	ruleFoundationLex  = "the lexer's own productions are area F's and not prose-only"
+	ruleAbsentRatchet  = "each area's absent count is its ratchet"
+	gateRuleCountTotal = 20 // the rules above; TestGateRules has a violator for each
+)
+
+type violation struct {
+	rule, msg string
+}
+
+// gateReport is what checkGate measured.
+type gateReport struct {
+	violations []violation
+	// absent is each area's absent productions, sorted.
+	absent map[string][]string
+}
+
+// checkGate applies every rule of the gate to in.
+func checkGate(in gateInput) gateReport {
+	var r gateReport
+	add := func(rule, format string, args ...any) {
+		r.violations = append(r.violations, violation{rule, fmt.Sprintf(format, args...)})
+	}
+	checkPartition(in, add)
+	checkParseFuncs(in, add)
+	checkUnimplemented(in, add)
+	checkReadings(in, add)
+	checkLexical(in, add)
+	r.absent = checkRatchets(in, add)
+	return r
+}
+
+type addFunc func(rule, format string, args ...any)
+
+func checkPartition(in gateInput, add addFunc) {
+	if !slices.Equal(slices.Sorted(maps.Keys(in.owner)), slices.Sorted(slices.Values(in.productions))) {
+		add(rulePartition, "testdata/partition.tsv must name every one of the %d ISO productions once; it names %d", len(in.productions), len(in.owner))
+	}
+	partitioned := slices.Compact(slices.Sorted(maps.Values(in.owner)))
+	if registered := slices.Sorted(maps.Keys(in.areas)); !slices.Equal(partitioned, registered) {
+		add(ruleAreas, "areas in partition.tsv: %v; registered from test files: %v", partitioned, registered)
+	}
+}
+
+func checkParseFuncs(in gateInput, add addFunc) {
+	for _, p := range in.src.problems {
+		add(ruleLiteral, "%s", p)
+	}
 	byFunc := map[string]string{}
-	for name := range owner {
+	for name := range in.owner {
 		f := parseFuncName(name)
-		require.NotContains(t, byFunc, f, "%q and %q give the same parse function name", name, byFunc[f])
+		if other, dup := byFunc[f]; dup {
+			add(ruleFuncCollision, "%q and %q both give %s", name, other, f)
+		}
 		byFunc[f] = name
 	}
+	for fn, file := range in.src.parseFuncs {
+		name, ok := byFunc[fn]
+		if !ok {
+			add(ruleFuncName, "%s: %s names no ISO production; parse functions are named after productions (doc.go)", file, fn)
+			continue
+		}
+		area := in.areas[in.owner[name]]
+		if !slices.Contains(area.files, file) {
+			add(ruleFuncFile, "%s: %s implements <%s>, which area %s owns, so it belongs in %v", file, fn, name, area.name, area.files)
+		}
+	}
+}
 
-	t.Run("parse functions are named after productions their file's area owns", func(t *testing.T) {
-		for fn, file := range src.parseFuncs {
-			name, ok := byFunc[fn]
-			if !assertf(t, ok, "%s: %s names no ISO production; parse functions are named after productions (doc.go)", file, fn) {
+func checkUnimplemented(in gateInput, add addFunc) {
+	for name, files := range in.src.unimplemented {
+		for _, file := range files {
+			area, ok := areaOfFile(in.areas, file)
+			if !ok {
+				add(ruleUnimplFile, "%s is a source file no area registers", file)
 				continue
 			}
-			area := gateAreas[owner[name]]
-			assertf(t, slices.Contains(area.files, file), "%s: %s implements <%s>, which area %s owns, so it belongs in %v", file, fn, name, area.name, area.files)
-		}
-	})
-
-	t.Run("names passed to unimplemented are productions the calling file's area owns", func(t *testing.T) {
-		for name, files := range src.unimplemented {
-			for _, file := range files {
-				area, ok := areaOfFile(file)
-				if !assertf(t, ok, "%s is a source file no area registers", file) {
-					continue
-				}
-				assertf(t, owner[name] == area,
-					"%s: unimplemented(%q): area %s does not own that production; call the owner's parse function instead (doc.go)", file, name, area)
+			if in.owner[name] != area {
+				add(ruleUnimplOwner, "%s: unimplemented(%q): area %s does not own that production; call the owner's parse function instead (doc.go)", file, name, area)
 			}
 		}
-	})
-
-	t.Run("readings are of prose-only productions, registered by their owners, and pinned", func(t *testing.T) {
-		seen := map[string]bool{}
-		for _, r := range readings {
-			assertf(t, slices.Contains(isobnf.ProseOnly, r.production),
-				"%s: a reading of <%s>, which does not defer to the Syntax Rules; transcribe its BNF instead", r.file, r.production)
-			assertf(t, !seen[r.production], "%s: <%s> has two readings", r.file, r.production)
-			seen[r.production] = true
-			area := gateAreas[owner[r.production]]
-			assertf(t, slices.Contains(area.files, r.file), "%s: a reading of <%s>, which area %s owns, so it belongs in %v", r.file, r.production, area.name, area.files)
-			assertf(t, strings.TrimSpace(r.decision) != "", "%s: the reading of <%s> states no decision", r.file, r.production)
-			assertf(t, src.tests[r.pin], "%s: the reading of <%s> is pinned by %q, which is no Test function of this package", r.file, r.production, r.pin)
-		}
-	})
-
-	t.Run("each area's absent count is its ratchet", func(t *testing.T) {
-		total, ddl := 0, 0
-		closure := map[string]bool{}
-		for _, p := range ddlclosure.DDLClosure {
-			closure[p] = true
-		}
-		for _, name := range areas {
-			a := gateAreas[name]
-			var absent []string
-			owns := 0
-			for p, o := range owner {
-				if o != name {
-					continue
-				}
-				owns++
-				if !implemented(src, p) {
-					absent = append(absent, p)
-					if closure[p] {
-						ddl++
-					}
-				}
-			}
-			sort.Strings(absent)
-			total += len(absent)
-			assertf(t, len(absent) == a.absentRatchet,
-				"area %s (bead %s): %d of its %d productions are absent, and its ratchet says %d. Set absentRatchet to %d in its test file. Absent: %s",
-				name, a.bead, len(absent), owns, a.absentRatchet, len(absent), strings.Join(absent, "; "))
-		}
-		t.Logf("ISO productions absent: %d of %d; of the graph-type DDL closure: %d of %d", total, len(owner), ddl, len(closure))
-	})
+	}
 }
 
-// implemented reports whether production p is implemented. A production that
-// defers to the Syntax Rules is implemented when its reading is registered
-// (readings.go), which the gate's readings rule holds to its owner and its pin.
-// Any other is implemented when its parse function exists and nothing reports
-// it unimplemented, or when the foundation's lexer reads it and lexer_test.go
-// has a case for it. A stub reports itself unimplemented, so it is absent.
-func implemented(src sourceFacts, p string) bool {
-	if slices.Contains(isobnf.ProseOnly, p) {
-		return slices.ContainsFunc(readings, func(r reading) bool { return r.production == p })
+func checkReadings(in gateInput, add addFunc) {
+	seen := map[string]bool{}
+	for _, r := range in.readings {
+		if !slices.Contains(in.proseOnly, r.production) {
+			add(ruleReadingProse, "%s: a reading of <%s>, which does not defer to the Syntax Rules; transcribe its BNF instead", r.file, r.production)
+		}
+		if seen[r.production] {
+			add(ruleReadingOnce, "%s: <%s> has two readings", r.file, r.production)
+		}
+		seen[r.production] = true
+		if area := in.areas[in.owner[r.production]]; !slices.Contains(area.files, r.file) {
+			add(ruleReadingOwner, "%s: a reading of <%s>, which area %s owns, so it belongs in %v", r.file, r.production, area.name, area.files)
+		}
+		if strings.TrimSpace(r.decision) == "" {
+			add(ruleReadingSays, "%s: the reading of <%s> states no decision", r.file, r.production)
+		}
+		if !in.src.tests[r.pin] {
+			add(ruleReadingPin, "%s: the reading of <%s> is pinned by %q, which is no Test function of this package", r.file, r.production, r.pin)
+		}
 	}
-	if len(src.unimplemented[p]) > 0 {
+}
+
+func checkLexical(in gateInput, add addFunc) {
+	seen := map[string]bool{}
+	foundation := in.areas["F"].files
+	for _, f := range in.lexical {
+		if slices.Contains(in.proseOnly, f.production) {
+			add(ruleLexicalProse, "%s: <%s> defers to the Syntax Rules, so it counts through a reading (readings.go)", f.file, f.production)
+		}
+		if seen[f.production] {
+			add(ruleLexicalOnce, "%s: <%s> has two lexical functions", f.file, f.production)
+		}
+		seen[f.production] = true
+		area := in.areas[in.owner[f.production]]
+		if !slices.Contains(area.files, f.file) {
+			add(ruleLexicalOwner, "%s: a lexical function of <%s>, which area %s owns, so it is registered from %v", f.file, f.production, area.name, area.files)
+		}
+		if file, ok := in.src.funcs[f.function]; !ok || (!slices.Contains(area.files, file) && !slices.Contains(foundation, file)) {
+			add(ruleLexicalFunc, "%s: <%s> names the function %s, which is not in area %s's source or area F's", f.file, f.production, f.function, area.name)
+		}
+		if !in.src.tests[f.pin] {
+			add(ruleLexicalPin, "%s: the lexical function of <%s> is pinned by %q, which is no Test function of this package", f.file, f.production, f.pin)
+		}
+	}
+	for _, p := range in.foundationLexical {
+		if in.owner[p] != "F" || slices.Contains(in.proseOnly, p) {
+			add(ruleFoundationLex, "lexicalProductions has <%s>, which is area %s's%s", p, in.owner[p],
+				map[bool]string{true: " and defers to the Syntax Rules", false: ""}[slices.Contains(in.proseOnly, p)])
+		}
+	}
+}
+
+func checkRatchets(in gateInput, add addFunc) map[string][]string {
+	absent := map[string][]string{}
+	for p, o := range in.owner {
+		if !implemented(in, p) {
+			absent[o] = append(absent[o], p)
+		}
+	}
+	for name, a := range in.areas {
+		sort.Strings(absent[name])
+		if n := len(absent[name]); n != a.absentRatchet {
+			add(ruleAbsentRatchet, "area %s (bead %s): %d of its productions are absent, and its ratchet says %d. Set absentRatchet to %d in its test file. Absent: %s",
+				name, a.bead, n, a.absentRatchet, n, strings.Join(absent[name], "; "))
+		}
+	}
+	return absent
+}
+
+// implemented reports whether production p is implemented.
+//
+//   - A production that defers to the Syntax Rules is implemented when its
+//     reading is registered (readings.go).
+//   - Any other is implemented when nothing reports it unimplemented, and its
+//     parse function exists, or a lexical function is registered for it, or
+//     the foundation's lexer reads it with a case in lexicalProductions.
+//
+// A stub reports itself unimplemented, so it is absent. The rules above hold
+// each registration to its owner and its pin.
+func implemented(in gateInput, p string) bool {
+	if slices.Contains(in.proseOnly, p) {
+		return slices.ContainsFunc(in.readings, func(r reading) bool { return r.production == p })
+	}
+	if len(in.src.unimplemented[p]) > 0 {
 		return false
 	}
-	if _, ok := src.parseFuncs[parseFuncName(p)]; ok {
+	if _, ok := in.src.parseFuncs[parseFuncName(p)]; ok {
 		return true
 	}
-	return len(lexicalProductions[p]) > 0
+	return slices.ContainsFunc(in.lexical, func(f lexicalFunction) bool { return f.production == p }) ||
+		slices.Contains(in.foundationLexical, p)
 }
 
-func areaOfFile(file string) (string, bool) {
-	for name, a := range gateAreas {
+func areaOfFile(areas map[string]gateArea, file string) (string, bool) {
+	for name, a := range areas {
 		if slices.Contains(a.files, file) {
 			return name, true
 		}
@@ -303,36 +447,267 @@ func areaOfFile(file string) (string, bool) {
 	return "", false
 }
 
-func assertf(t *testing.T, ok bool, format string, args ...any) bool {
-	t.Helper()
-	if !ok {
-		t.Errorf(format, args...)
+// loadGate gathers the package's gateInput once per test binary.
+var loadGate = sync.OnceValues(func() (gateInput, error) {
+	owner, err := loadPartition()
+	if err != nil {
+		return gateInput{}, err
 	}
-	return ok
+	src, err := loadSource()
+	if err != nil {
+		return gateInput{}, err
+	}
+	return gateInput{
+		productions: isobnf.Productions, proseOnly: isobnf.ProseOnly, owner: owner,
+		areas: gateAreas, src: src, readings: readings, lexical: lexicalFunctions,
+		foundationLexical: slices.Sorted(maps.Keys(lexicalProductions)),
+	}, nil
+})
+
+// TestISOProductionGate is the gate: checkGate over this package. Each
+// violation is reported under its rule.
+func TestISOProductionGate(t *testing.T) {
+	in, err := loadGate()
+	mustNoError(t, err)
+	report := checkGate(in)
+	for _, v := range report.violations {
+		t.Errorf("%s: %s", v.rule, v.msg)
+	}
+	closure := map[string]bool{}
+	for _, p := range ddlclosure.DDLClosure {
+		closure[p] = true
+	}
+	total, ddl := 0, 0
+	for _, ps := range report.absent {
+		total += len(ps)
+		for _, p := range ps {
+			if closure[p] {
+				ddl++
+			}
+		}
+	}
+	t.Logf("ISO productions absent: %d of %d; of the graph-type DDL closure: %d of %d", total, len(in.owner), ddl, len(closure))
+}
+
+// syntheticGate is a small compliant package for TestGateRules: areas A and B
+// and the foundation F, with one production implemented each way the gate
+// counts, and one absent.
+func syntheticGate() gateInput {
+	src := newSourceFacts()
+	src.parseFuncs["parseAlpha"] = "a.go"
+	src.parseFuncs["parseBetaStatement"] = "b.go"
+	src.parseFuncs["parseGamma"] = "b.go"
+	src.unimplemented["gamma"] = []string{"b.go"}
+	src.funcs["scanZeta"] = "a.go"
+	src.funcs["shared"] = "f.go"
+	src.tests["TestDelta"] = true
+	src.tests["TestZeta"] = true
+	return gateInput{
+		productions: []string{"alpha", "beta statement", "gamma", "delta", "epsilon", "zeta", "eta", "theta"},
+		proseOnly:   []string{"delta", "eta"},
+		owner: map[string]string{
+			"alpha": "A", "delta": "A", "zeta": "A", "theta": "A",
+			"beta statement": "B", "gamma": "B",
+			"epsilon": "F", "eta": "F",
+		},
+		areas: map[string]gateArea{
+			"A": {name: "A", files: []string{"a.go"}, absentRatchet: 0},
+			"B": {name: "B", files: []string{"b.go"}, absentRatchet: 1},
+			"F": {name: "F", files: []string{"f.go"}, absentRatchet: 0},
+		},
+		src: src,
+		readings: []reading{
+			{production: "delta", decision: "d", pin: "TestDelta", file: "a.go"},
+			{production: "eta", decision: "e", pin: "TestDelta", file: "f.go"},
+		},
+		lexical: []lexicalFunction{
+			{production: "zeta", function: "scanZeta", pin: "TestZeta", file: "a.go"},
+			{production: "theta", function: "shared", pin: "TestZeta", file: "a.go"},
+		},
+		foundationLexical: []string{"epsilon"},
+	}
+}
+
+// TestGateRules is the gate's negative control: the synthetic package passes
+// every rule, and each mutation breaks exactly the rules it names.
+func TestGateRules(t *testing.T) {
+	report := checkGate(syntheticGate())
+	mustEmpty(t, report.violations, "the synthetic package is compliant: %v", report.violations)
+	mustEqual(t, []string{"gamma"}, report.absent["B"])
+
+	covered := map[string]bool{}
+	for _, c := range []struct {
+		name   string
+		mutate func(*gateInput)
+		rules  []string
+	}{
+		{
+			"production missing from the partition", func(in *gateInput) { in.productions = append(in.productions, "kappa") },
+			[]string{rulePartition},
+		},
+		{
+			"area registered but not partitioned", func(in *gateInput) { in.areas["C"] = gateArea{name: "C", files: []string{"c.go"}} },
+			[]string{ruleAreas},
+		},
+		{
+			"unimplemented with a non-literal", func(in *gateInput) { in.src.problems = []string{"b.go:9: the production must be a string literal"} },
+			[]string{ruleLiteral},
+		},
+		{
+			"parse function naming no production", func(in *gateInput) { in.src.parseFuncs["parseNothing"] = "a.go" },
+			[]string{ruleFuncName},
+		},
+		{
+			"parse function in another area's file", func(in *gateInput) { in.src.parseFuncs["parseAlpha"] = "b.go" },
+			[]string{ruleFuncFile},
+		},
+		{"two productions, one parse function", func(in *gateInput) {
+			in.productions = append(in.productions, "alpha-")
+			in.owner["alpha-"] = "A"
+			in.areas["A"] = gateArea{name: "A", files: []string{"a.go"}, absentRatchet: 0}
+		}, []string{ruleFuncCollision}},
+		{
+			"unimplemented in a file no area owns", func(in *gateInput) { in.src.unimplemented["gamma"] = []string{"b.go", "z.go"} },
+			[]string{ruleUnimplFile},
+		},
+		{
+			"unimplemented naming another area's production", func(in *gateInput) { in.src.unimplemented["gamma"] = []string{"b.go", "a.go"} },
+			[]string{ruleUnimplOwner},
+		},
+		{"reading of a production with a BNF body", func(in *gateInput) {
+			in.readings = append(in.readings, reading{production: "alpha", decision: "x", pin: "TestDelta", file: "a.go"})
+		}, []string{ruleReadingProse}},
+		{
+			"two readings of one production", func(in *gateInput) { in.readings = append(in.readings, in.readings[0]) },
+			[]string{ruleReadingOnce},
+		},
+		{
+			"reading registered by another area", func(in *gateInput) { in.readings[0].file = "b.go" },
+			[]string{ruleReadingOwner},
+		},
+		{
+			"reading with no decision", func(in *gateInput) { in.readings[0].decision = " \t" },
+			[]string{ruleReadingSays},
+		},
+		{
+			"reading pinned by no test", func(in *gateInput) { in.readings[0].pin = "TestNone" },
+			[]string{ruleReadingPin},
+		},
+		{"lexical function of a prose-only production", func(in *gateInput) {
+			in.lexical = append(in.lexical, lexicalFunction{production: "delta", function: "scanZeta", pin: "TestZeta", file: "a.go"})
+		}, []string{ruleLexicalProse}},
+		{
+			"two lexical functions of one production", func(in *gateInput) { in.lexical = append(in.lexical, in.lexical[0]) },
+			[]string{ruleLexicalOnce},
+		},
+		{
+			"lexical function registered by another area", func(in *gateInput) { in.lexical[0].file = "b.go" },
+			[]string{ruleLexicalOwner},
+		},
+		{
+			"lexical function that does not exist", func(in *gateInput) { in.lexical[0].function = "scanNothing" },
+			[]string{ruleLexicalFunc},
+		},
+		{
+			"lexical function in a third area's file", func(in *gateInput) { in.src.funcs["scanZeta"] = "b.go" },
+			[]string{ruleLexicalFunc},
+		},
+		{
+			"lexical function pinned by no test", func(in *gateInput) { in.lexical[0].pin = "TestNone" },
+			[]string{ruleLexicalPin},
+		},
+		{
+			"lexer case for another area's production", func(in *gateInput) { in.foundationLexical = append(in.foundationLexical, "alpha") },
+			[]string{ruleFoundationLex},
+		},
+		{
+			"lexer case for a prose-only production", func(in *gateInput) { in.foundationLexical = append(in.foundationLexical, "eta") },
+			[]string{ruleFoundationLex},
+		},
+		{
+			"stub counted absent", func(in *gateInput) { in.src.unimplemented["alpha"] = []string{"a.go"} },
+			[]string{ruleAbsentRatchet},
+		},
+		{
+			"production with nothing registered", func(in *gateInput) { in.lexical = in.lexical[:1] },
+			[]string{ruleAbsentRatchet},
+		},
+		{
+			"ratchet off by one", func(in *gateInput) { in.areas["B"] = gateArea{name: "B", files: []string{"b.go"}, absentRatchet: 0} },
+			[]string{ruleAbsentRatchet},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := syntheticGate()
+			c.mutate(&in)
+			var got []string
+			for _, v := range checkGate(in).violations {
+				got = append(got, v.rule)
+			}
+			got = slices.Compact(slices.Sorted(slices.Values(got)))
+			mustEqual(t, c.rules, got, "rules broken")
+		})
+		for _, r := range c.rules {
+			covered[r] = true
+		}
+	}
+	mustLen(t, covered, gateRuleCountTotal, "every rule has a violator: %v", slices.Sorted(maps.Keys(covered)))
+}
+
+// TestSourceFactsRead holds the source reader to what the gate's rules
+// consume: parse functions, other functions, unimplemented names, non-literal
+// names, and Test functions.
+func TestSourceFactsRead(t *testing.T) {
+	fset := gotoken.NewFileSet()
+	parse := func(name, src string) *goast.File {
+		f, err := goparser.ParseFile(fset, name, src, 0)
+		mustNoError(t, err)
+		return f
+	}
+	s := newSourceFacts()
+	s.read(fset, "x.go", parse("x.go", `package parser
+func (p *parser) parseX() error { return p.unimplemented("x") }
+func (p *parser) parseY() error { n := "y"; return p.unimplemented(n) }
+func scanZ() {}
+func (lx *lexer) scanW() {}
+var _ = ErrUnimplemented{Production: "v"}
+`))
+	s.read(fset, "x_test.go", parse("x_test.go", `package parser
+func TestX(t *testing.T) {}
+func helper() {}
+`))
+	mustEqual(t, map[string]string{"parseX": "x.go", "parseY": "x.go"}, s.parseFuncs)
+	mustEqual(t, map[string]string{"scanZ": "x.go", "scanW": "x.go"}, s.funcs)
+	mustEqual(t, map[string][]string{"x": {"x.go"}, "v": {"x.go"}}, s.unimplemented)
+	mustLen(t, s.problems, 1)
+	mustContain(t, s.problems[0], "x.go:3:")
+	mustEqual(t, map[string]bool{"TestX": true}, s.tests)
+}
+
+// TestRegistrationsRecordTheirFile holds registerReadings and registerLexical
+// to the file that calls them, which the owner rules judge.
+func TestRegistrationsRecordTheirFile(t *testing.T) {
+	savedR, savedL := readings, lexicalFunctions
+	t.Cleanup(func() { readings, lexicalFunctions = savedR, savedL })
+	readings, lexicalFunctions = nil, nil
+	registerReadings(reading{production: "p"})
+	registerLexical(lexicalFunction{production: "q"})
+	mustEqual(t, "gate_test.go", readings[0].file)
+	mustEqual(t, "gate_test.go", lexicalFunctions[0].file)
 }
 
 // TestEveryAreaHasItsFiles holds the layout doc.go describes: each area's
-// source and test files exist here, and its node file in internal/gql/goast.
+// source and test files exist here, and its node file in internal/gql/ast.
 func TestEveryAreaHasItsFiles(t *testing.T) {
 	for name, a := range gateAreas {
 		if name == "F" {
 			continue
 		}
-		require.Len(t, a.files, 1, "area %s owns one source file", name)
+		mustLen(t, a.files, 1, "area %s owns one source file", name)
 		base := strings.TrimSuffix(a.files[0], ".go")
 		for _, f := range []string{a.files[0], base + "_test.go", filepath.Join("..", "ast", a.files[0])} {
 			_, err := os.Stat(f)
-			require.NoError(t, err, "area %s", name)
+			mustNoError(t, err, "area %s", name)
 		}
-	}
-}
-
-// TestLexicalProductionsAreTheFoundations holds lexicalProductions to the
-// productions area F owns: every other area's productions are parse functions.
-func TestLexicalProductionsAreTheFoundations(t *testing.T) {
-	owner := readPartition(t)
-	for p := range lexicalProductions {
-		require.Equal(t, "F", owner[p], "<%s>", p)
-		require.NotContains(t, isobnf.ProseOnly, p, "<%s> defers to the Syntax Rules: it counts through its reading, pinned in TestLexerReadings", p)
 	}
 }

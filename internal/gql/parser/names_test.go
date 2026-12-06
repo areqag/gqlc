@@ -226,3 +226,20 @@ func TestParseGeneralParameterReference(t *testing.T) {
 		{name: "substituted is not general", src: "$$p", err: `1:1: syntax error: found "$$p", expected <general parameter reference>`},
 	})
 }
+
+// TestNoEscapeIdentifier holds that the identifier productions refuse a
+// delimited identifier after a <no escape>, at its @.
+func TestNoEscapeIdentifier(t *testing.T) {
+	want := `1:3: syntax error: delimited identifier after a no escape (@): gqlc does not take one as a name: found "@\"a\""`
+	for name, parse := range map[string]func(*parser) (*ast.Identifier, error){
+		"identifier":           (*parser).parseIdentifier,
+		"delimited identifier": (*parser).parseDelimitedIdentifier,
+		"graph name":           (*parser).parseGraphName,
+		"delimited graph name": (*parser).parseDelimitedGraphName,
+	} {
+		p := mustParser(t, `  @"a"`)
+		_, err := parse(p)
+		mustErrorIs(t, err, ErrNoEscapeIdentifier, "<%s>", name)
+		mustErrorText(t, err, want, "<%s>", name)
+	}
+}

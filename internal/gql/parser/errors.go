@@ -77,12 +77,12 @@ var (
 	// unreadable escape.
 	ErrIdentifierEscape = errors.New("escape in a delimited identifier denotes no character")
 
-	// ErrNoEscapeIdentifier classifies an @-prefixed delimited identifier. The @
-	// suppresses escape processing, and what the contents then denote is stated
-	// only in ISO prose gqlc has not bought: the readings differ on whether a
-	// doubled delimiter and a reverse solidus keep their meaning, so either choice
-	// would mint a name from a guess.
-	ErrNoEscapeIdentifier = errors.New("@-prefixed delimited identifier: what its contents denote is not settled by the ISO BNF")
+	// ErrNoEscapeIdentifier classifies a delimited identifier after a <no
+	// escape>, as in @"name". The BNF admits one, and the lexer reads it, as it
+	// reads @"..." as a string literal; refusing it as a name is gqlc's
+	// decision (bd gqlc-ie2fj.2.1), so that every name has one spelling with its
+	// escapes decoded and none in which a reverse solidus is a character.
+	ErrNoEscapeIdentifier = errors.New("delimited identifier after a no escape (@): gqlc does not take one as a name")
 
 	// ErrTooDeep classifies a bracket that opens past the MaxDepth bound.
 	ErrTooDeep = errors.New("brackets nested too deep")

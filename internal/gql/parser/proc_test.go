@@ -2,8 +2,6 @@ package parser
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 // Area PROC's tests, and its registration with the ISO production gate
@@ -71,7 +69,7 @@ func TestStatementStart(t *testing.T) {
 		"":               "",
 	} {
 		p, err := newParser([]byte(src), nil)
-		require.NoError(t, err)
-		require.Equal(t, want, p.statementStart(), "%q", src)
+		mustNoError(t, err)
+		mustEqual(t, want, p.statementStart(), "%q", src)
 	}
 }

@@ -2,8 +2,6 @@ package parser
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 // Area CAT's tests, and its registration with the ISO production gate
@@ -81,14 +79,14 @@ func TestPrimitiveAhead(t *testing.T) {
 		{src: "MATCH", err: `1:1: syntax error: found "MATCH", expected CREATE or DROP`},
 	} {
 		p, err := newParser([]byte(c.src), nil)
-		require.NoError(t, err)
+		mustNoError(t, err)
 		got, err := p.primitiveAhead()
 		if c.err != "" {
-			require.EqualError(t, err, c.err, "%q", c.src)
+			mustErrorText(t, err, c.err, "%q", c.src)
 			continue
 		}
-		require.NoError(t, err, "%q", c.src)
-		require.Equal(t, c.want, got, "%q", c.src)
-		require.Equal(t, 1, p.pos().Column, "%q: primitiveAhead consumes nothing", c.src)
+		mustNoError(t, err, "%q", c.src)
+		mustEqual(t, c.want, got, "%q", c.src)
+		mustEqual(t, 1, p.pos().Column, "%q: primitiveAhead consumes nothing", c.src)
 	}
 }
