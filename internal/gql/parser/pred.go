@@ -1,71 +1,659 @@
 package parser
 
 import (
+	"slices"
+
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
-// Area PRED, bead gqlc-ie2fj.6.9.
+// Area PRED, bead gqlc-ie2fj.6.9: <search condition> and the predicates.
 //
-// Laid down by the foundation (gqlc-ie2fj.2.1), generated from ISO's BNF and the
-// area partition. Area PRED owns this file. Each stub below is a production
-// another area calls, and returns ErrUnimplemented until area PRED writes it;
-// area PRED replaces the stubs and adds a parse function for each of its other
-// productions here (doc.go).
+// The predicates are read by the expression engine (expr.go), since each but
+// the keyword-opened ones starts with an operand the engine has already read
+// by the time it sees what follows. So area PRED registers:
+//
+//   - a postfix rule at bpComparison for each predicate's second part: IS
+//     [NOT] NULL, the value type, NORMALIZED, DIRECTED, LABELED or a colon,
+//     SOURCE OF and DESTINATION OF. The comparison operators of <comparison
+//     predicate> are the engine's own infix operators;
+//   - a primary rule built at bpComparison for each predicate that opens at a
+//     keyword: EXISTS, ALL_DIFFERENT, SAME and PROPERTY_EXISTS. Each is a
+//     <predicate>, so it is no operand of + or of a comparison.
+//
+// The parse function of each predicate is the engine read at bpComparison,
+// held to give that predicate's node, so a predicate has one tree whichever
+// way it is reached.
+//
+// The engine admits an operand by the level it was built at (postfixRule).
+// Where ISO's operand is narrower than a level, the rule checks it:
+//
+//   - an <element variable reference> operand (directed, labeled,
+//     source/destination) must be a *ast.BindingVariableReference, the node of
+//     a bare variable. A parenthesised variable passes if area VEXP's
+//     parenthesised expression gives the inner node, which it may.
+//   - a <string value expression> operand (normalized) is admitted from
+//     bpConcatenation, so a + b IS NORMALIZED is read: that a sum is not a
+//     string is a matter of type here, as it is for a || b + c (bd
+//     gqlc-ie2fj.2.14, which will let a rule admit a set of levels).
+
+func init() {
+	for _, r := range predPrimaryRules {
+		registerPrimary(r)
+	}
+	for _, r := range predPostfixRules {
+		registerPostfix(r)
+	}
+}
+
+// predPrimaryRules are area PRED's primary rules: the predicates that open at
+// a keyword. Every one is reserved, so none can be a variable.
+var predPrimaryRules = []primaryRule{
+	keywordPredicate("exists predicate", "EXISTS", (*parser).parseExistsPredicate),
+	keywordPredicate("all_different predicate", "ALL_DIFFERENT", (*parser).parseAllDifferentPredicate),
+	keywordPredicate("same predicate", "SAME", (*parser).parseSamePredicate),
+	keywordPredicate("property_exists predicate", "PROPERTY_EXISTS", (*parser).parsePropertyExistsPredicate),
+}
+
+// keywordPredicate is the primary rule, built at bpComparison, of a predicate
+// that opens at keyword and is read by parse.
+func keywordPredicate[N ast.ValueExpression](production, keyword string, parse func(*parser) (N, error)) primaryRule {
+	return primaryRule{
+		production: production,
+		level:      bpComparison,
+		at:         func(p *parser) bool { return p.atKeyword(keyword) },
+		parse:      func(p *parser) (ast.ValueExpression, error) { return widen[ast.ValueExpression](parse(p)) },
+	}
+}
+
+// predPostfixRules are area PRED's postfix rules: the second parts of the
+// predicates that follow an operand. They are told apart by the word after IS
+// [NOT], which is none of BNUM's truth values.
+var predPostfixRules = []postfixRule{
+	secondPart("null predicate part 2", bpPostfix, isForm("NULL"), (*parser).parseNullPredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.NullPredicatePart2) ast.ValueExpression {
+			return &ast.NullPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		}),
+	secondPart("value type predicate part 2", bpPostfix, isForm("TYPED", "::"), (*parser).parseValueTypePredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.ValueTypePredicatePart2) ast.ValueExpression {
+			return &ast.ValueTypePredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		}),
+	secondPart("normalized predicate part 2", bpConcatenation, isForm(append([]string{"NORMALIZED"}, normalForms...)...),
+		(*parser).parseNormalizedPredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.NormalizedPredicatePart2) ast.ValueExpression {
+			return &ast.NormalizedPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		}),
+	elementSecondPart("directed predicate part 2", isForm("DIRECTED"), (*parser).parseDirectedPredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.DirectedPredicatePart2) ast.ValueExpression {
+			return &ast.DirectedPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		}),
+	elementSecondPart("labeled predicate part 2", func(p *parser) bool { return p.atSymbol(":") || p.atIsForm("LABELED") },
+		(*parser).parseLabeledPredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.LabeledPredicatePart2) ast.ValueExpression {
+			return &ast.LabeledPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		}),
+	elementSecondPart("source predicate part 2", isForm("SOURCE"), (*parser).parseSourcePredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.SourcePredicatePart2) ast.ValueExpression {
+			return &ast.SourceDestinationPredicate{Pos: o.Position(), Node: o, Source: part2}
+		}),
+	elementSecondPart("destination predicate part 2", isForm("DESTINATION"), (*parser).parseDestinationPredicatePart2,
+		func(o ast.ValueExpression, part2 *ast.DestinationPredicatePart2) ast.ValueExpression {
+			return &ast.SourceDestinationPredicate{Pos: o.Position(), Node: o, Destination: part2}
+		}),
+}
+
+// secondPart is the postfix rule, at bpComparison, of a predicate whose second
+// part opens where at says and is read by part2, after an operand built at
+// operand or tighter; build makes the predicate's node.
+func secondPart[P ast.Node](
+	production string, operand bindingPower, at func(*parser) bool,
+	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
+) postfixRule {
+	return postfixRule{
+		production: production, bp: bpComparison, operand: operand, at: at,
+		parse: func(p *parser, o ast.ValueExpression) (ast.ValueExpression, error) {
+			n, err := part2(p)
+			if err != nil {
+				return nil, err
+			}
+			return build(o, n), nil
+		},
+	}
+}
+
+// elementSecondPart is secondPart for a predicate whose operand is an
+// <element variable reference>, which elementVariableOperand holds it to.
+func elementSecondPart[P ast.Node](
+	production string, at func(*parser) bool,
+	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
+) postfixRule {
+	r := secondPart(production, bpPostfix, at, part2, build)
+	read := r.parse
+	r.parse = func(p *parser, o ast.ValueExpression) (ast.ValueExpression, error) {
+		if err := p.elementVariableOperand(o); err != nil {
+			return nil, err
+		}
+		return read(p, o)
+	}
+	return r
+}
+
+// isForm returns a postfix rule's at for a second part that opens with IS, an
+// optional NOT, and one of words.
+func isForm(words ...string) func(*parser) bool {
+	return func(p *parser) bool { return p.atIsForm(words...) }
+}
+
+// normalForms are the words of a <normal form>, which area STR reads.
+var normalForms = []string{"NFC", "NFD", "NFKC", "NFKD"}
+
+// compOps are the spellings of a <comp op>.
+var compOps = []string{"=", "<>", "<", ">", "<=", ">="}
+
+// atIsForm reports whether IS, an optional NOT, and then one of words open at
+// the current token. A word is a keyword, or a symbol such as ::.
+func (p *parser) atIsForm(words ...string) bool {
+	if !p.atKeyword("IS") {
+		return false
+	}
+	n := 1
+	if p.peekKeyword(1, "NOT") {
+		n = 2
+	}
+	return slices.ContainsFunc(words, func(w string) bool { return p.peekKeyword(n, w) || p.peekSymbol(n, w) })
+}
+
+// isNot consumes IS and an optional NOT, and returns where IS stands and
+// whether NOT followed.
+func (p *parser) isNot() (ast.Pos, bool, error) {
+	t, err := p.expectKeyword("IS")
+	if err != nil {
+		return ast.Pos{}, false, err
+	}
+	return t.pos, p.acceptKeyword("NOT"), nil
+}
+
+// elementVariableOperand refuses an operand that is not an <element variable
+// reference>, at the second part that follows it, where the engine would have
+// stopped had the rule not opened.
+func (p *parser) elementVariableOperand(operand ast.ValueExpression) error {
+	if _, ok := operand.(*ast.BindingVariableReference); !ok {
+		return p.unexpected()
+	}
+	return nil
+}
+
+// predicateAs reads a predicate as the engine reads it, at bpComparison, and
+// holds it to be an N; part2 names what was wanted after the operand if it is
+// not.
+func predicateAs[N ast.ValueExpression](p *parser, part2 string) (N, error) {
+	var zero N
+	e, err := p.expression(bpComparison)
+	if err != nil {
+		return zero, err
+	}
+	n, ok := e.(N)
+	if !ok {
+		return zero, p.unexpected(production(part2))
+	}
+	return n, nil
+}
+
+// parseSearchCondition parses a <search condition>, which is a <boolean value
+// expression>. Areas PAT, QLIN, QRES and VEXP call it.
+func (p *parser) parseSearchCondition() (ast.ValueExpression, error) {
+	return p.parseBooleanValueExpression()
+}
+
+// parsePredicate parses a <predicate>: the engine read at bpComparison, which
+// must give a comparison or one of the predicates' nodes. Area BNUM calls it.
+func (p *parser) parsePredicate() (ast.ValueExpression, error) {
+	e, err := p.expression(bpComparison)
+	if err != nil {
+		return nil, err
+	}
+	if !isPredicate(e) {
+		return nil, p.unexpected()
+	}
+	return e, nil
+}
+
+// isPredicate reports whether e is a <predicate>'s node.
+func isPredicate(e ast.ValueExpression) bool {
+	switch e := e.(type) {
+	case *ast.BinaryExpression:
+		return slices.Contains(compOps, e.Operator)
+	case *ast.ExistsPredicate, *ast.NullPredicate, *ast.ValueTypePredicate, *ast.NormalizedPredicate,
+		*ast.DirectedPredicate, *ast.LabeledPredicate, *ast.SourceDestinationPredicate,
+		*ast.AllDifferentPredicate, *ast.SamePredicate, *ast.PropertyExistsPredicate:
+		return true
+	}
+	return false
+}
+
+// parseComparisonPredicate parses a <comparison predicate>, as the
+// BinaryExpression the engine builds for one.
+func (p *parser) parseComparisonPredicate() (*ast.BinaryExpression, error) {
+	left, err := p.parseComparisonPredicand()
+	if err != nil {
+		return nil, err
+	}
+	part2, err := p.parseComparisonPredicatePart2()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.BinaryExpression{Pos: left.Position(), Operator: part2.Op.Operator, Left: left, Right: part2.Right}, nil
+}
 
 // parseComparisonPredicatePart2 parses a <comparison predicate part 2>. Area
 // VEXP calls it.
 func (p *parser) parseComparisonPredicatePart2() (*ast.ComparisonPredicatePart2, error) {
-	return nil, p.unimplemented("comparison predicate part 2")
+	op, err := p.parseCompOp()
+	if err != nil {
+		return nil, err
+	}
+	right, err := p.parseComparisonPredicand()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.ComparisonPredicatePart2{Pos: op.Pos, Op: op, Right: right}, nil
 }
 
-// parseDestinationPredicatePart2 parses a <destination predicate part 2>. Area
-// VEXP calls it.
-func (p *parser) parseDestinationPredicatePart2() (*ast.DestinationPredicatePart2, error) {
-	return nil, p.unimplemented("destination predicate part 2")
+// parseCompOp parses a <comp op>.
+func (p *parser) parseCompOp() (*ast.CompOp, error) {
+	t := p.tok()
+	if t.kind != tokSymbol || !slices.Contains(compOps, t.text) {
+		return nil, p.unexpected(production("comp op"))
+	}
+	p.next()
+	return &ast.CompOp{Pos: t.pos, Operator: t.text}, nil
 }
 
-// parseDirectedPredicatePart2 parses a <directed predicate part 2>. Area VEXP
-// calls it.
-func (p *parser) parseDirectedPredicatePart2() (*ast.DirectedPredicatePart2, error) {
-	return nil, p.unimplemented("directed predicate part 2")
+// parseComparisonPredicand parses a <comparison predicand>: a <common value
+// expression> or a <boolean predicand>. Which is a matter of type, so it is
+// the engine read one level tighter than a comparison, which a predicate,
+// NOT and the boolean operators are not.
+func (p *parser) parseComparisonPredicand() (ast.ValueExpression, error) {
+	return p.expression(bpConcatenation)
 }
 
-// parseLabeledPredicatePart2 parses a <labeled predicate part 2>. Area VEXP
-// calls it.
-func (p *parser) parseLabeledPredicatePart2() (*ast.LabeledPredicatePart2, error) {
-	return nil, p.unimplemented("labeled predicate part 2")
+// parseExistsPredicate parses an <exists predicate>.
+func (p *parser) parseExistsPredicate() (*ast.ExistsPredicate, error) {
+	t, err := p.expectKeyword("EXISTS")
+	if err != nil {
+		return nil, err
+	}
+	n := &ast.ExistsPredicate{Pos: t.pos}
+	switch {
+	case p.atSymbol("("):
+		n.Parenthesized = true
+		err = p.existsBody(n, "(", ")", p.atMatchStatement(1))
+	case p.atSymbol("{") && p.existsBracesQuery():
+		n.NestedQuerySpecification, err = p.parseNestedQuerySpecification()
+	case p.atSymbol("{"):
+		err = p.existsBody(n, "{", "}", p.atMatchStatement(1))
+	default:
+		err = p.unexpected(quoteSymbol("{"), quoteSymbol("("))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return n, nil
 }
 
-// parseNormalizedPredicatePart2 parses a <normalized predicate part 2>. Area
-// VEXP calls it.
-func (p *parser) parseNormalizedPredicatePart2() (*ast.NormalizedPredicatePart2, error) {
-	return nil, p.unimplemented("normalized predicate part 2")
+// existsBody reads a graph pattern or, if block, a match statement block
+// into n, in the brackets open and closing.
+func (p *parser) existsBody(n *ast.ExistsPredicate, open, closing string, block bool) error {
+	if err := p.openBracket(open); err != nil {
+		return err
+	}
+	var err error
+	if block {
+		n.MatchStatementBlock, err = p.parseMatchStatementBlock()
+	} else {
+		n.GraphPattern, err = p.parseGraphPattern()
+	}
+	if err != nil {
+		return err
+	}
+	return p.closeBracket(closing)
+}
+
+// atMatchStatement reports whether a <match statement> opens at the token n
+// places ahead: MATCH, or OPTIONAL. No <graph pattern> opens at either.
+func (p *parser) atMatchStatement(n int) bool {
+	return p.peekKeyword(n, "MATCH") || p.peekKeyword(n, "OPTIONAL")
+}
+
+// existsBracesQuery decides, at the left brace after EXISTS, between ISO's
+// three alternatives that open with one: a graph pattern, a match statement
+// block, and a nested query specification, whose <query specification> is a
+// <procedure body>. ISO's BNF does not say how; this is gqlc's decision (bd
+// gqlc-ie2fj.6.9), by looking ahead and consuming nothing:
+//
+//   - after the brace, a left brace or a reserved word other than ALL and ANY
+//     opens a procedure body and no graph pattern, so it is a nested query
+//     specification. A graph pattern opens at a bracket, an arc, a path
+//     variable, or a word of a match mode or path prefix, of which only ALL
+//     and ANY are reserved.
+//   - MATCH or OPTIONAL opens both a match statement block and a procedure
+//     body. A procedure body that opens with a match statement must go on to
+//     a statement of another kind (a match statement block is the only
+//     sequence of match statements ISO admits), and each such statement has a
+//     reserved word of queryStatementWords at the brace's own depth, where no
+//     match statement has one. So it is a nested query specification when one
+//     stands at that depth before the closing brace, and a match statement
+//     block otherwise.
+//   - anything else is a graph pattern.
+func (p *parser) existsBracesQuery() bool {
+	first := p.peek(1)
+	switch {
+	case p.atMatchStatement(1):
+		return p.queryStatementInBraces()
+	case isSymbol(first, "{"):
+		return true
+	case first.kind == tokWord && isReserved(first.text):
+		return !isKeyword(first, "ALL") && !isKeyword(first, "ANY")
+	}
+	return false
+}
+
+// queryStatementWords are the reserved words that each statement other than a
+// match statement has at its own depth, and that no match statement has at
+// its: the result statements, the other query statements, the data-modifying
+// statements, procedure calls, and the conjunctions and NEXT between
+// statements. LET is not one, since a <let value expression> can stand in a
+// match statement's WHERE.
+var queryStatementWords = map[string]bool{
+	"RETURN": true, "FINISH": true, "SELECT": true, "FILTER": true, "FOR": true,
+	"ORDER": true, "OFFSET": true, "SKIP": true, "LIMIT": true, "CALL": true, "USE": true,
+	"INSERT": true, "SET": true, "REMOVE": true, "DELETE": true, "DETACH": true, "NODETACH": true,
+	"NEXT": true, "UNION": true, "EXCEPT": true, "INTERSECT": true, "OTHERWISE": true,
+}
+
+// queryStatementInBraces reports whether a word of queryStatementWords stands
+// at the depth of the left brace at the current token, before the brace
+// closes. It looks ahead and consumes nothing.
+func (p *parser) queryStatementInBraces() bool {
+	depth := 0
+	for n := 0; ; n++ {
+		t := p.peek(n)
+		if t.kind == tokEOF || t.kind == tokError {
+			return false
+		}
+		depth += bracketDepth(t)
+		if depth == 0 {
+			return false
+		}
+		if depth == 1 && t.kind == tokWord && queryStatementWords[asciiUpper(t.text)] {
+			return true
+		}
+	}
+}
+
+// bracketDepth is the change in nesting t makes: 1 for a bracket that opens,
+// -1 for one that closes, and 0 for any other token.
+func bracketDepth(t token) int {
+	switch {
+	case t.kind != tokSymbol || !bracketTokens[t.text]:
+		return 0
+	case openingBrackets[t.text]:
+		return 1
+	}
+	return -1
+}
+
+// openingBrackets are the bracketTokens that open; the rest close.
+var openingBrackets = map[string]bool{
+	"(": true, "[": true, "{": true,
+	"-[": true, "~[": true, "<-[": true, "<~[": true,
+	"-/": true, "~/": true, "<-/": true, "<~/": true,
+}
+
+// parseNullPredicate parses a <null predicate>.
+func (p *parser) parseNullPredicate() (*ast.NullPredicate, error) {
+	return predicateAs[*ast.NullPredicate](p, "null predicate part 2")
 }
 
 // parseNullPredicatePart2 parses a <null predicate part 2>. Area VEXP calls it.
 func (p *parser) parseNullPredicatePart2() (*ast.NullPredicatePart2, error) {
-	return nil, p.unimplemented("null predicate part 2")
+	pos, not, err := p.isNot()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.expectKeyword("NULL"); err != nil {
+		return nil, err
+	}
+	return &ast.NullPredicatePart2{Pos: pos, Not: not}, nil
 }
 
-// parsePredicate parses a <predicate>. Area BNUM calls it.
-func (p *parser) parsePredicate() (ast.ValueExpression, error) {
-	return nil, p.unimplemented("predicate")
-}
-
-// parseSearchCondition parses a <search condition>. Areas PAT, QLIN, QRES and
-// VEXP call it.
-func (p *parser) parseSearchCondition() (ast.ValueExpression, error) {
-	return nil, p.unimplemented("search condition")
-}
-
-// parseSourcePredicatePart2 parses a <source predicate part 2>. Area VEXP calls
-// it.
-func (p *parser) parseSourcePredicatePart2() (*ast.SourcePredicatePart2, error) {
-	return nil, p.unimplemented("source predicate part 2")
+// parseValueTypePredicate parses a <value type predicate>.
+func (p *parser) parseValueTypePredicate() (*ast.ValueTypePredicate, error) {
+	return predicateAs[*ast.ValueTypePredicate](p, "value type predicate part 2")
 }
 
 // parseValueTypePredicatePart2 parses a <value type predicate part 2>. Area
 // VEXP calls it.
 func (p *parser) parseValueTypePredicatePart2() (*ast.ValueTypePredicatePart2, error) {
-	return nil, p.unimplemented("value type predicate part 2")
+	pos, not, err := p.isNot()
+	if err != nil {
+		return nil, err
+	}
+	typed, err := p.parseTyped()
+	if err != nil {
+		return nil, err
+	}
+	vt, err := p.parseValueType()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.ValueTypePredicatePart2{Pos: pos, Not: not, Typed: typed, Type: vt}, nil
+}
+
+// parseNormalizedPredicate parses a <normalized predicate>.
+func (p *parser) parseNormalizedPredicate() (*ast.NormalizedPredicate, error) {
+	return predicateAs[*ast.NormalizedPredicate](p, "normalized predicate part 2")
+}
+
+// parseNormalizedPredicatePart2 parses a <normalized predicate part 2>. Area
+// VEXP calls it.
+func (p *parser) parseNormalizedPredicatePart2() (*ast.NormalizedPredicatePart2, error) {
+	pos, not, err := p.isNot()
+	if err != nil {
+		return nil, err
+	}
+	n := &ast.NormalizedPredicatePart2{Pos: pos, Not: not}
+	if slices.ContainsFunc(normalForms, p.atKeyword) {
+		if n.NormalForm, err = p.parseNormalForm(); err != nil {
+			return nil, err
+		}
+	} else if !p.atKeyword("NORMALIZED") {
+		return nil, p.unexpected(production("normal form"), "NORMALIZED")
+	}
+	if _, err := p.expectKeyword("NORMALIZED"); err != nil {
+		return nil, err
+	}
+	return n, nil
+}
+
+// parseDirectedPredicate parses a <directed predicate>.
+func (p *parser) parseDirectedPredicate() (*ast.DirectedPredicate, error) {
+	return predicateAs[*ast.DirectedPredicate](p, "directed predicate part 2")
+}
+
+// parseDirectedPredicatePart2 parses a <directed predicate part 2>. Area VEXP
+// calls it.
+func (p *parser) parseDirectedPredicatePart2() (*ast.DirectedPredicatePart2, error) {
+	pos, not, err := p.isNot()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.expectKeyword("DIRECTED"); err != nil {
+		return nil, err
+	}
+	return &ast.DirectedPredicatePart2{Pos: pos, Not: not}, nil
+}
+
+// parseLabeledPredicate parses a <labeled predicate>.
+func (p *parser) parseLabeledPredicate() (*ast.LabeledPredicate, error) {
+	return predicateAs[*ast.LabeledPredicate](p, "labeled predicate part 2")
+}
+
+// parseLabeledPredicatePart2 parses a <labeled predicate part 2>. Area VEXP
+// calls it.
+func (p *parser) parseLabeledPredicatePart2() (*ast.LabeledPredicatePart2, error) {
+	is, err := p.parseIsLabeledOrColon()
+	if err != nil {
+		return nil, err
+	}
+	label, err := p.parseLabelExpression()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.LabeledPredicatePart2{Pos: is.Pos, IsLabeledOrColon: is, Label: label}, nil
+}
+
+// parseIsLabeledOrColon parses an <is labeled or colon>.
+func (p *parser) parseIsLabeledOrColon() (*ast.IsLabeledOrColon, error) {
+	if p.atSymbol(":") {
+		return &ast.IsLabeledOrColon{Pos: p.next().pos, Colon: true}, nil
+	}
+	if !p.atKeyword("IS") {
+		return nil, p.unexpected("IS", quoteSymbol(":"))
+	}
+	pos, not, err := p.isNot()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.expectKeyword("LABELED"); err != nil {
+		return nil, err
+	}
+	return &ast.IsLabeledOrColon{Pos: pos, Not: not}, nil
+}
+
+// parseSourceDestinationPredicate parses a <source/destination predicate>.
+func (p *parser) parseSourceDestinationPredicate() (*ast.SourceDestinationPredicate, error) {
+	return predicateAs[*ast.SourceDestinationPredicate](p, "source predicate part 2")
+}
+
+// parseNodeReference parses a <node reference>, an <element variable
+// reference>.
+func (p *parser) parseNodeReference() (*ast.ElementVariableReference, error) {
+	return p.parseElementVariableReference()
+}
+
+// parseEdgeReference parses an <edge reference>, an <element variable
+// reference>.
+func (p *parser) parseEdgeReference() (*ast.ElementVariableReference, error) {
+	return p.parseElementVariableReference()
+}
+
+// parseSourcePredicatePart2 parses a <source predicate part 2>. Area VEXP
+// calls it.
+func (p *parser) parseSourcePredicatePart2() (*ast.SourcePredicatePart2, error) {
+	pos, not, edge, err := p.endpointOf("SOURCE")
+	if err != nil {
+		return nil, err
+	}
+	return &ast.SourcePredicatePart2{Pos: pos, Not: not, Edge: edge}, nil
+}
+
+// parseDestinationPredicatePart2 parses a <destination predicate part 2>.
+// Area VEXP calls it.
+func (p *parser) parseDestinationPredicatePart2() (*ast.DestinationPredicatePart2, error) {
+	pos, not, edge, err := p.endpointOf("DESTINATION")
+	if err != nil {
+		return nil, err
+	}
+	return &ast.DestinationPredicatePart2{Pos: pos, Not: not, Edge: edge}, nil
+}
+
+// endpointOf reads IS [NOT] endpoint OF <edge reference>, the body of both a
+// source and a destination predicate's second part.
+func (p *parser) endpointOf(endpoint string) (ast.Pos, bool, *ast.ElementVariableReference, error) {
+	pos, not, err := p.isNot()
+	if err != nil {
+		return ast.Pos{}, false, nil, err
+	}
+	if _, err := p.expectKeywords(endpoint, "OF"); err != nil {
+		return ast.Pos{}, false, nil, err
+	}
+	edge, err := p.parseEdgeReference()
+	if err != nil {
+		return ast.Pos{}, false, nil, err
+	}
+	return pos, not, edge, nil
+}
+
+// parseAllDifferentPredicate parses an <all_different predicate>.
+func (p *parser) parseAllDifferentPredicate() (*ast.AllDifferentPredicate, error) {
+	pos, refs, err := p.referenceList("ALL_DIFFERENT")
+	if err != nil {
+		return nil, err
+	}
+	return &ast.AllDifferentPredicate{Pos: pos, References: refs}, nil
+}
+
+// parseSamePredicate parses a <same predicate>.
+func (p *parser) parseSamePredicate() (*ast.SamePredicate, error) {
+	pos, refs, err := p.referenceList("SAME")
+	if err != nil {
+		return nil, err
+	}
+	return &ast.SamePredicate{Pos: pos, References: refs}, nil
+}
+
+// referenceList reads keyword and, in parentheses, two or more element
+// variable references separated by commas: the body of both the
+// all_different and the same predicate.
+func (p *parser) referenceList(keyword string) (ast.Pos, []*ast.ElementVariableReference, error) {
+	t, err := p.expectKeyword(keyword)
+	if err != nil {
+		return ast.Pos{}, nil, err
+	}
+	if err := p.openBracket("("); err != nil {
+		return ast.Pos{}, nil, err
+	}
+	var refs []*ast.ElementVariableReference
+	for len(refs) < 2 || p.atSymbol(",") {
+		if len(refs) > 0 {
+			if _, err := p.expectSymbol(","); err != nil {
+				return ast.Pos{}, nil, err
+			}
+		}
+		ref, err := p.parseElementVariableReference()
+		if err != nil {
+			return ast.Pos{}, nil, err
+		}
+		refs = append(refs, ref)
+	}
+	if err := p.closeBracket(")"); err != nil {
+		return ast.Pos{}, nil, err
+	}
+	return t.pos, refs, nil
+}
+
+// parsePropertyExistsPredicate parses a <property_exists predicate>.
+func (p *parser) parsePropertyExistsPredicate() (*ast.PropertyExistsPredicate, error) {
+	t, err := p.expectKeyword("PROPERTY_EXISTS")
+	if err != nil {
+		return nil, err
+	}
+	if err := p.openBracket("("); err != nil {
+		return nil, err
+	}
+	ref, err := p.parseElementVariableReference()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.expectSymbol(","); err != nil {
+		return nil, err
+	}
+	name, err := p.parsePropertyName()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.closeBracket(")"); err != nil {
+		return nil, err
+	}
+	return &ast.PropertyExistsPredicate{Pos: t.pos, Reference: ref, Property: name}, nil
 }
