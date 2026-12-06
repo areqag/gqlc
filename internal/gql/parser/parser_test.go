@@ -366,4 +366,14 @@ func TestAcrossAreasProblem(t *testing.T) {
 	mustContain(t, acrossAreasProblem(ok, n, eventual, landed), "want the parse to succeed")
 	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
 	mustEqual(t, "", acrossAreasProblem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
+
+	// bd gqlc-ie2fj.2.21: while nothing pending names has landed, the parse
+	// runs only through code that was there when the row was written, so it
+	// must stop at a named stop; reaching the eventual result instead means it
+	// never reached the stub it names, whatever the result.
+	mustContain(t, acrossAreasProblem(ok, n, nil, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(row, nil, eventual, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(at, nil, eventual, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending}, n, nil, absent), "without stopping where pending says")
+	mustEqual(t, "", acrossAreasProblem(two, n, eventual, only("y prod")), "one of two pending productions landed")
 }
