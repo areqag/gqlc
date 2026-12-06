@@ -5170,12 +5170,13 @@ func (s *ResolverSuite) TestUnlabelledIntersectionFixtureIsLoadBearing() {
 // the arity check already deleted. Nothing in the corpus was a prefix pair,
 // which is why deleting that check left the suite green.
 //
-// Ordering matters too, and the two fixtures cover one case each. The call is
-// resolvedTypeEqual(other, base), so with the arity check gone: branch 0 longer
-// makes the loop run over the shorter list, match, and return true — two
-// different edge-union types declared equal, and the model emits branch 0's type
-// for a query whose other branch cannot produce it. Branch 0 shorter runs the
-// loop off the end of base and panics on user input.
+// Ordering matters too, and the two fixtures cover one case each. Since
+// gqlc-jjot2.53 the call is resolvedTypeEqual(base, other), through
+// widenNullability, so with the arity check gone: branch 0 shorter makes the
+// loop run over the shorter list, match, and return true — two different
+// edge-union types declared equal, and the model emits a type the other branch
+// cannot produce. Branch 0 longer runs the loop off the end of the other
+// branch's list and panics on user input.
 func (s *ResolverSuite) TestEdgeUnionArityFixturesAreLoadBearing() {
 	sch := s.loadSchema("invalid", "social_edgeunion.gql")
 

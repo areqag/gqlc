@@ -446,8 +446,9 @@ const unionColumnTypeArm = " projects "
 // returns the result columns. Every branch's column list must equal branch
 // 0's index-wise on count, name, and type, with one widening: a column that
 // differs across branches only in nullability, its own or a list element's,
-// is nullable there in the result (gqlc-jjot2.53, the R5 §4.3 amendment). Without it, every demotion that made one branch more precise
-// could turn an accepted UNION into a refusal.
+// is nullable there in the result (gqlc-jjot2.53, the R5 §4.3 amendment).
+// Without it, every demotion that made one branch more precise could turn an
+// accepted UNION into a refusal.
 //
 // All three arms name the failing side of the comparison before branch 0. The
 // count and name arms lead with it outright; the type arm leads with the column,

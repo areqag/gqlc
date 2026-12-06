@@ -220,5 +220,7 @@
     "union_node_nullability_widens.cypher": "social_r5.gql",
     "union_edge_nullability_widens.cypher": "social_r5.gql",
     "union_var_length_binding_optionality_widens.cypher": "social_r5.gql",
-    "union_list_element_nullability_widens.cypher": "social_r5.gql"
+    "union_list_element_nullability_widens.cypher": "social_r5.gql",
+    "union_middle_branch_nullability_widens.cypher": "social_r5.gql",
+    "union_middle_branch_node_nullability_widens.cypher": "social_r5.gql"
 }
