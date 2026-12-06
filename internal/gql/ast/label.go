@@ -1,33 +1,77 @@
 package ast
 
-// Area LABEL, bead gqlc-ie2fj.2.6.
-//
-// Laid down by the foundation (gqlc-ie2fj.2.1), generated from ISO's BNF and the
-// area partition. Area LABEL owns this file. It declares the node of each of the
-// area's productions that another area names, with no fields yet: area LABEL adds
-// the fields, and declares the rest of its nodes, here. A production that is a
-// choice between alternatives is a sealed interface; the marker methods below
-// the types make each alternative's node satisfy it (doc.go).
+// Area LABEL, bead gqlc-ie2fj.2.6: label set phrases and property types, the
+// parts of a node or edge type's filler (ISO 18.4).
 
-// IsOrColon is an <is or colon>. Areas DML and PAT name it.
+// IsOrColon is an <is or colon>: the keyword IS when Keyword is set, otherwise
+// the colon.
 type IsOrColon struct {
 	Pos
+	Keyword bool
 }
 
-// LabelSetPhrase is a <label set phrase>, a choice: each alternative's node
-// implements it. Areas EDGE and NODE name it.
+// LabelSetPhrase is a <label set phrase>, a choice between
+// LabelSetPhraseLabel, LabelSetPhraseLabels and LabelSetPhraseIsOrColon.
+// Areas EDGE and NODE name it.
 type LabelSetPhrase interface {
 	Node
 	isLabelSetPhrase()
 }
 
-// LabelSetSpecification is a <label set specification>. Area DML names it.
-type LabelSetSpecification struct {
+// LabelSetPhraseLabel is the alternative of <label set phrase> that is LABEL
+// and one label name, as in LABEL City.
+type LabelSetPhraseLabel struct {
 	Pos
+	Name *Identifier
 }
 
-// PropertyTypesSpecification is a <property types specification>. Areas EDGE
-// and NODE name it.
+// LabelSetPhraseLabels is the alternative of <label set phrase> that is LABELS
+// and a label set specification, as in LABELS City & Place.
+type LabelSetPhraseLabels struct {
+	Pos
+	Labels *LabelSetSpecification
+}
+
+// LabelSetPhraseIsOrColon is the alternative of <label set phrase> that is an
+// <is or colon> and a label set specification, as in :City & Place or IS City.
+type LabelSetPhraseIsOrColon struct {
+	Pos
+	IsOrColon *IsOrColon
+	Labels    *LabelSetSpecification
+}
+
+func (*LabelSetPhraseLabel) isLabelSetPhrase()     {}
+func (*LabelSetPhraseLabels) isLabelSetPhrase()    {}
+func (*LabelSetPhraseIsOrColon) isLabelSetPhrase() {}
+
+// LabelSetSpecification is a <label set specification>: one or more label
+// names joined by ampersands, in source order. Repeated names are kept; whether
+// they are an error is not the parser's question (ADR 0052 decision 1).
+type LabelSetSpecification struct {
+	Pos
+	Names []*Identifier
+}
+
+// PropertyTypesSpecification is a <property types specification>: braces
+// around an optional property type list. List is nil for {}.
 type PropertyTypesSpecification struct {
 	Pos
+	List *PropertyTypeList
+}
+
+// PropertyTypeList is a <property type list>: one or more property types
+// separated by commas, in source order.
+type PropertyTypeList struct {
+	Pos
+	Types []*PropertyType
+}
+
+// PropertyType is a <property type>: a property name, an optional <typed> (::
+// or TYPED), and its <property value type>. ISO's <property value type> is
+// only a <value type>, so Type holds the value type itself.
+type PropertyType struct {
+	Pos
+	Name  *Identifier
+	Typed *Typed
+	Type  ValueType
 }
