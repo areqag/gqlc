@@ -43,9 +43,10 @@ import (
 //     fails at that token for want of an <edge type name>; LABEL and LABELS
 //     are not reserved, so there they are read as that name. Open would fail
 //     at the same token, with a less telling message, so the set is not
-//     narrowed for edges. A bare left parenthesis opens an edge type pattern
-//     when the parenthesis it opens is followed by -[, <-[ or ~[, and a node
-//     type pattern otherwise.
+//     narrowed for edges. A bare left parenthesis is read as area NEST
+//     reads one in a graph type (parenthesizedElementType, nest.go): as a
+//     node type pattern, which an arc after its right parenthesis turns into
+//     an edge type pattern's first node type reference.
 //
 // Each component after a vertical bar is read as a whole <value type>. That
 // value type continues with any further bars, so the components nest as they
@@ -493,6 +494,7 @@ const (
 	refBindingTable
 	refNode
 	refEdge
+	refParenthesized
 )
 
 // parseReferenceValueType parses a <reference value type>. Area VPRE calls
@@ -508,6 +510,8 @@ func (p *parser) parseReferenceValueType() (ast.ReferenceValueType, error) {
 		return widen[ast.ReferenceValueType](p.parseNodeReferenceValueType())
 	case refEdge:
 		return widen[ast.ReferenceValueType](p.parseEdgeReferenceValueType())
+	case refParenthesized:
+		return widen[ast.ReferenceValueType](p.parenthesizedReferenceValueType())
 	}
 	return nil, p.unexpectedAhead(at, production("reference value type"))
 }
@@ -534,10 +538,7 @@ func (p *parser) referenceKind() (kind, at int) {
 	case isKeyword(t, "DIRECTED"), isKeyword(t, "UNDIRECTED"):
 		return refEdge, at
 	case isSymbol(t, "("):
-		if p.atEdgeTypePattern() {
-			return refEdge, at
-		}
-		return refNode, at
+		return refParenthesized, at
 	}
 	return refNone, at
 }
@@ -545,26 +546,28 @@ func (p *parser) referenceKind() (kind, at int) {
 func isNodeSynonym(t token) bool { return isKeyword(t, "NODE") || isKeyword(t, "VERTEX") }
 func isEdgeSynonym(t token) bool { return isKeyword(t, "EDGE") || isKeyword(t, "RELATIONSHIP") }
 
-// atEdgeTypePattern reports whether the left parenthesis at the current token
-// opens an edge type pattern: whether the parenthesis it opens is followed
-// by -[, <-[ or ~[ (decision 4).
-func (p *parser) atEdgeTypePattern() bool {
-	depth := 0
-	for i := 0; ; i++ {
-		t := p.peek(i)
-		switch {
-		case t.kind == tokEOF:
-			return false
-		case isSymbol(t, "("):
-			depth++
-		case isSymbol(t, ")"):
-			depth--
-			if depth == 0 {
-				n := p.peek(i + 1)
-				return isSymbol(n, "-[") || isSymbol(n, "<-[") || isSymbol(n, "~[")
-			}
-		}
+// parenthesizedReferenceValueType parses a <closed node reference value type>
+// or a <closed edge reference value type> that opens with a bare left
+// parenthesis, which area NEST's parenthesizedElementType reads as a node type
+// pattern or an edge type pattern (decision 4).
+func (p *parser) parenthesizedReferenceValueType() (ast.ReferenceValueType, error) {
+	pos := p.pos()
+	spec, err := p.parenthesizedElementType()
+	if err != nil {
+		return nil, err
 	}
+	nn, err := p.optionalNotNull()
+	if err != nil {
+		return nil, err
+	}
+	if edge, ok := spec.(*ast.EdgeTypePattern); ok {
+		return &ast.ClosedEdgeReferenceValueType{Pos: pos, Spec: edge, NotNull: nn}, nil
+	}
+	node, err := widen[ast.NodeTypeSpecification](spec, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.ClosedNodeReferenceValueType{Pos: pos, Spec: node, NotNull: nn}, nil
 }
 
 // atClosedAfterSynonym reports whether the token after a node or edge
