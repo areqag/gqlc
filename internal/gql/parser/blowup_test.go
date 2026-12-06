@@ -77,6 +77,8 @@ var blowUps = []blowUp{
 	{"gqlc-jjot2.51", "bare union property type", run("CREATE GRAPH TYPE g { (:A {a :: ", "INT|", "INT}) }")},
 	{"gqlc-jjot2.51", "nested list types", nest("CREATE GRAPH TYPE g { (:A {a :: ", "LIST<", "INT", ">", "}) }")},
 	{"gqlc-jjot2.22", "unicode dashes (Cypher)", run("MATCH (a)", "—", "(b) RETURN a")},
+	{"gqlc-jjot2.22", "all 18 dashes and arrowheads (Cypher)", run("MATCH (a)", cypherDashesAndArrowheads, "(b) RETURN a")},
+	{"gqlc-jjot2.22", "all 18 dashes and arrowheads in a comment (Cypher)", run("/* ", cypherDashesAndArrowheads, "")},
 	{"gqlc-jjot2.33", "property reference chain (Cypher)", run("MATCH (n) RETURN n", ".a", "")},
 	{"gqlc-jjot2.33", "binary plus chain after RETURN (Cypher)", run("RETURN 1", "+1", "")},
 	{"gqlc-jjot2.43", "deep nesting (Cypher)", nest("RETURN ", "{a: [", "1", "]}", "")},
@@ -91,6 +93,12 @@ var blowUps = []blowUp{
 // blow-ups these rows pin were exponential, so they would pass any limit a
 // linear parse cannot reach; linear time itself is TestParseTimeIsLinear's.
 const blowUpLimit = 5 * fuzzLimit
+
+// cypherDashesAndArrowheads are the 18 code points Cypher spells as dash and
+// arrowhead token literals, which its ANTLR lexer read on the slow path (bd
+// gqlc-jjot2.22): ten dashes, then eight arrowheads.
+const cypherDashesAndArrowheads = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe58\ufe63\uff0d" +
+	"\u27e8\u27e9\u3008\u3009\ufe64\ufe65\uff1c\uff1e"
 
 // TestANTLRBlowUpRegressions runs every blow-up shape at fuzzkit.MaxInput, the
 // largest input a fuzz target examines, against FuzzParseProgram's properties:

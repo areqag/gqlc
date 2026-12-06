@@ -349,9 +349,9 @@ func checkBound(t *testing.T, r boundRow, bound int, sentinel error, opts []pars
 	}
 }
 
-// lineCol is the 1-based line and column of byte offset off in src, an ASCII
-// source whose only line break is \n.
+// lineCol is the 1-based line and column of byte offset off in src, which
+// is at a code point.
 func lineCol(src string, off int) (line, col int) {
-	before := src[:off]
-	return strings.Count(before, "\n") + 1, off - strings.LastIndex(before, "\n")
+	line, col, _ = lineColAt(src, off)
+	return line, col
 }

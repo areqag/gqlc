@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 	gqlast "github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -70,7 +71,8 @@ var committedCorpora = []string{
 // (ADR 0052, Testing 5). Beyond not panicking, within fuzzLimit, ParseProgram
 // must: allocate no more than allocPerByte bytes per input byte plus
 // allocSlack; return a nil program with any error; fail only with a
-// *SyntaxError or an ErrUnimplemented, at a position inside the source; on
+// *SyntaxError or an ErrUnimplemented, at a position inside the source whose
+// line and column are what its offset is there (lineColAt); on
 // success return a program ast.Dump can print; give the same result twice; and
 // keep its result when its bounds are doubled, or fail no earlier
 // (boundsViolation).
@@ -222,7 +224,36 @@ func resultViolation(src string, o outcome) string {
 		return fmt.Sprintf("property error position: %q is at offset %d, line %d, column %d, outside a %d-byte source",
 			o.err, pos.Offset, pos.Line, pos.Column, len(src))
 	}
+	line, col, ok := lineColAt(src, pos.Offset)
+	if !ok {
+		return fmt.Sprintf("property error position: %q is at offset %d, inside a code point", o.err, pos.Offset)
+	}
+	if pos.Line != line || pos.Column != col {
+		return fmt.Sprintf("property error position: %q is at offset %d, which is %d:%d, but says %d:%d",
+			o.err, pos.Offset, line, col, pos.Line, pos.Column)
+	}
 	return ""
+}
+
+// lineColAt is the 1-based line and column of byte offset off in src, the way
+// ast.Pos counts them: a line ends at \n alone, and a column is a code point,
+// a byte that is not UTF-8 counting as one, as the lexer decodes it. ok is
+// false when off falls inside a code point.
+func lineColAt(src string, off int) (line, col int, ok bool) {
+	line, col = 1, 1
+	for i := 0; i < off; {
+		r, w := utf8.DecodeRuneInString(src[i:])
+		if i+w > off {
+			return 0, 0, false
+		}
+		i += w
+		if r == '\n' {
+			line, col = line+1, 1
+		} else {
+			col++
+		}
+	}
+	return line, col, true
 }
 
 // boundsViolation compares a parse under the default bounds with one under
