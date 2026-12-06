@@ -31,8 +31,9 @@ const fuzzLimit = 2 * time.Second
 // lookahead reads whole before refusing them near their start (bd
 // gqlc-ie2fj.2.22); and the most of all, 362, on linear_test.go's "property
 // types", one node type 256 KiB long that the same lookahead buffers whole. So
-// the bound has 1.4x of room over a valid input, and it is the bound that goes
-// red first if a token or a node grows. A parser whose allocation grows faster
+// the bound has 1.4x of room over a valid input. TestLongProgramsHoldTheProperties
+// holds every such shape to it at the cap, so a token or a node that grows
+// turns it red there, not only when a fuzzer grows a long valid input. A parser whose allocation grows faster
 // than its input, as ANTLR's DFA did (bd gqlc-jjot2.43, gqlc-jjot2.49), passes
 // it at some size and fails it at a larger one.
 const (
@@ -97,6 +98,7 @@ const seedSize = 4 << 10
 // nestingSeeds sit on either side of the default bounds, so that a mutation of
 // one byte moves an input across MaxDepth or MaxPathLength.
 var nestingSeeds = []string{
+	strings.Repeat("CALL { ", parser.DefaultMaxDepth) + "DROP GRAPH g" + strings.Repeat(" }", parser.DefaultMaxDepth),
 	"RETURN " + strings.Repeat("(", parser.DefaultMaxDepth) + "1" + strings.Repeat(")", parser.DefaultMaxDepth),
 	"RETURN " + strings.Repeat("[", parser.DefaultMaxDepth) + strings.Repeat("]", parser.DefaultMaxDepth),
 	"MATCH " + strings.Repeat("(", parser.DefaultMaxDepth/2) + "(n)" + strings.Repeat(")", parser.DefaultMaxDepth/2) + " RETURN n",

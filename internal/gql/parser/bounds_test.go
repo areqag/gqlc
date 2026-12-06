@@ -27,11 +27,31 @@ func (r boundRow) src(k int) string {
 }
 
 // depthRows are the brackets a program reaches through landed productions,
-// counted towards MaxDepth. Brackets in areas still open on 2026-12-06 (a
-// parenthesized expression, a record constructor) are not here: their parse
-// stops at a stub before it reaches them. The rows that break lines put the failing token on a
+// counted towards MaxDepth that a program can nest. The list was checked
+// against every openBracket and descend call site on 2026-12-06 at e6609995,
+// each nestable one tried 200 deep through ParseProgram: the rest either do not
+// nest (an edge type's -[ ]->, a node type's ( ), a string type's length) and
+// so appear only in the base of a row, or are reached only through a value
+// expression or a query statement, whose parse then stops at area VEXP's or
+// area QLIN's stub before it reaches them (a parenthesized expression, a list
+// or record constructor, a function's arguments, EXISTS { }, a quantifier's
+// braces, a parenthesized label expression or path pattern). Those get rows
+// when their areas land; this is a list of what was reachable that day, not of
+// what the parser counts. The rows that break lines put the failing token on a
 // line of its own, so a column counted from the wrong line start shows.
 var depthRows = []boundRow{
+	{
+		name: "nested procedures", unit: "CALL { ", mid: "DROP GRAPH g", closing: " }",
+		base: 0, at: 5, found: `"{"`,
+	},
+	{
+		name: "nested procedures one per line", unit: "CALL {\n", mid: "DROP GRAPH g", closing: "\n}",
+		base: 0, at: 5, found: `"{"`,
+	},
+	{
+		name: "vector types", prefix: "CREATE GRAPH TYPE g { (:A {p ", unit: "VECTOR<", mid: "INT", closing: ">(3)", suffix: "}) }",
+		base: 3, at: 6, found: `"<"`,
+	},
 	{
 		name: "property record types", prefix: "CREATE GRAPH TYPE g { (:A {p ", unit: "{q ", mid: "INT", closing: "}", suffix: "}) }",
 		base: 3, at: 0, found: `"{"`,

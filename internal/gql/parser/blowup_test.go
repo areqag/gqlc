@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/fuzzkit"
+	"github.com/chibidi-io/gqlc/internal/gql/parser"
 )
 
 // blowUp is one input shape that blew up the ANTLR GQL parser, named by the
@@ -92,6 +93,34 @@ func TestANTLRBlowUpRegressions(t *testing.T) {
 			src := r.src(fuzzkit.MaxInput)
 			if len(src) > fuzzkit.MaxInput || len(src) < fuzzkit.MaxInput*7/8 {
 				t.Fatalf("the shape built %d bytes, not just under the %d-byte cap", len(src), fuzzkit.MaxInput)
+			}
+			if msg := checkProgram(t, src); msg != "" {
+				t.Fatal(msg)
+			}
+		})
+	}
+}
+
+// TestLongProgramsHoldTheProperties runs every linear shape at
+// fuzzkit.MaxInput against FuzzParseProgram's properties. They are the inputs
+// that parse to the end at the cap, so they are the ones the memory bound
+// reaches: a blow-up row stops at a stub, a lexical error or a bound within
+// its first KiB, and a seed file is swamped by allocSlack (review of PR #3257,
+// where 2 KiB more per token passed every other test). Each is checked to
+// parse first, or it would hold the properties over an early stop. Under
+// -short it is skipped: it parses about 6 MB.
+func TestLongProgramsHoldTheProperties(t *testing.T) {
+	if testing.Short() {
+		t.Skip("parses about 6 MB")
+	}
+	for _, s := range linearShapes {
+		t.Run(s.name, func(t *testing.T) {
+			src := s.src(fuzzkit.MaxInput)
+			if len(src) > fuzzkit.MaxInput || len(src) < fuzzkit.MaxInput*7/8 {
+				t.Fatalf("the shape built %d bytes, not just under the %d-byte cap", len(src), fuzzkit.MaxInput)
+			}
+			if _, err := parser.ParseProgram([]byte(src)); err != nil {
+				t.Fatalf("at %d bytes the shape does not parse: %v", len(src), err)
 			}
 			if msg := checkProgram(t, src); msg != "" {
 				t.Fatal(msg)
