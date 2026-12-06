@@ -70,10 +70,14 @@ func (p *parser) parseNodeTypeSpecification() (ast.NodeTypeSpecification, error)
 // nodePatternHeadAhead reports whether the node synonym at the current token
 // opens the head of a <node type pattern>: [TYPE] <node type name> (.
 func (p *parser) nodePatternHeadAhead() bool {
-	if p.peekKeyword(1, "TYPE") && p.nodeIdentifierAt(2) && p.peekSymbol(3, "(") {
-		return true
-	}
-	return p.nodeIdentifierAt(1) && p.peekSymbol(2, "(")
+	return p.nodePatternTypeAt(1) || p.nodeIdentifierAt(1) && p.peekSymbol(2, "(")
+}
+
+// nodePatternTypeAt reports whether the token n places ahead is the keyword
+// TYPE of a <node type pattern>'s head: TYPE, a node type name and a left
+// paren. Otherwise a TYPE there is the name.
+func (p *parser) nodePatternTypeAt(n int) bool {
+	return p.peekKeyword(n, "TYPE") && p.nodeIdentifierAt(n+1) && p.peekSymbol(n+2, "(")
 }
 
 // parseNodeTypePattern parses a <node type pattern>.
@@ -113,7 +117,7 @@ func (p *parser) nodeTypePatternHead(n *ast.NodeTypePattern) error {
 		return err
 	}
 	n.Synonym = syn
-	if p.atKeyword("TYPE") && p.nodeIdentifierAt(1) && p.peekSymbol(2, "(") {
+	if p.nodePatternTypeAt(0) {
 		p.next()
 		n.Type = true
 	}
