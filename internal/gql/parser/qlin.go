@@ -89,19 +89,15 @@ func (p *parser) parseCompositeQueryExpression() (*ast.CompositeQueryExpression,
 
 // parseQueryConjunction parses a <query conjunction>: a <set operator> or
 // OTHERWISE.
-func (p *parser) parseQueryConjunction() (*ast.QueryConjunction, error) {
+func (p *parser) parseQueryConjunction() (ast.QueryConjunction, error) {
 	pos := p.pos()
 	if p.acceptKeyword("OTHERWISE") {
-		return &ast.QueryConjunction{Pos: pos, Otherwise: true}, nil
+		return &ast.Otherwise{Pos: pos}, nil
 	}
 	if p.keywordIn("UNION", "EXCEPT", "INTERSECT") == "" {
 		return nil, p.unexpected("UNION", "EXCEPT", "INTERSECT", "OTHERWISE")
 	}
-	op, err := p.parseSetOperator()
-	if err != nil {
-		return nil, err
-	}
-	return &ast.QueryConjunction{Pos: pos, SetOperator: op}, nil
+	return widen[ast.QueryConjunction](p.parseSetOperator())
 }
 
 // parseSetOperator parses a <set operator>: UNION, EXCEPT or INTERSECT, and an
@@ -409,25 +405,30 @@ func (p *parser) parseOptionalMatchStatement() (*ast.OptionalMatchStatement, err
 // statement>, or a <match statement block> in braces or in parentheses. The
 // bracket counts towards MaxDepth, since a block may hold an <optional match
 // statement> of its own.
-func (p *parser) parseOptionalOperand() (*ast.OptionalOperand, error) {
+func (p *parser) parseOptionalOperand() (ast.OptionalOperand, error) {
 	pos := p.pos()
-	operand := &ast.OptionalOperand{Pos: pos}
-	var open, closing string
 	switch {
 	case p.atKeyword("MATCH"):
-		simple, err := p.parseSimpleMatchStatement()
+		return widen[ast.OptionalOperand](p.parseSimpleMatchStatement())
+	case p.atSymbol("{"):
+		block, err := p.bracketedMatchStatementBlock("{", "}")
 		if err != nil {
 			return nil, err
 		}
-		operand.Simple = simple
-		return operand, nil
-	case p.atSymbol("{"):
-		open, closing = "{", "}"
+		return &ast.BracedMatchStatementBlock{Pos: pos, Block: block}, nil
 	case p.atSymbol("("):
-		open, closing = "(", ")"
-	default:
-		return nil, p.unexpected("MATCH", quoteSymbol("{"), quoteSymbol("("))
+		block, err := p.bracketedMatchStatementBlock("(", ")")
+		if err != nil {
+			return nil, err
+		}
+		return &ast.ParenthesizedMatchStatementBlock{Pos: pos, Block: block}, nil
 	}
+	return nil, p.unexpected("MATCH", quoteSymbol("{"), quoteSymbol("("))
+}
+
+// bracketedMatchStatementBlock reads a <match statement block> between the
+// brackets open and closing.
+func (p *parser) bracketedMatchStatementBlock(open, closing string) (*ast.MatchStatementBlock, error) {
 	if err := p.openBracket(open); err != nil {
 		return nil, err
 	}
@@ -438,12 +439,7 @@ func (p *parser) parseOptionalOperand() (*ast.OptionalOperand, error) {
 	if err := p.closeBracket(closing); err != nil {
 		return nil, err
 	}
-	if open == "{" {
-		operand.Braces = block
-	} else {
-		operand.Parens = block
-	}
-	return operand, nil
+	return block, nil
 }
 
 // parseMatchStatementBlock parses a <match statement block>: one or more
@@ -602,25 +598,61 @@ func (p *parser) parseForItemAlias() (*ast.Identifier, error) {
 //
 // TABLE and BINDING are not reserved words, so either may also be a variable
 // standing as a primary, as in FOR x IN table. BINDING TABLE always opens the
-// binding table form. TABLE opens it when the next token can begin a <binding
-// table expression>: a brace, a parenthesis, an identifier or a parameter.
-// After a variable named table, none of those could follow.
+// binding table form: no variable named binding can be followed by TABLE.
+// TABLE is the variable exactly when the next token is one a variable named
+// table can be followed by here (tableIsVariable); anything else after it
+// opens a <binding table expression>, whose openers are too many to list.
 func (p *parser) parseForItemSource() (ast.ValueExpression, error) {
-	if (p.atKeyword("BINDING") && p.peekKeyword(1, "TABLE")) || (p.atKeyword("TABLE") && p.opensBindingTableExpression(1)) {
+	if (p.atKeyword("BINDING") && p.peekKeyword(1, "TABLE")) || (p.atKeyword("TABLE") && !p.tableIsVariable()) {
 		return p.parseBindingTableReferenceValueExpression()
 	}
 	return p.parseListValueExpression()
 }
 
-// opensBindingTableExpression reports whether the token n places ahead can
-// begin a <binding table expression>.
-func (p *parser) opensBindingTableExpression(n int) bool {
-	t := p.peek(n)
-	if t.kind == tokWord {
-		return !isReserved(t.text)
+// afterForItemSource are the reserved words that may follow a <for item
+// source>: WITH, for its <for ordinality or offset>; the openers of the
+// statements that may follow a <for statement> in a linear query or
+// data-modifying statement; RETURN, FINISH and USE; the <query
+// conjunction>s; NEXT; and COMMIT, ROLLBACK and SESSION, which may follow the
+// procedure of a program.
+var afterForItemSource = []string{
+	"WITH",
+	"MATCH", "OPTIONAL", "LET", "FOR", "FILTER", "ORDER", "OFFSET", "SKIP", "LIMIT", "CALL",
+	"INSERT", "SET", "REMOVE", "DELETE", "DETACH", "NODETACH",
+	"RETURN", "FINISH", "USE",
+	"UNION", "EXCEPT", "INTERSECT", "OTHERWISE",
+	"NEXT", "COMMIT", "ROLLBACK", "SESSION",
+}
+
+// tableIsVariable reports whether the TABLE at the current token of a <for
+// item source> is a variable named table, rather than the TABLE that opens a
+// binding table reference value expression. It is a variable when the token
+// after it may follow a variable there: the end of input, one of
+// afterForItemSource, the || of a <list concatenation>, or the } or ) that
+// closes an enclosing block.
+//
+// A period after it is ISO's one true ambiguity here: table.items is a
+// property reference on the variable, and TABLE .items a binding table
+// reference whose <schema reference> is the period, the current schema. gqlc
+// reads the period as a property reference, the commoner reading; TABLE ./items,
+// whose solidus no property reference can hold, stays the binding table, as
+// does TABLE CURRENT_SCHEMA/items, which spells the same reference.
+func (p *parser) tableIsVariable() bool {
+	t := p.peek(1)
+	switch {
+	case t.kind == tokEOF || t.kind == tokError:
+		return true
+	case isSymbol(t, "||") || isSymbol(t, "}") || isSymbol(t, ")"):
+		return true
+	case isSymbol(t, "."):
+		return !isSymbol(p.peek(2), "/")
 	}
-	return t.kind == tokDelimited || t.kind == tokGeneralParameter || t.kind == tokSubstitutedParameter ||
-		isSymbol(t, "{") || isSymbol(t, "(")
+	for _, kw := range afterForItemSource {
+		if isKeyword(t, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseForOrdinalityOrOffset parses a <for ordinality or offset>: WITH,
@@ -779,16 +811,11 @@ func (p *parser) parseGroupByClause() (*ast.GroupByClause, error) {
 // parseGroupingElementList parses a <grouping element list>: an <empty
 // grouping set>, which opens with a parenthesis, or <grouping element>s
 // separated by commas.
-func (p *parser) parseGroupingElementList() (*ast.GroupingElementList, error) {
-	list := &ast.GroupingElementList{Pos: p.pos()}
+func (p *parser) parseGroupingElementList() (ast.GroupingElementList, error) {
 	if p.atSymbol("(") {
-		empty, err := p.parseEmptyGroupingSet()
-		if err != nil {
-			return nil, err
-		}
-		list.Empty = empty
-		return list, nil
+		return widen[ast.GroupingElementList](p.parseEmptyGroupingSet())
 	}
+	list := &ast.GroupingElements{Pos: p.pos()}
 	for first := true; first || p.acceptSymbol(","); first = false {
 		el, err := p.parseGroupingElement()
 		if err != nil {

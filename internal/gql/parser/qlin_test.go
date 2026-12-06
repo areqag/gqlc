@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -66,13 +67,11 @@ func TestCompositeQueryExpression(t *testing.T) {
 func TestQueryConjunction(t *testing.T) {
 	testProduction(t, (*parser).parseQueryConjunction, []productionCase{
 		{name: "otherwise", src: "otherwise", want: `
-			QueryConjunction @1:1
-			  Otherwise: true
+			Otherwise @1:1
 		`},
 		{name: "set operator", src: "UNION", want: `
-			QueryConjunction @1:1
-			  SetOperator: SetOperator @1:1
-			    Operator: "UNION"
+			SetOperator @1:1
+			  Operator: "UNION"
 		`},
 		{name: "neither", src: "MINUS", err: `1:1: syntax error: found "MINUS", expected UNION, EXCEPT, INTERSECT or OTHERWISE`},
 	})
@@ -235,9 +234,8 @@ func TestSimpleQueryStatement(t *testing.T) {
 			  Call: CallProcedureStatement @1:1`},
 		{name: "optional match", src: "OPTIONAL MATCH (a)", pending: []string{stopAt("1:16", graphPattern)}, want: `
 			OptionalMatchStatement @1:1
-			  Operand: OptionalOperand @1:10
-			    Simple: SimpleMatchStatement @1:10
-			      Pattern: GraphPatternBindingTable @1:16`},
+			  Operand: SimpleMatchStatement @1:10
+			    Pattern: GraphPatternBindingTable @1:16`},
 		{name: "not one", src: "INSERT (a)", err: `1:1: syntax error: found "INSERT", expected <simple query statement>`},
 	})
 }
@@ -284,8 +282,7 @@ func TestOptionalMatchStatement(t *testing.T) {
 	testProduction(t, (*parser).parseOptionalMatchStatement, []productionCase{
 		{name: "simple", src: "OPTIONAL MATCH (a)", pending: []string{stopAt("1:16", graphPattern)}, want: `
 			OptionalMatchStatement @1:1
-			  Operand: OptionalOperand @1:10
-			    Simple: SimpleMatchStatement @1:10`},
+			  Operand: SimpleMatchStatement @1:10`},
 		{name: "not optional", src: "MATCH (a)", err: `1:1: syntax error: found "MATCH", expected OPTIONAL`},
 		{name: "call is a call query statement", src: "OPTIONAL CALL p()", err: `1:10: syntax error: found "CALL", expected MATCH, "{" or "("`},
 	})
@@ -294,17 +291,16 @@ func TestOptionalMatchStatement(t *testing.T) {
 func TestOptionalOperand(t *testing.T) {
 	testProduction(t, (*parser).parseOptionalOperand, []productionCase{
 		{name: "simple", src: "MATCH (a)", pending: []string{stopAt("1:7", graphPattern)}, want: `
-			OptionalOperand @1:1
-			  Simple: SimpleMatchStatement @1:1
-			    Pattern: GraphPatternBindingTable @1:7`},
+			SimpleMatchStatement @1:1
+			  Pattern: GraphPatternBindingTable @1:7`},
 		{name: "braces", src: "{ MATCH (a) OPTIONAL MATCH (b) }", pending: []string{stopAt("1:9", graphPattern)}, want: `
-			OptionalOperand @1:1
-			  Braces: MatchStatementBlock @1:3
+			BracedMatchStatementBlock @1:1
+			  Block: MatchStatementBlock @1:3
 			    Statements: [2]
 			      [0] SimpleMatchStatement @1:3`},
 		{name: "parentheses", src: "( MATCH (a) )", pending: []string{stopAt("1:9", graphPattern)}, want: `
-			OptionalOperand @1:1
-			  Parens: MatchStatementBlock @1:3
+			ParenthesizedMatchStatementBlock @1:1
+			  Block: MatchStatementBlock @1:3
 			    Statements: [1]
 			      [0] SimpleMatchStatement @1:3`},
 		{name: "empty block", src: "{ }", err: `1:3: syntax error: found "}", expected MATCH or OPTIONAL`},
@@ -417,10 +413,11 @@ func TestForItemAlias(t *testing.T) {
 }
 
 // TestForItemSource pins how parseForItemSource tells its alternatives apart,
-// by which stub it reaches: BINDING TABLE, and TABLE before a token that can
-// open a binding table expression, go to the binding table reference value
-// expression; everything else, a variable named table included, goes to the
-// list value expression.
+// by which stub it reaches: BINDING TABLE, and TABLE before any token a
+// variable named table cannot be followed by, go to the binding table
+// reference value expression; everything else, a variable named table
+// included, goes to the list value expression. Each row reads a whole source,
+// so it stops at the stub its first token reaches.
 func TestForItemSource(t *testing.T) {
 	testProduction(t, (*parser).parseForItemSource, []productionCase{
 		{name: "list", src: "xs", pending: []string{stopAt("1:1", listValue)}},
@@ -429,8 +426,20 @@ func TestForItemSource(t *testing.T) {
 		{name: "table braces", src: "TABLE { MATCH (a) RETURN a }", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table parameter", src: "TABLE $t", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table delimited", src: "TABLE `t`", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table absolute catalog path", src: "TABLE /cat/t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table relative catalog path", src: "TABLE ../s/t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table home schema", src: "TABLE HOME_SCHEMA/t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table current schema", src: "TABLE CURRENT_SCHEMA/t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table current schema period and solidus", src: "TABLE ./t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table variable expression", src: "TABLE VARIABLE v", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table list constructor", src: "TABLE [1]", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table case", src: "TABLE CASE WHEN a THEN b END", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "variable named table", src: "table", pending: []string{stopAt("1:1", listValue)}},
 		{name: "variable named table, concatenated", src: "table || [1]", pending: []string{stopAt("1:1", listValue)}},
+		{name: "variable named table, property reference", src: "table.items", pending: []string{stopAt("1:1", listValue)}},
+		// ISO's one ambiguity here: also a binding table reference whose schema
+		// is the period. gqlc reads the property reference (tableIsVariable).
+		{name: "table period name is a property reference", src: "TABLE .items", pending: []string{stopAt("1:1", listValue)}},
 		{name: "variable named binding", src: "binding", pending: []string{stopAt("1:1", listValue)}},
 	})
 }
@@ -556,12 +565,11 @@ func TestGroupByClause(t *testing.T) {
 	testProduction(t, (*parser).parseGroupByClause, []productionCase{
 		{name: "empty grouping set", src: "GROUP BY ( )", want: `
 			GroupByClause @1:1
-			  Elements: GroupingElementList @1:10
-			    Empty: EmptyGroupingSet @1:10
+			  Elements: EmptyGroupingSet @1:10
 		`},
 		{name: "elements", src: "GROUP BY a, b", pending: []string{stopAt("1:10", bindingVarRef)}, want: `
 			GroupByClause @1:1
-			  Elements: GroupingElementList @1:10
+			  Elements: GroupingElements @1:10
 			    Elements: [2]
 			      [0] BindingVariableReference @1:10`},
 		{name: "no by", src: "GROUP a", err: `1:7: syntax error: found "a", expected BY`},
@@ -571,12 +579,11 @@ func TestGroupByClause(t *testing.T) {
 func TestGroupingElementList(t *testing.T) {
 	testProduction(t, (*parser).parseGroupingElementList, []productionCase{
 		{name: "empty", src: "()", want: `
-			GroupingElementList @1:1
-			  Empty: EmptyGroupingSet @1:1
+			EmptyGroupingSet @1:1
 		`},
 		{name: "empty set is not a list element", src: "(), a", err: `1:3: syntax error: found ",", expected end of input`},
 		{name: "one", src: "a", pending: []string{stopAt("1:1", bindingVarRef)}, want: `
-			GroupingElementList @1:1
+			GroupingElements @1:1
 			  Elements: [1]`},
 	})
 }
@@ -723,4 +730,216 @@ func TestQLINNodesAreStatements(t *testing.T) {
 		_, ambient := n.(ast.AmbientLinearQueryStatement)
 		mustTrue(t, focused != ambient, "%T is exactly one of focused and ambient", n)
 	}
+}
+
+// TestQLINChoicesAreSealed pins the alternatives of the area's choice
+// productions that are not statements: each alternative's node satisfies the
+// production's sealed interface.
+func TestQLINChoicesAreSealed(t *testing.T) {
+	for _, n := range []ast.Node{&ast.SetOperator{}, &ast.Otherwise{}} {
+		_, ok := n.(ast.QueryConjunction)
+		mustTrue(t, ok, "%T is a query conjunction", n)
+	}
+	for _, n := range []ast.Node{
+		&ast.SimpleMatchStatement{}, &ast.BracedMatchStatementBlock{}, &ast.ParenthesizedMatchStatementBlock{},
+	} {
+		_, ok := n.(ast.OptionalOperand)
+		mustTrue(t, ok, "%T is an optional operand", n)
+	}
+	for _, n := range []ast.Node{&ast.GroupingElements{}, &ast.EmptyGroupingSet{}} {
+		_, ok := n.(ast.GroupingElementList)
+		mustTrue(t, ok, "%T is a grouping element list", n)
+	}
+	for _, n := range []ast.Node{&ast.ValueVariableDefinition{}, &ast.LetValueAssignment{}} {
+		_, ok := n.(ast.LetVariableDefinition)
+		mustTrue(t, ok, "%T is a let variable definition", n)
+	}
+}
+
+// TestAtSimpleQueryStatement pins which tokens open a <simple query
+// statement>, the test that ends a <simple linear query statement>. It needs
+// no other area, so it holds before any of them lands.
+func TestAtSimpleQueryStatement(t *testing.T) {
+	for src, want := range map[string]bool{
+		"MATCH (a)": true, "OPTIONAL MATCH (a)": true, "OPTIONAL { MATCH (a) }": true,
+		"OPTIONAL ( MATCH (a) )": true, "OPTIONAL CALL p()": true, "CALL p()": true,
+		"LET a = 1": true, "FOR a IN b": true, "FILTER a": true, "ORDER BY a": true,
+		"OFFSET 1": true, "SKIP 1": true, "LIMIT 1": true,
+		"OPTIONAL x": false, "OPTIONAL": false, "RETURN a": false, "FINISH": false, "USE g": false,
+		"INSERT (a)": false, "SELECT a": false, "UNION": false, "": false,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.atSimpleQueryStatement(), "atSimpleQueryStatement(%q)", src)
+	}
+}
+
+// TestTableIsVariable pins the decision of parseForItemSource directly, on the
+// token after TABLE: a variable named table is followed only by what may
+// follow a <for item source>.
+func TestTableIsVariable(t *testing.T) {
+	for src, want := range map[string]bool{
+		"table": true, "table WITH ORDINALITY i": true, "table with offset o": true,
+		"table RETURN x": true, "table FINISH": true, "table MATCH (a)": true, "table OPTIONAL MATCH (a)": true,
+		"table LET a = 1": true, "table FOR y IN z": true, "table FILTER a": true, "table ORDER BY a": true,
+		"table OFFSET 1": true, "table SKIP 1": true, "table LIMIT 1": true, "table CALL p()": true,
+		"table INSERT (a)": true, "table SET a.x = 1": true, "table REMOVE a.x": true, "table DELETE a": true,
+		"table DETACH DELETE a": true, "table NODETACH DELETE a": true, "table USE g": true,
+		"table UNION": true, "table EXCEPT": true, "table INTERSECT": true, "table OTHERWISE": true,
+		"table NEXT": true, "table COMMIT": true, "table ROLLBACK": true, "table SESSION CLOSE": true,
+		"table || [1]": true, "table }": true, "table )": true, "table.items": true,
+		"TABLE ./t": false, "TABLE /cat/t": false, "TABLE ../s/t": false, "TABLE HOME_SCHEMA/t": false,
+		"TABLE CURRENT_SCHEMA/t": false, "TABLE VARIABLE v": false, "TABLE [1]": false,
+		"TABLE CASE WHEN a THEN b END": false, "TABLE t": false, "TABLE `t`": false, "TABLE $t": false,
+		"TABLE { MATCH (a) RETURN a }": false, "TABLE (t)": false, "TABLE 1": false, "TABLE 'a'": false,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.tableIsVariable(), "tableIsVariable(%q)", src)
+	}
+}
+
+// testShape parses src with parse and runs check on the node. A pending row's
+// want is only a prefix of the dump, so it cannot reach this area's fields
+// that come after another area's subtree; check states them instead.
+//
+// It keeps the rows' stop discipline (productionCase): until the parse gets
+// past every other area's stub, it may stop at one that is still absent, and
+// check waits; it may never stop at a stub of this area's own, or at one that
+// has landed. Once the stubs it reaches land, check runs.
+func testShape[N ast.Node](t *testing.T, parse func(*parser) (N, error), src string, check func(*testing.T, N)) {
+	t.Helper()
+	t.Run(src, func(t *testing.T) {
+		t.Helper()
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		n, err := parse(p)
+		err = p.finish(err)
+		if err == nil && !p.atEOF() {
+			err = p.unexpected("end of input")
+		}
+		if u := (ErrUnimplemented{}); errors.As(err, &u) {
+			in, loadErr := loadGate()
+			mustNoError(t, loadErr)
+			mustTrue(t, readPartition(t)[u.Production] != "QLIN", "the parse stopped at area QLIN's own stub <%s>", u.Production)
+			mustFalse(t, implemented(in, u.Production), "<%s> has landed, so the parse must get past it, not %q", u.Production, err)
+			t.Logf("the check waits for <%s>", u.Production)
+			return
+		}
+		mustNoError(t, err)
+		check(t, n)
+	})
+}
+
+// TestQLINShapes states the area's own fields that the pending rows' dump
+// prefixes cannot reach (review round 1 of PR #3218, finding 2).
+func TestQLINShapes(t *testing.T) {
+	at := func(t *testing.T, n ast.Node, want string) {
+		t.Helper()
+		mustEqual(t, want, n.Position().String())
+	}
+	testShape(t, (*parser).parseCompositeQueryExpression, "RETURN 1 UNION ALL RETURN 2 OTHERWISE RETURN 3",
+		func(t *testing.T, n *ast.CompositeQueryExpression) {
+			t.Helper()
+			_, otherwise := n.Conjunction.(*ast.Otherwise)
+			mustTrue(t, otherwise, "the last conjunction is OTHERWISE")
+			at(t, n.Primary, "1:39")
+			mid := n.Left
+			mustTrue(t, mid != nil, "left-nested")
+			op, ok := mid.Conjunction.(*ast.SetOperator)
+			mustTrue(t, ok, "the first conjunction is a set operator")
+			mustEqual(t, "UNION", op.Operator)
+			mustTrue(t, op.Quantifier != nil, "UNION ALL has a quantifier")
+			at(t, mid.Primary, "1:20")
+			mustTrue(t, mid.Left != nil && mid.Left.Left == nil && mid.Left.Conjunction == nil, "the innermost is one primary")
+			at(t, mid.Left.Primary, "1:1")
+		})
+	testShape(t, (*parser).parseFocusedLinearQueryStatement, "USE g MATCH (a) USE h MATCH (b) RETURN b",
+		func(t *testing.T, n ast.FocusedLinearQueryStatement) {
+			t.Helper()
+			parts, ok := n.(*ast.FocusedLinearQueryStatementParts)
+			mustTrue(t, ok, "parts, got %T", n)
+			mustLen(t, parts.Parts, 1)
+			at(t, parts.Parts[0], "1:1")
+			at(t, parts.Parts[0].Statement, "1:7")
+			at(t, parts.Last, "1:17")
+			at(t, parts.Last.Statement, "1:23")
+			mustTrue(t, parts.Last.Result != nil, "the last part has its result")
+		})
+	testShape(t, (*parser).parseSimpleLinearQueryStatement, "MATCH (a) OPTIONAL CALL p() LET b = 1",
+		func(t *testing.T, n *ast.SimpleLinearQueryStatement) {
+			t.Helper()
+			mustLen(t, n.Statements, 3)
+			_, call := n.Statements[1].(*ast.CallQueryStatement)
+			mustTrue(t, call, "OPTIONAL CALL after a statement is a call query statement, got %T", n.Statements[1])
+			_, let := n.Statements[2].(*ast.LetStatement)
+			mustTrue(t, let, "then LET, got %T", n.Statements[2])
+		})
+	testShape(t, (*parser).parseOptionalOperand, "{ MATCH (a) }", func(t *testing.T, n ast.OptionalOperand) {
+		t.Helper()
+		b, ok := n.(*ast.BracedMatchStatementBlock)
+		mustTrue(t, ok, "braces, got %T", n)
+		mustLen(t, b.Block.Statements, 1)
+	})
+	testShape(t, (*parser).parseOptionalOperand, "( MATCH (a) )", func(t *testing.T, n ast.OptionalOperand) {
+		t.Helper()
+		_, ok := n.(*ast.ParenthesizedMatchStatementBlock)
+		mustTrue(t, ok, "parentheses, got %T", n)
+	})
+	testShape(t, (*parser).parseFilterStatement, "FILTER WHERE a", func(t *testing.T, n *ast.FilterStatement) {
+		t.Helper()
+		mustTrue(t, n.Where != nil && n.Condition == nil, "a where clause")
+	})
+	testShape(t, (*parser).parseFilterStatement, "FILTER a", func(t *testing.T, n *ast.FilterStatement) {
+		t.Helper()
+		mustTrue(t, n.Where == nil && n.Condition != nil, "a search condition")
+	})
+	testShape(t, (*parser).parseForStatement, "FOR x IN xs WITH ORDINALITY i", func(t *testing.T, n *ast.ForStatement) {
+		t.Helper()
+		o := n.OrdinalityOrOffset
+		mustTrue(t, o != nil, "WITH ORDINALITY is read")
+		at(t, o, "1:13")
+		mustEqual(t, "ORDINALITY", o.Keyword)
+		mustEqual(t, "i", o.Variable.Name)
+	})
+	testShape(t, (*parser).parseLetVariableDefinitionList, "a = 1, b = 2", func(t *testing.T, n *ast.LetVariableDefinitionList) {
+		t.Helper()
+		mustLen(t, n.Definitions, 2)
+		at(t, n.Definitions[1], "1:8")
+	})
+	testShape(t, (*parser).parseOrderByAndPageStatement, "ORDER BY a DESC SKIP 1 LIMIT 2", func(t *testing.T, n ast.OrderByAndPageStatement) {
+		t.Helper()
+		o, ok := n.(*ast.OrderByAndPage)
+		mustTrue(t, ok, "order by and page, got %T", n)
+		mustTrue(t, o.Offset != nil && o.Limit != nil, "offset and limit are read")
+		at(t, o.Offset, "1:17")
+		mustEqual(t, "SKIP", o.Offset.Synonym.Keyword)
+		at(t, o.Limit, "1:24")
+	})
+	testShape(t, (*parser).parseOrderByAndPageStatement, "OFFSET 1 LIMIT 2", func(t *testing.T, n ast.OrderByAndPageStatement) {
+		t.Helper()
+		o, ok := n.(*ast.OffsetAndLimit)
+		mustTrue(t, ok, "offset and limit, got %T", n)
+		mustTrue(t, o.Limit != nil, "limit is read")
+		at(t, o.Limit, "1:10")
+	})
+	testShape(t, (*parser).parseSortSpecificationList, "a DESCENDING NULLS FIRST, b NULLS LAST", func(t *testing.T, n *ast.SortSpecificationList) {
+		t.Helper()
+		mustLen(t, n.Specifications, 2)
+		first, second := n.Specifications[0], n.Specifications[1]
+		mustTrue(t, first.Ordering != nil && first.NullOrdering != nil, "both orderings are read")
+		at(t, first.Ordering, "1:3")
+		mustEqual(t, "DESCENDING", first.Ordering.Keyword)
+		at(t, first.NullOrdering, "1:14")
+		mustEqual(t, "FIRST", first.NullOrdering.Keyword)
+		at(t, second, "1:27")
+		mustTrue(t, second.Ordering == nil && second.NullOrdering != nil, "null ordering alone")
+		mustEqual(t, "LAST", second.NullOrdering.Keyword)
+	})
+	testShape(t, (*parser).parseGroupByClause, "GROUP BY a, b", func(t *testing.T, n *ast.GroupByClause) {
+		t.Helper()
+		e, ok := n.Elements.(*ast.GroupingElements)
+		mustTrue(t, ok, "grouping elements, got %T", n.Elements)
+		mustLen(t, e.Elements, 2)
+	})
 }

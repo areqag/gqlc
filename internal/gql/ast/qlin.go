@@ -22,15 +22,20 @@ type CompositeQueryStatement struct {
 type CompositeQueryExpression struct {
 	Pos
 	Left        *CompositeQueryExpression
-	Conjunction *QueryConjunction
+	Conjunction QueryConjunction
 	Primary     LinearQueryStatement
 }
 
-// QueryConjunction is a <query conjunction>: a set operator, or OTHERWISE.
-type QueryConjunction struct {
+// QueryConjunction is a <query conjunction>, a choice: a SetOperator or an
+// Otherwise.
+type QueryConjunction interface {
+	Node
+	isQueryConjunction()
+}
+
+// Otherwise is the OTHERWISE alternative of <query conjunction>.
+type Otherwise struct {
 	Pos
-	SetOperator *SetOperator
-	Otherwise   bool
 }
 
 // SetOperator is a <set operator>. Operator is UNION, EXCEPT or INTERSECT.
@@ -149,17 +154,29 @@ type SimpleMatchStatement struct {
 // OptionalMatchStatement is an <optional match statement>.
 type OptionalMatchStatement struct {
 	Pos
-	Operand *OptionalOperand
+	Operand OptionalOperand
 }
 
-// OptionalOperand is an <optional operand>: exactly one field is set, Simple
-// for a <simple match statement>, Braces for a <match statement block> in
-// braces, Parens for one in parentheses.
-type OptionalOperand struct {
+// OptionalOperand is an <optional operand>, a choice: a SimpleMatchStatement,
+// a BracedMatchStatementBlock or a ParenthesizedMatchStatementBlock.
+type OptionalOperand interface {
+	Node
+	isOptionalOperand()
+}
+
+// BracedMatchStatementBlock is the alternative of <optional operand> that holds
+// a <match statement block> in braces. Pos is the left brace's.
+type BracedMatchStatementBlock struct {
 	Pos
-	Simple *SimpleMatchStatement
-	Braces *MatchStatementBlock
-	Parens *MatchStatementBlock
+	Block *MatchStatementBlock
+}
+
+// ParenthesizedMatchStatementBlock is the alternative of <optional operand>
+// that holds a <match statement block> in parentheses. Pos is the left
+// parenthesis's.
+type ParenthesizedMatchStatementBlock struct {
+	Pos
+	Block *MatchStatementBlock
 }
 
 // MatchStatementBlock is a <match statement block>: its match statements in
@@ -288,15 +305,21 @@ type YieldItem struct {
 // GroupByClause is a <group by clause>.
 type GroupByClause struct {
 	Pos
-	Elements *GroupingElementList
+	Elements GroupingElementList
 }
 
-// GroupingElementList is a <grouping element list>: either its <grouping
-// element>s, each a <binding variable reference>, or an <empty grouping set>.
-type GroupingElementList struct {
+// GroupingElementList is a <grouping element list>, a choice: GroupingElements
+// or an EmptyGroupingSet.
+type GroupingElementList interface {
+	Node
+	isGroupingElementList()
+}
+
+// GroupingElements is the first alternative of <grouping element list>: its
+// <grouping element>s, each a <binding variable reference>.
+type GroupingElements struct {
 	Pos
 	Elements []*BindingVariableReference
-	Empty    *EmptyGroupingSet
 }
 
 // EmptyGroupingSet is an <empty grouping set>, ().
@@ -411,6 +434,16 @@ func (*CallQueryStatement) isSimpleDataAccessingStatement() {}
 func (*CallQueryStatement) isSimpleQueryStatement()         {}
 
 func (*LetValueAssignment) isLetVariableDefinition() {}
+
+func (*SetOperator) isQueryConjunction() {}
+func (*Otherwise) isQueryConjunction()   {}
+
+func (*SimpleMatchStatement) isOptionalOperand()             {}
+func (*BracedMatchStatementBlock) isOptionalOperand()        {}
+func (*ParenthesizedMatchStatementBlock) isOptionalOperand() {}
+
+func (*GroupingElements) isGroupingElementList() {}
+func (*EmptyGroupingSet) isGroupingElementList() {}
 
 // The markers that make other areas' nodes alternatives of this area's
 // sealed interfaces. They live here so that neither area edits the other's
