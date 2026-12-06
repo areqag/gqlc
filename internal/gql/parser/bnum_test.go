@@ -531,14 +531,32 @@ func TestLengthAndCardinality(t *testing.T) {
 			  Octet: true
 			  Operand: BindingVariableReference @1:14
 		`},
-		{
-			name: "PATH_LENGTH", src: "PATH_LENGTH(a)", want: "PathLengthExpression @1:1\n",
-			pending: []string{"1:13: ISO production <path value expression> is not implemented"},
-		},
-		{
-			name: "SIZE", src: "SIZE(a)", want: "CardinalityExpression @1:1\n  Size: true\n",
-			pending: []string{"1:6: ISO production <list value expression> is not implemented"},
-		},
+		{name: "PATH_LENGTH", src: "PATH_LENGTH(a)", want: `
+			PathLengthExpression @1:1
+			  Operand: BindingVariableReference @1:13
+		`},
+		{name: "PATH_LENGTH of a concatenation", src: "PATH_LENGTH(a || b)", want: `
+			PathLengthExpression @1:1
+			  Operand: BinaryExpression @1:13
+			    Operator: "||"
+			    Left: BindingVariableReference @1:13
+			    Right: BindingVariableReference @1:18
+		`},
+		{name: "PATH_LENGTH of a sum", src: "PATH_LENGTH(a + b)", err: `1:18: syntax error: found ")"`},
+		{name: "SIZE", src: "SIZE(a)", want: `
+			CardinalityExpression @1:1
+			  Size: true
+			  Argument: BindingVariableReference @1:6
+		`},
+		{name: "SIZE of a concatenation", src: "SIZE(a || b)", want: `
+			CardinalityExpression @1:1
+			  Size: true
+			  Argument: BinaryExpression @1:6
+			    Operator: "||"
+			    Left: BindingVariableReference @1:6
+			    Right: BindingVariableReference @1:11
+		`},
+		{name: "SIZE of a sum", src: "SIZE(a + b)", err: `1:11: syntax error: found ")"`},
 		{
 			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
