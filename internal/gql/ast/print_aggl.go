@@ -38,8 +38,17 @@ func (n *ElementIDFunction) printTo(p *printer) {
 	p.kw(")")
 }
 
+// A property reference whose source is a bare variable writes the variable in
+// parentheses, (a).b: where a graph or a binding table expression is read, a.b
+// is a catalog object, the parent a and the name b, and only (a).b is the
+// property (internal/gql/parser, proc.go). Everywhere else (a).b
+// reads as a.b does, so one spelling serves every place a node can stand.
 func (n *PropertyReference) printTo(p *printer) {
-	agglPrimary(p, n.Source)
+	if _, ok := n.Source.(*BindingVariableReference); ok {
+		p.parens(n.Source)
+	} else {
+		agglPrimary(p, n.Source)
+	}
 	p.kw(".")
 	p.identifier(n.Name)
 }
