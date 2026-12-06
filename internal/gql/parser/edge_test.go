@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
@@ -15,9 +13,10 @@ import (
 // the count of its productions still absent, which the gate prints.
 //
 // <label set phrase>, <property types specification> and <node type filler>
-// belong to areas LABEL and NODE. Until they land a case that reaches one ends
-// in its ErrUnimplemented, and the position of that error is what the case
-// pins: it says which token the parse handed to the other area.
+// belong to areas LABEL and NODE. A case that reaches one names the stub in
+// pending, whose position says which token the parse hands to the other area,
+// and states the result once that area has landed. Where the case pins one of
+// edge.go's decisions, a want prefix shows which reading was taken.
 
 func init() {
 	registerArea(gateArea{name: "EDGE", bead: "gqlc-ie2fj.2.5", files: []string{"edge.go"}, absentRatchet: 0})
@@ -228,14 +227,39 @@ func TestEdgeTypePattern(t *testing.T) {
 			            Keyword: true
 			    Destination: DestinationNodeTypeReference @1:14
 		`},
-		{name: "a node reference with a filler goes to area NODE", src: `(:Person)-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
-		{name: "the reference's filler is skipped to find the arc", src: `(a)~[=>]~(LABEL x)`, err: `1:11: ISO production <node type filler> is not implemented`},
+		{name: "a node reference with a filler goes to area NODE", src: `(:Person)-[=>]->(b)`, pending: []string{"1:2: ISO production <node type filler> is not implemented", "1:2: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternPointingRight @1:1
+			    Source: SourceNodeTypeReference @1:1
+		`},
+		{name: "the reference's filler is skipped to find the arc", src: `(a)~[=>]~(LABEL x)`, pending: []string{"1:11: ISO production <node type filler> is not implemented", "1:11: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternUndirected @1:1
+		`},
+		// Each bracket is given back as it closes, so a pattern of brackets
+		// side by side never nests past one.
+		{name: "brackets do not nest", src: `(a)-[=>]->(b)`, opts: []Option{MaxDepth(1)}, want: `
+			EdgeTypePattern @1:1
+			  Endpoints: EdgeTypePatternPointingRight @1:1
+			    Source: SourceNodeTypeReference @1:1
+			      Alias: Identifier @1:2
+			        Name: "a"
+			        Form: regular
+			    Arc: ArcTypePointingRight @1:4
+			      Filler: EdgeTypeFiller @1:6
+			        KeyLabelSet: EdgeTypeKeyLabelSet @1:6
+			          Implies: Implies @1:6
+			    Destination: DestinationNodeTypeReference @1:11
+			      Alias: Identifier @1:12
+			        Name: "b"
+			        Form: regular
+		`},
 		{name: "no arc", src: `(a)(b)`, err: `1:4: syntax error: found "(", expected "-[", "<-[" or "~["`},
-		{name: "unclosed reference", src: `(a`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "unclosed reference", src: `(a`, pending: []string{"1:2: ISO production <node type filler> is not implemented"}, errAt: "1:2"},
 		{name: "not a reference", src: `a`, err: `1:1: syntax error: found "a", expected "("`},
 		{name: "arc closed the wrong way", src: `(a)-[=>]-(b)`, err: `1:8: syntax error: found "]-", expected "]->"`},
-		{name: "delimited alias is not a regular identifier", src: `("a")-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
-		{name: "reserved alias", src: `(NULL)-[=>]->(b)`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "delimited alias is not a regular identifier", src: `("a")-[=>]->(b)`, pending: []string{"1:2: ISO production <node type filler> is not implemented"}, errAt: "1:2"},
+		{name: "reserved alias", src: `(NULL)-[=>]->(b)`, pending: []string{"1:2: ISO production <node type filler> is not implemented"}, errAt: "1:2"},
 	})
 }
 
@@ -309,7 +333,7 @@ func TestArcTypes(t *testing.T) {
 			    KeyLabelSet: EdgeTypeKeyLabelSet @1:3
 			      Implies: Implies @1:3
 		`},
-		{name: "label set goes to area LABEL", src: `~[:L]~`, err: `1:3: ISO production <label set phrase> is not implemented`},
+		{name: "label set goes to area LABEL", src: `~[:L]~`, pending: []string{"1:3: ISO production <label set phrase> is not implemented"}},
 	})
 }
 
@@ -330,7 +354,7 @@ func TestNodeTypeReferences(t *testing.T) {
 		{name: "empty", src: `( )`, want: `
 			SourceNodeTypeReference @1:1
 		`},
-		{name: "filler", src: `(LABEL a)`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "filler", src: `(LABEL a)`, pending: []string{"1:2: ISO production <node type filler> is not implemented", "1:2: ISO production <label set phrase> is not implemented"}},
 		{name: "not a reference", src: `a`, err: `1:1: syntax error: found "a", expected "("`},
 	})
 	testProduction(t, (*parser).parseDestinationNodeTypeReference, []productionCase{
@@ -343,7 +367,7 @@ func TestNodeTypeReferences(t *testing.T) {
 		{name: "empty", src: `()`, want: `
 			DestinationNodeTypeReference @1:1
 		`},
-		{name: "filler", src: `({})`, err: `1:2: ISO production <node type filler> is not implemented`},
+		{name: "filler", src: `({})`, pending: []string{"1:2: ISO production <node type filler> is not implemented", "1:2: ISO production <property types specification> is not implemented"}},
 	})
 }
 
@@ -487,15 +511,73 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			        Name: "b"
 			        Form: regular
 		`},
-		{name: "LABEL and a label is a filler", src: phrase(`LABEL x`), err: `1:15: ISO production <label set phrase> is not implemented`},
-		{name: "LABEL named CONNECTING is a filler", src: phrase(`LABEL CONNECTING`), err: `1:15: ISO production <label set phrase> is not implemented`},
-		{name: "LABEL then a label set is the name and a filler", src: phrase(`LABEL LABEL x`), err: `1:21: ISO production <label set phrase> is not implemented`},
-		{name: "LABEL LABEL alone is a filler", src: phrase(`LABEL LABEL`), err: `1:15: ISO production <label set phrase> is not implemented`},
-		{name: "LABELS and a conjunction is a filler", src: phrase(`LABELS x & y => {}`), err: `1:15: ISO production <label set phrase> is not implemented`},
-		{name: "a filler with properties", src: phrase(`LABEL x {a :: INT}`), err: `1:15: ISO production <label set phrase> is not implemented`},
-		{name: "a name then properties", src: phrase(`e {a :: INT}`), err: `1:17: ISO production <property types specification> is not implemented`},
-		{name: "a name then a key label set", src: phrase(`e :x =>`), err: `1:17: ISO production <label set phrase> is not implemented`},
-		{name: "a delimited name", src: phrase(`"LABEL" IS x`), err: `1:23: ISO production <label set phrase> is not implemented`},
+		{name: "LABEL and a label is a filler", src: phrase(`LABEL x`), pending: []string{"1:15: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Filler: EdgeTypeFiller @1:15
+		`},
+		{name: "LABEL named CONNECTING is a filler", src: phrase(`LABEL CONNECTING`), pending: []string{"1:15: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Filler: EdgeTypeFiller @1:15
+		`},
+		{name: "LABEL then a label set is the name and a filler", src: phrase(`LABEL LABEL x`), pending: []string{"1:21: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "LABEL"
+		`},
+		{name: "LABEL LABEL alone is a filler", src: phrase(`LABEL LABEL`), pending: []string{"1:15: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Filler: EdgeTypeFiller @1:15
+		`},
+		{name: "LABELS and a conjunction is a filler", src: phrase(`LABELS x & y => {}`), pending: []string{"1:15: ISO production <label set phrase> is not implemented", "1:31: ISO production <property types specification> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Filler: EdgeTypeFiller @1:15
+		`},
+		{name: "a filler with properties", src: phrase(`LABEL x {}`), pending: []string{"1:15: ISO production <label set phrase> is not implemented", "1:23: ISO production <property types specification> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Filler: EdgeTypeFiller @1:15
+		`},
+		{name: "a name then properties", src: phrase(`e {}`), pending: []string{"1:17: ISO production <property types specification> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "e"
+		`},
+		{name: "a name then a key label set", src: phrase(`e :x =>`), pending: []string{"1:17: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "e"
+		`},
+		{name: "a delimited name", src: phrase(`"LABEL" IS x`), pending: []string{"1:23: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypePhrase @1:1
+			  Kind: EdgeKind @1:1
+			  Synonym: EdgeSynonym @1:10
+			  Filler: EdgeTypePhraseFiller @1:15
+			    Name: Identifier @1:15
+			      Name: "LABEL"
+		`},
 	})
 }
 
@@ -506,25 +588,31 @@ func TestEdgeTypeFiller(t *testing.T) {
 			  KeyLabelSet: EdgeTypeKeyLabelSet @1:1
 			    Implies: Implies @1:1
 		`},
-		{name: "key label set with a label set", src: `:a => `, err: `1:1: ISO production <label set phrase> is not implemented`},
-		{name: "implies then implied content", src: `=> {}`, err: `1:4: ISO production <property types specification> is not implemented`},
-		{name: "implies then implied label set", src: `=> IS a`, err: `1:4: ISO production <label set phrase> is not implemented`},
-		{name: "implied content alone", src: `{}`, err: `1:1: ISO production <property types specification> is not implemented`},
+		{name: "key label set with a label set", src: `:a => `, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}, want: `
+			EdgeTypeFiller @1:1
+			  KeyLabelSet: EdgeTypeKeyLabelSet @1:1
+		`},
+		{name: "implies then implied content", src: `=> {}`, pending: []string{"1:4: ISO production <property types specification> is not implemented"}},
+		{name: "implies then implied label set", src: `=> IS a`, pending: []string{"1:4: ISO production <label set phrase> is not implemented"}},
+		{name: "implied content alone", src: `{}`, pending: []string{"1:1: ISO production <property types specification> is not implemented"}, want: `
+			EdgeTypeFiller @1:1
+			  ImpliedContent: EdgeTypeImpliedContent @1:1
+		`},
 		{name: "nothing", src: `x`, err: `1:1: syntax error: found "x", expected <edge type filler>`},
 	})
 }
 
 func TestEdgeTypeImpliedContent(t *testing.T) {
 	testProduction(t, (*parser).parseEdgeTypeImpliedContent, []productionCase{
-		{name: "label set", src: `LABELS a & b`, err: `1:1: ISO production <label set phrase> is not implemented`},
-		{name: "property types", src: `{a :: INT}`, err: `1:1: ISO production <property types specification> is not implemented`},
+		{name: "label set", src: `LABELS a & b`, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}},
+		{name: "property types", src: `{}`, pending: []string{"1:1: ISO production <property types specification> is not implemented"}},
 		{name: "nothing", src: `=>`, err: `1:1: syntax error: found "=>", expected <edge type implied content>`},
 	})
 	testProduction(t, (*parser).parseEdgeTypeLabelSet, []productionCase{
-		{name: "label set", src: `LABEL a`, err: `1:1: ISO production <label set phrase> is not implemented`},
+		{name: "label set", src: `LABEL a`, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}},
 	})
 	testProduction(t, (*parser).parseEdgeTypePropertyTypes, []productionCase{
-		{name: "property types", src: `{}`, err: `1:1: ISO production <property types specification> is not implemented`},
+		{name: "property types", src: `{}`, pending: []string{"1:1: ISO production <property types specification> is not implemented"}},
 	})
 }
 
@@ -535,7 +623,7 @@ func TestEdgeTypeKeyLabelSet(t *testing.T) {
 			  Implies: Implies @1:1
 			    Keyword: true
 		`},
-		{name: "label set first", src: `LABEL a =>`, err: `1:1: ISO production <label set phrase> is not implemented`},
+		{name: "label set first", src: `LABEL a =>`, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}},
 		{name: "nothing", src: `{}`, err: `1:1: syntax error: found "{", expected <label set phrase>, "=>" or IMPLIES`},
 	})
 }
@@ -580,11 +668,11 @@ func TestEndpointPairTO(t *testing.T) {
 		{`(a ~ b)`, false, "*ast.EndpointPairUndirected"},
 	} {
 		p, err := newParser([]byte(c.src), nil)
-		require.NoError(t, err)
+		mustNoError(t, err)
 		pair, err := p.parseEndpointPair(c.undirected)
-		require.NoError(t, err, c.src)
-		require.True(t, p.atEOF(), c.src)
-		require.Equal(t, c.want, fmt.Sprintf("%T", pair), "%s, undirected=%v", c.src, c.undirected)
+		mustNoError(t, err, c.src)
+		mustTrue(t, p.atEOF(), c.src)
+		mustEqual(t, c.want, fmt.Sprintf("%T", pair), "%s, undirected=%v", c.src, c.undirected)
 	}
 }
 
@@ -637,6 +725,17 @@ func TestEndpointPair(t *testing.T) {
 			    Connector: ConnectorPointingRight @1:15
 			      To: true
 			    Destination: Identifier @1:18
+			      Name: "b"
+			      Form: regular
+		`},
+		{name: "the pair's parentheses are one level", src: `CONNECTING (a ~ b)`, opts: []Option{MaxDepth(1)}, want: `
+			EndpointPairPhrase @1:1
+			  Pair: EndpointPairUndirected @1:12
+			    Source: Identifier @1:13
+			      Name: "a"
+			      Form: regular
+			    Connector: ConnectorUndirected @1:15
+			    Destination: Identifier @1:17
 			      Name: "b"
 			      Form: regular
 		`},

@@ -220,18 +220,18 @@ func (p *parser) parseArcTypeUndirected() (*ast.ArcTypeUndirected, error) {
 // arcType parses the three arc types' shared shape: the opening symbol, an
 // <edge type filler>, and the closing symbol.
 func (p *parser) arcType(open, closing string) (ast.Pos, *ast.EdgeTypeFiller, error) {
-	t, err := p.expectSymbol(open)
-	if err != nil {
+	pos := p.pos()
+	if err := p.openBracket(open); err != nil {
 		return ast.Pos{}, nil, err
 	}
 	filler, err := p.parseEdgeTypeFiller()
 	if err != nil {
 		return ast.Pos{}, nil, err
 	}
-	if _, err := p.expectSymbol(closing); err != nil {
+	if err := p.closeBracket(closing); err != nil {
 		return ast.Pos{}, nil, err
 	}
-	return t.pos, filler, nil
+	return pos, filler, nil
 }
 
 // parseSourceNodeTypeReference parses a <source node type reference>.
@@ -257,12 +257,13 @@ func (p *parser) parseDestinationNodeTypeReference() (*ast.DestinationNodeTypeRe
 // nothing. A <node type filler> never is a lone <regular identifier>, so one
 // alone is the alias.
 func (p *parser) nodeTypeReference(source bool) (ast.Pos, *ast.Identifier, ast.NodeTypeFiller, error) {
-	t, err := p.expectSymbol("(")
-	if err != nil {
+	pos := p.pos()
+	if err := p.openBracket("("); err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
 	var alias *ast.Identifier
 	var filler ast.NodeTypeFiller
+	var err error
 	switch {
 	case p.atSymbol(")"):
 	case isRegularIdentifier(p.tok()) && p.peekSymbol(1, ")"):
@@ -277,10 +278,10 @@ func (p *parser) nodeTypeReference(source bool) (ast.Pos, *ast.Identifier, ast.N
 	if err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
-	return t.pos, alias, filler, nil
+	return pos, alias, filler, nil
 }
 
 // parseEdgeTypePhrase parses an <edge type phrase>.
@@ -516,8 +517,8 @@ func (p *parser) parseEndpointPairUndirected() (*ast.EndpointPairUndirected, err
 // connector and second in that order. It returns the pair's position and the
 // two aliases as written.
 func (p *parser) endpointPair(first func() (*ast.Identifier, error), connector func() error, second func() (*ast.Identifier, error)) (ast.Pos, *ast.Identifier, *ast.Identifier, error) {
-	t, err := p.expectSymbol("(")
-	if err != nil {
+	pos := p.pos()
+	if err := p.openBracket("("); err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
 	a, err := first()
@@ -531,10 +532,10 @@ func (p *parser) endpointPair(first func() (*ast.Identifier, error), connector f
 	if err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
-	if _, err := p.expectSymbol(")"); err != nil {
+	if err := p.closeBracket(")"); err != nil {
 		return ast.Pos{}, nil, nil, err
 	}
-	return t.pos, a, b, nil
+	return pos, a, b, nil
 }
 
 // parseConnectorPointingRight parses a <connector pointing right>: TO or ->.
