@@ -11,9 +11,8 @@ import (
 )
 
 // lowerValueType maps a value type of the tree to its PropertyType and its
-// outer NOT NULL, as resolveValueType does for the ANTLR tree. The tree names
-// each spelling (ast.BooleanType.Name and the rest), so the scalar types are
-// looked up by name in typeSpellings, the one table both pipelines read;
+// outer NOT NULL. The tree names each spelling (ast.BooleanType.Name and the
+// rest), so the scalar types are looked up by name in typeSpellings;
 // parameterised types are lowered recursively; and the families gqlc declines
 // return their sentinel (ADR 0019).
 //

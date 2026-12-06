@@ -10,7 +10,9 @@ without growing the parser first.
 
 Written 2026-12-05 on the owner's ruling, under epic `gqlc-ie2fj`. Amended
 2026-12-06, before merge, when the owner widened the scope from the
-graph-type DDL productions to the whole grammar.
+graph-type DDL productions to the whole grammar. The cutover (phase 3) landed
+under `gqlc-ie2fj.4`: `internal/gql/parser` is the only GQL pipeline, and the
+ANTLR GQL half phase 3 names is deleted.
 
 ## Context
 

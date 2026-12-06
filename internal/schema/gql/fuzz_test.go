@@ -37,8 +37,8 @@ var fuzzSentinels = func() []error {
 	return out
 }()
 
-// isSyntaxError is this parser's syntax error: the listener's SyntaxError is
-// the one site that spells it, and it reports lexer and parser errors alike.
+// isSyntaxError is this parser's syntax error: parserError in lower.go is the
+// one site that spells it, and it reports lexer and parser errors alike.
 func isSyntaxError(err error) bool {
 	return strings.HasPrefix(err.Error(), "syntax error at ")
 }
@@ -184,10 +184,10 @@ func resultViolation(r parseResult, fsAdmitted bool) string {
 		switch class := fuzzkit.ClassifyError(r.err, isSyntaxError, fuzzSentinels...); class {
 		case fuzzkit.ClassSentinel, fuzzkit.ClassSyntax:
 		default:
-			// On the ISO parser, an input that reaches a production it has
-			// not written yet is the parser growing (TestPipelinesAgree).
+			// An input that reaches a production the parser has not written
+			// yet is the parser growing, not a defect (skipPending).
 			var unimpl isoparser.ErrUnimplemented
-			if gql.UseISO && errors.As(r.err, &unimpl) {
+			if errors.As(r.err, &unimpl) {
 				return ""
 			}
 			if !fsAdmitted || !isFSError(r.err) {

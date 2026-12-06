@@ -66,23 +66,21 @@ var ErrDuplicateFieldName = errors.New("field name declared more than once in on
 // GQL's queries or expressions: a query, a data-modifying statement, a session
 // SET or RESET, a procedure call, a binding variable definition, or a CREATE
 // GRAPH statement with an AS COPY OF graph source. gqlc reads a GQL file for
-// its graph type, and parse refuses such a statement at its first token (the
-// copy source at its AS), before the parser predicts across it (see parse).
-// Until gqlc-jjot2.37 such a statement was parsed and then ignored beside a
-// graph type, or reported as ErrNoGraphType without one. The wrapped message
-// names the token and its line and column. A statement after a lexer error is
-// never seen, since lexing stops at that error (bd gqlc-jjot2.44), so Parse
-// reports an error from before it instead: that lexer error, a parser error
-// before it, or a bound broken anywhere before the lexer error.
+// its graph type, and the lowering refuses such a statement at its first token
+// (the copy source at its AS). The refusal began as one for time, since GQL.g4's
+// ANTLR prediction over these rules was slow (gqlc-jjot2.34, .35, .37); since
+// ADR 0052's cutover they parse cheaply, and whether gqlc supports any of them
+// is a separate decision (ADR 0052 Consequences). The wrapped message names the
+// token and its line and column. The whole source is parsed first, so a syntax
+// error anywhere in it is reported instead.
 var ErrUnsupportedStatement = errors.New("statement reaches GQL's query or expression grammar, which a schema file has no use for")
 
 // ErrPathTooLong is returned for a source with a path of names joined by more
-// than maxPathRun separators (/ . ..). It is a refusal for time, not a reading
-// of ISO 39075, which sets no such limit: see pathRunTooLong. The wrapped
-// message names the line and column of the separator past the limit. A path
-// after a lexer error is never counted, since lexing stops at that error (bd
-// gqlc-jjot2.44), so Parse reports an error from before it instead: that lexer
-// error, a parser error before it, or another bound broken before it.
+// than maxPathRun separators (/ . ..), from the ISO parser's MaxPathLength. It
+// is a bound, not a reading of ISO 39075, which sets no such limit; it began as
+// a refusal for time, since GQL.g4's ANTLR prediction looked ahead to the end of
+// a catalog path (bd gqlc-jjot2.36). The wrapped message names the line and
+// column of the separator past the limit.
 var ErrPathTooLong = errors.New("path has too many segments")
 
 // The three ways a delimited identifier names nothing this parser can carry.
@@ -212,26 +210,18 @@ var (
 // ErrVectorElementType is returned for a VECTOR whose element is not one of
 // the coordinate types Cypher 25 defines. It wraps ErrUnsupportedType like the
 // three families above, but it is not one of them and is not named after an
-// ISO production: VECTOR is a gqlc extension to the grammar (GQL.g4
-// vectorType), and ISO/IEC 39075 has no vector value type to name it after.
+// ISO production: VECTOR is a gqlc extension to the grammar (ADR 0051, ADR
+// 0052 decision 3), and ISO/IEC 39075 has no vector value type to name it after.
 //
 // The admitted set is graph.VectorElements. It is also exactly the element set
 // neo4j-go-driver v6's dbtype.VectorElement admits, so an element refused here
 // is one no target could carry as a vector coordinate (ADR 0051).
 var ErrVectorElementType = fmt.Errorf("%w: a vector's element must be INT8, INT16, INT32, INT64 (or INT), FLOAT32 or FLOAT64 (or FLOAT), the coordinate types Cypher 25 defines", ErrUnsupportedType)
 
-// ErrNestingTooDeep is returned for a source whose ( [ { and < > nest deeper
-// than nesting.MaxDepth, counted together. It is a refusal for time, not a reading of ISO 39075,
-// which sets no depth limit: ANTLR's prediction costs superlinear time in
-// bracket depth, so a few thousand unclosed braces took seconds. The wrapped
-// message names the line and column of the first bracket past the limit. The
-// check runs on the lexed tokens before the parser does. bd gqlc-jjot2.31.
-// The < > count since gqlc-jjot2.51: in the statements parse reads they are
-// only type brackets, but the check runs before any statement is refused, so
-// a refused query whose comparisons leave more than nesting.MaxDepth '<' open
-// is now ErrNestingTooDeep where it was ErrUnsupportedStatement.
-// Brackets after a lexer error are never counted, since lexing stops at that
-// error (bd gqlc-jjot2.44), so Parse reports an error from before them
-// instead: that lexer error, a parser error before it, or another bound broken
-// before it.
+// ErrNestingTooDeep is returned for a source that nests deeper than
+// maxNestingDepth, from the ISO parser's MaxDepth. It is a bound, not a reading
+// of ISO 39075, which sets no depth limit; it began as a refusal for time, since
+// ANTLR's prediction cost superlinear time in bracket depth (bd gqlc-jjot2.31,
+// and gqlc-jjot2.51 for the < > of a value type). The wrapped message names the
+// line and column of the first bracket past the limit.
 var ErrNestingTooDeep = errors.New("brackets nested too deep")

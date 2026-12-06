@@ -37,21 +37,17 @@ func repeat(typ, n int) []int {
 	return out
 }
 
-// TestAngles pins the one difference between the two checks: only
-// TooDeepWithAngles counts a token spelled exactly < or >, and neither counts
-// a token that merely contains one.
+// TestAngles pins that a token spelled < or > is not a bracket: in Cypher
+// those are comparisons. GQL's type brackets were counted by a second check,
+// TooDeepWithAngles, which ADR 0052's cutover deleted with the ANTLR GQL
+// pipeline (bd gqlc-jjot2.51).
 func TestAngles(t *testing.T) {
 	opens := tokens(repeat(1, nesting.MaxDepth+1)...)
 	require.Nil(t, nesting.TooDeep(literals, opens), "< is not a bracket to TooDeep")
-	require.NotNil(t, nesting.TooDeepWithAngles(literals, opens))
-
-	balanced := tokens(append(repeat(1, nesting.MaxDepth), repeat(2, nesting.MaxDepth)...)...)
-	balanced = append(balanced, tokens(repeat(1, nesting.MaxDepth)...)...)
-	require.Nil(t, nesting.TooDeepWithAngles(literals, balanced), "> closes")
 
 	arrows := tokens(repeat(3, nesting.MaxDepth+1)...)
-	require.Nil(t, nesting.TooDeepWithAngles(literals, arrows), "a compound <-> is not an angle bracket")
+	require.Nil(t, nesting.TooDeep(literals, arrows), "a compound <-> is not a bracket")
 
 	mixed := tokens(append(repeat(1, nesting.MaxDepth/2+1), repeat(4, nesting.MaxDepth/2+1)...)...)
-	require.NotNil(t, nesting.TooDeepWithAngles(literals, mixed), "angles and parentheses share one depth")
+	require.Nil(t, nesting.TooDeep(literals, mixed), "angles do not add to the parentheses' depth")
 }

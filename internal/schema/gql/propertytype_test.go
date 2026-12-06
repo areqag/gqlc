@@ -5,48 +5,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/antlr4-go/antlr/v4"
 	"github.com/stretchr/testify/require"
 
-	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 	"github.com/chibidi-io/gqlc/internal/graph"
 	"github.com/chibidi-io/gqlc/internal/schema"
 	"github.com/chibidi-io/gqlc/internal/schema/gql"
 )
 
-// parseFirstProperty drives the real grammar to the first propertyType context
-// of the first node and returns the property the parser would record for it,
-// so these tests exercise the actual spelling extraction, not a hand-built tree.
+// parseFirstProperty parses a one-property node type through Parse, the
+// lowering's own door, and returns the property it records, so these tests
+// exercise the actual spelling extraction, not a hand-built tree. A syntax
+// error fails the fixture.
 func parseFirstProperty(t *testing.T, valueType string) (schema.Property, error) {
 	t.Helper()
 	src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " + valueType + " }) }"
-	if gql.UseISO {
-		return isoFirstProperty(t, src, valueType)
-	}
-
-	errs := gql.NewListener(nil)
-	lex := gen.NewGQLLexer(antlr.NewInputStream(src))
-	lex.RemoveErrorListeners()
-	lex.AddErrorListener(errs)
-	ts := antlr.NewCommonTokenStream(lex, antlr.TokenDefaultChannel)
-	gp := gen.NewGQLParser(ts)
-	gp.RemoveErrorListeners()
-	gp.AddErrorListener(errs)
-	tree := gp.GqlProgram()
-	require.NoError(t, errs.Err(), "fixture must parse; %q is not grammar-valid", valueType)
-
-	c := &propertyCollector{ts: ts}
-	antlr.NewParseTreeWalker().Walk(c, tree)
-	require.NotNil(t, c.ctx, "no propertyType context found")
-	return gql.Property(c.ctx, ts)
-}
-
-// isoFirstProperty is parseFirstProperty on the ISO parser, which has no
-// parse tree to stop in: the source goes through Parse, the lowering's own
-// door, and the property is read off the one node type of the Schema. A
-// syntax error fails the fixture, as the ANTLR helper's does.
-func isoFirstProperty(t *testing.T, src, valueType string) (schema.Property, error) {
-	t.Helper()
 	s, err := gql.New().Parse(strings.NewReader(src))
 	skipPending(t, err)
 	if err != nil {
@@ -60,18 +32,6 @@ func isoFirstProperty(t *testing.T, src, valueType string) (schema.Property, err
 		return p, nil
 	}
 	return schema.Property{}, nil
-}
-
-type propertyCollector struct {
-	*gen.BaseGQLListener
-	ts  *antlr.CommonTokenStream
-	ctx *gen.PropertyTypeContext
-}
-
-func (c *propertyCollector) EnterPropertyType(ctx *gen.PropertyTypeContext) {
-	if c.ctx == nil {
-		c.ctx = ctx
-	}
 }
 
 // typePin is one spelling asserted to resolve, end to end through the real

@@ -17,25 +17,22 @@ import (
 
 // This file is the schema layer over internal/gql/parser (ADR 0052 decision 1):
 // the parser turns text into an ISO syntax tree and applies no gqlc policy, and
-// lowerProgram walks that tree into the same rawSchema the ANTLR listener
-// builds, so resolve() and the Loader are shared by both pipelines. Every gqlc
-// refusal the tree can express lives here, under the sentinel the ANTLR
-// pipeline already returns for it: undirected edges, LIKE and COPY OF sources,
-// the declined value type families, empty delimited names, and every statement
-// that is not a catalog statement.
-//
-// It runs only behind the pipeline switch (pipeline.go) until the cutover, bd
-// gqlc-ie2fj.4, makes it the only one.
+// the lowering walks that tree into a rawSchema, which resolve() and the Loader
+// take from there. Every gqlc refusal the tree can express lives here, under
+// the sentinels the package has always returned for it: undirected edges, LIKE
+// and COPY OF sources, the declined value type families, empty delimited
+// names, and every statement that is not a catalog statement.
 
-// parseISO reads r with internal/gql/parser and lowers the tree. It is parse's
-// counterpart on the hand-written parser, with the same contract: the
-// unresolved schema, or the first error in source order.
+// parse reads r with internal/gql/parser and lowers the tree, so that Parse and
+// the Loader share one reading of a file and differ only in what they do with
+// a reference. It returns the unresolved schema, or the first error in source
+// order.
 //
-// Unlike the ANTLR pipeline there is no pre-scan: the bounds are the parser's
-// own (MaxDepth, MaxPathLength, at the bracket or separator that breaks them),
-// and LIKE is refused where it stands, as a graph type source, rather than
-// wherever the token appears.
-func parseISO(r io.Reader) (rawSchema, error) {
+// There is no pre-scan: the bounds are the parser's own (MaxDepth,
+// MaxPathLength, at the bracket or separator that breaks them), and LIKE is
+// refused where it stands, as a graph type source, rather than wherever the
+// token appears.
+func parse(r io.Reader) (rawSchema, error) {
 	src, err := io.ReadAll(r)
 	if err != nil {
 		return rawSchema{}, err
@@ -56,9 +53,9 @@ func parseISO(r io.Reader) (rawSchema, error) {
 // parserError carries a parser error into this package's vocabulary. The four
 // parser sentinels that have a counterpart here are rewrapped under it, so a
 // caller's errors.Is keeps matching the sentinel it matched under ANTLR; every
-// other syntax error stays a plain one, spelled as the ANTLR pipeline spells
-// it (syntax error at line:column, the column counted from 0), so that a
-// caller reading the message sees one shape from either pipeline.
+// other syntax error stays a plain one, spelled as the ANTLR pipeline spelled
+// it (syntax error at line:column, the column counted from 0), so a caller
+// reading the message sees the shape it always has.
 //
 // ErrUnimplemented passes through unwrapped: it says the parser has not
 // written a production yet, which is neither a syntax error nor a refusal, and
@@ -90,7 +87,7 @@ func parserError(err error) error {
 // statement in it at all: nothing but white space and comments. ISO's
 // <GQL-program> needs one, so to the parser that is a syntax error at the end
 // of input; to gqlc it is a file that declares no graph type
-// (ErrNoGraphType), as it is on the ANTLR pipeline. It is told apart from
+// (ErrNoGraphType). It is told apart from
 // every other end of input by what the parser expected there, which is
 // exactly what it expects of an empty source.
 func emptyProgram(err error) bool {
@@ -101,8 +98,7 @@ func emptyProgram(err error) bool {
 	return slices.Equal(syn.Expected, programStartsISO())
 }
 
-// programStartsISO is what the parser expects of an empty source, as
-// programStarts is the ANTLR parser's set.
+// programStartsISO is what the parser expects of an empty source.
 var programStartsISO = sync.OnceValue(func() []string {
 	_, err := isoparser.ParseProgram(nil)
 	var syn *isoparser.SyntaxError
@@ -144,9 +140,8 @@ func orList(items []string) string {
 	return s
 }
 
-// lowering is one walk of a program. It holds what the ANTLR listener holds
-// across statements: whether a graph type has been seen, and the raw schema
-// being built.
+// lowering is one walk of a program. It holds what lasts across statements:
+// whether a graph type has been seen, and the raw schema being built.
 type lowering struct {
 	src           []byte
 	seenGraphType bool
@@ -154,8 +149,8 @@ type lowering struct {
 }
 
 // unsupported is ErrUnsupportedStatement at the node that opens the refused
-// statement, named as the ANTLR pipeline names it: by its first word, and its
-// line and column, the column counted from 0.
+// statement, named by its first word, and its line and column, the column
+// counted from 0 as the ANTLR pipeline counted it.
 func (lw *lowering) unsupported(n ast.Node) error {
 	p := n.Position()
 	return fmt.Errorf("%w: %q at %d:%d opens one", ErrUnsupportedStatement, openingWord(lw.src, p.Offset), p.Line, p.Column-1)
@@ -178,8 +173,7 @@ func openingWord(src []byte, off int) string {
 	return string(src[off:end])
 }
 
-// program lowers a <GQL-program>. The shape gqlc reads is the one the ANTLR
-// pipeline reads statement by statement (see statements): an optional START
+// program lowers a <GQL-program>. The shape gqlc reads is an optional START
 // TRANSACTION, a procedure whose statements are catalog-modifying, an optional
 // COMMIT or ROLLBACK and an optional SESSION CLOSE. A session SET or RESET, a
 // binding variable definition, a query, a data-modifying statement or a
@@ -212,8 +206,7 @@ func (lw *lowering) program(prog *ast.GQLProgram) (rawSchema, error) {
 }
 
 // procedure lowers a <procedure body>. Its AT schema clause names where the
-// statements run, which a schema file has no use for, and is read past as the
-// ANTLR pipeline reads past it.
+// statements run, which a schema file has no use for, and is read past.
 func (lw *lowering) procedure(body *ast.ProcedureBody) error {
 	if body == nil {
 		return nil
@@ -239,8 +232,8 @@ func (lw *lowering) procedure(body *ast.ProcedureBody) error {
 // is read; of its simple statements, a CREATE GRAPH TYPE is lowered and a
 // DROP GRAPH TYPE read past.
 //
-// The schema and graph statements are read past, as the ANTLR pipeline reads
-// past them, but for CREATE GRAPH's refused sources (createGraph). A
+// The schema and graph statements are read past, but for CREATE GRAPH's
+// refused sources (createGraph). A
 // primitive statement this switch does not name is refused rather than
 // skipped, so one added to the tree later cannot be dropped in silence.
 func (lw *lowering) statement(st ast.Statement) error {
@@ -268,8 +261,8 @@ func (lw *lowering) statement(st ast.Statement) error {
 	return nil
 }
 
-// createGraph reads past a <create graph statement>, as the ANTLR pipeline
-// does, but for the two sources it refuses: LIKE, whose graph expression can
+// createGraph reads past a <create graph statement>, but for the two sources
+// it refuses: LIKE, whose graph expression can
 // name session state (ErrLikeGraphSource), and AS COPY OF, which copies a
 // graph expression (ErrUnsupportedStatement, at its AS).
 func (lw *lowering) createGraph(s *ast.CreateGraphStatement) error {
@@ -387,8 +380,8 @@ func aliasName(id *ast.Identifier) string {
 	return id.Name
 }
 
-// node lowers a node type, from either form, in the order the listener reads
-// one: the name, the alias, then the filler.
+// node lowers a node type, from either form, in source order: the name, the
+// alias, then the filler.
 func (lw *lowering) node(nameID, alias *ast.Identifier, filler ast.NodeTypeFiller) error {
 	name, err := identName(nameID)
 	if err != nil {
@@ -408,7 +401,7 @@ func (lw *lowering) node(nameID, alias *ast.Identifier, filler ast.NodeTypeFille
 }
 
 // isoFillerParts is a node or edge type filler reduced to the three phrases the
-// two have in common, as fillerParts is for the ANTLR tree.
+// two have in common.
 type isoFillerParts struct {
 	hasKeyLabelSet bool
 	keyLabels      ast.LabelSetPhrase
@@ -485,6 +478,19 @@ func edgeFillerParts(f ast.EdgeTypeFiller) isoFillerParts {
 		}
 	}
 	return parts
+}
+
+// fillerContent is a node or edge type filler read off the tree, split at `=>`
+// the way the grammar splits it. The two label sets are kept apart rather than
+// unioned here because resolve() needs both: the key one becomes the type's
+// identity and the union its complete label set, and inferring an absent key
+// label set (GG22) is a semantic rule that belongs in the pure-Go pass, not in
+// a tree read.
+type fillerContent struct {
+	hasKeyLabelSet bool
+	keyLabels      graph.LabelSet
+	impliedLabels  graph.LabelSet
+	props          map[string]schema.Property
 }
 
 // readFiller reads a filler's three phrases in the order it declares them, so

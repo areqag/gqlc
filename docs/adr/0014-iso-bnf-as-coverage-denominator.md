@@ -6,6 +6,18 @@ names in `internal/schema/gql/isobnf`. Every production is sorted into one of
 three buckets — implemented and exercised, implemented and unexercised, absent
 from `GQL.g4` — and the third is ratcheted so it cannot grow.
 
+*Amended 2026-12-06 by ADR 0052's cutover (bd `gqlc-ie2fj.4`):* `GQL.g4` was
+deleted, and with it both gates this ADR describes as measured against it:
+the `GQL.g4` denominator (`TestCorpusGrammarCoverage` and the alternative,
+optionality and carriage gates around it), and this ADR's own three buckets,
+whose match was "`GQL.g4` declares a rule of that name" (`TestISOProductionInventory`
+and `isoGaps`). The decision that the denominator is ISO's BNF stands and moved
+with the grammar: `internal/gql/parser`'s production gate (ADR 0052 decision 2)
+counts a production implemented when a parse function or lexer rule is
+registered for it, over all 814, ratcheted to zero, and checks
+`isobnf.DDLClosure` as the subset the schema lowering is measured on. The text
+below is the record of the two-gate design as it stood until then.
+
 **Coverage of this production list is a necessary but not sufficient condition
 for conformance.** A green number here means we have a grammar rule for every
 production ISO names; it does not mean we implement what the standard says those

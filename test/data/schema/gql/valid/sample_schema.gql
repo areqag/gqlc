@@ -1,6 +1,6 @@
 -- ============================================================
 -- Sample GQL Schema: Social Network Graph
--- Validates against the GQL ANTLR grammar (GQL.g4).
+-- Parses with gqlc's ISO GQL parser (internal/gql/parser).
 -- Exercises aliased node types, alias-referenced edges (including a
 -- self-referential edge on a single node type), and a spread of
 -- property value-type spellings.

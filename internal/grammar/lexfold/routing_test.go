@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -113,13 +114,13 @@ func TestEveryLexerIsBuiltHere(t *testing.T) {
 	}
 }
 
-// TestLexerRefusesOtherTable pins the one mistake the Stream type cannot: the
-// other grammar's table keeps every token, so only this panic shows it.
+// TestLexerRefusesOtherTable pins the one mistake the Stream type cannot: a
+// table other than the lexer's own keeps every token, so only this panic shows
+// it. The other table is a copy of Cypher's, which differs from it only in
+// where it lives, the one thing mustUse compares.
 func TestLexerRefusesOtherTable(t *testing.T) {
-	require.Panics(t, func() { lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.GQL)) })
-	require.Panics(t, func() { lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)) })
+	other := slices.Clone(lexfold.Cypher)
+	require.Panics(t, func() { lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), other)) })
 	require.NotPanics(t, func() { lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)) })
-	require.NotPanics(t, func() { lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.GQL)) })
 	require.IsType(t, &lexfold.Stream{}, lexfold.NewCypherLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.Cypher)).GetInputStream())
-	require.IsType(t, &lexfold.Stream{}, lexfold.NewGQLLexer(lexfold.NewStream(strings.NewReader("x"), lexfold.GQL)).GetInputStream())
 }

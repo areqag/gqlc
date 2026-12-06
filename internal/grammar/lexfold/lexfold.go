@@ -49,8 +49,9 @@ func init() {
 const Keep rune = -1
 
 // Range assigns the runes Lo..Hi, inclusive, to a class, an index into a
-// Table. The ranges are shared by both grammars, since their lexer classes
-// come from the same Unicode properties; only the stand-ins differ.
+// Table. The derivation can build them over several grammars at once, whose
+// lexer classes come from the same Unicode properties and differ only in their
+// stand-ins; since ADR 0052's cutover Cypher is the only one.
 type Range struct {
 	Lo, Hi rune
 	Class  uint8

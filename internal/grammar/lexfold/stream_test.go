@@ -10,12 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	cyphergen "github.com/chibidi-io/gqlc/internal/grammar/cypher/gen"
-	gqlgen "github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 	"github.com/chibidi-io/gqlc/internal/grammar/lexfold"
 )
 
 // pieces mixes the syntax that opens each lexer context with a rune from every
-// class in both tables, folded, kept and default, and an invalid byte.
+// class in the table, folded, kept and default, and an invalid byte.
 var pieces = []string{
 	"a", "Z", "_", "1", " ", "\n", "\"", "'", "`", "\\", "@", "$", "-", "<", ">", "/", "*",
 	"//", "/*", "*/", "--", "MATCH ", "NODE ", "x'", "\\u00e9",
@@ -69,7 +68,6 @@ func TestFoldPreservesTokens(t *testing.T) {
 		table lexfold.Table
 		new   func(antlr.CharStream) antlr.Lexer
 	}{
-		{"gql", lexfold.GQL, func(s antlr.CharStream) antlr.Lexer { return gqlgen.NewGQLLexer(s) }},
 		{"cypher", lexfold.Cypher, func(s antlr.CharStream) antlr.Lexer { return cyphergen.NewCypherLexer(s) }},
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -102,7 +100,7 @@ func TestStreamFoldsEveryClass(t *testing.T) {
 			probes[rg.Class] = []string{string(rg.Lo)}
 		}
 	}
-	for name, table := range map[string]lexfold.Table{"gql": lexfold.GQL, "cypher": lexfold.Cypher} {
+	for name, table := range map[string]lexfold.Table{"cypher": lexfold.Cypher} {
 		require.Len(t, probes, len(table), "%s: a class with no range to probe", name)
 		for class, ins := range probes {
 			for _, in := range ins {
@@ -117,7 +115,7 @@ func TestStreamFoldsEveryClass(t *testing.T) {
 	}
 }
 
-// TestKeptRunes names every rune each table leaves on the lexer's slow path,
+// TestKeptRunes names every rune the table leaves on the lexer's slow path,
 // at 4 to 9 us a rune where a folded one costs what ASCII does. Cypher's
 // arrowheads are kept because no Latin-1 code point lexes as one; its dashes
 // were kept too, one literal token each, until Cypher.g4 made them one lexer
@@ -134,9 +132,7 @@ func TestKeptRunes(t *testing.T) {
 		}
 		return out
 	}
-	require.Empty(t, kept(lexfold.GQL), "gql")
 	require.Equal(t, []rune{0x27e8, 0x27e9, 0x3008, 0x3009, 0xfe64, 0xfe65, 0xff1c, 0xff1e}, kept(lexfold.Cypher), "cypher")
 	// Class 0 is every rune no range covers, so kept cannot list it.
-	require.NotEqual(t, lexfold.Keep, lexfold.GQL[0])
 	require.NotEqual(t, lexfold.Keep, lexfold.Cypher[0])
 }

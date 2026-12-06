@@ -1,9 +1,9 @@
 // Package lexonce lexes a source once, for every reader of its tokens.
 //
 // A parser here first runs bounds checks over the token stream (package
-// nesting, gql's prefix and path runs) and only then parses. Each check used to
-// lex the whole input with a throwaway lexer, so GQL lexed its input four times
-// and Cypher twice. Lexing is linear but not cheap on input the lexer refuses:
+// nesting) and only then parses. Each check used to lex the whole input with a
+// throwaway lexer, so the ANTLR GQL pipeline (deleted at ADR 0052's cutover)
+// lexed its input four times and Cypher twice. Lexing is linear but not cheap on input the lexer refuses:
 // each refused rune is an ANTLR LexerNoViableAltException raised and recovered,
 // about 0.5 µs a rune a pass, and 256 KiB of it took 2.1 to 3.0 s on CI
 // runners in four passes (bd gqlc-jjot2.38).

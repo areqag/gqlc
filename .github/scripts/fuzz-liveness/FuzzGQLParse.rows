@@ -17,14 +17,16 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/driver.sh"
 
 parser=internal/schema/gql/parser.go
-listener=internal/schema/gql/listener.go
+lower=internal/schema/gql/lower.go
 resolve=internal/schema/gql/resolve.go
 seeds="go test -count=1 -run '^FuzzGQLParse\$' ./internal/schema/gql"
 # Expanded by driver.sh's `bash -c` in the copy, not here.
 # shellcheck disable=SC2016
 fuzz='just fuzz FuzzGQLParse "$LIVENESS_BUDGET"'
-# The site R2, R3 and R3b plant on: each property as the listener files it.
-filed='s/^\t\tout\[p\.Name\] = p$/\t\tif strings.ContainsAny(p.Name, "79") {\n\t\t\tPLANT\n\t\t}\n&/'
+# The site R2, R3 and R3b plant on: each property as the lowering files it.
+# Until ADR 0052's cutover (bd gqlc-ie2fj.4) it was the ANTLR listener's
+# properties, in listener.go; the recorded run predates the move.
+filed='s/^\t\tout\[name\] = schema\.Property{Name: name, Type: vt, Nullable: !notNull}$/\t\tif strings.ContainsAny(name, "79") {\n\t\t\tPLANT\n\t\t}\n&/'
 imports='s/^\t"fmt"$/\t"fmt"\n\t"strings"\n\t"time"/'
 
 liveness_begin FuzzGQLParse internal/schema/gql
@@ -38,7 +40,7 @@ liveness_row R1 "$parser" \
     'panic: planted: R1' seeds "$seeds"
 
 # R2 mutation-reach.
-liveness_row R2 "$listener" \
+liveness_row R2 "$lower" \
     "${filed/PLANT/panic(\"planted: R2\")}
 s/^\t\"fmt\"$/\t\"fmt\"\n\t\"strings\"/" \
     'panic: planted: R2' fuzz "$fuzz"
@@ -47,14 +49,14 @@ s/^\t\"fmt\"$/\t\"fmt\"\n\t\"strings\"/" \
 # of its 10 s watchdog, so this row is Guard's after-the-fact report alone. The
 # evidence asks for the 7 s, not any slow input: Parse has a real slow input of
 # its own (bd gqlc-jjot2.17), and a kill by that one would not be this row's.
-liveness_row R3 "$listener" \
+liveness_row R3 "$lower" \
     "${filed/PLANT/time.Sleep(7 * time.Second)}
 $imports" \
     'fuzzkit\.Guard: slow input: the call took 7\.' fuzz "$fuzz"
 
 # R3b hang: R2's condition, never returning. Guard's watchdog ends the worker;
 # the engine reports a worker that terminated unexpectedly and writes the input.
-liveness_row R3b "$listener" \
+liveness_row R3b "$lower" \
     "${filed/PLANT/for \{\\n\\t\\t\\t\}}
 s/^\t\"fmt\"$/\t\"fmt\"\n\t\"strings\"/" \
     'hung or terminated unexpectedly|fuzzkit\.Guard: watchdog' fuzz "$fuzz"
@@ -67,8 +69,8 @@ liveness_row R4a "$parser" \
 
 # R4b property error class: a repeated property name stops wrapping its
 # sentinel, so a caller's errors.Is no longer matches.
-liveness_row R4b "$listener" \
-    's/^\(\t\t\treturn nil, fmt\.Errorf("\)%w\(: %q", ErrDuplicatePropertyName, p\.Name)\)$/\1%v\2/' \
+liveness_row R4b "$lower" \
+    's/^\(\t\t\treturn nil, fmt\.Errorf("\)%w\(: %q", ErrDuplicatePropertyName, name)\)$/\1%v\2/' \
     'property error class' property "$seeds"
 
 # R4c property edge endpoint: every edge's target names a node type nobody

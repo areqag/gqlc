@@ -1,68 +1,17 @@
 package gql
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/chibidi-io/gqlc/internal/grammar/gql/gen"
 )
-
-// identifierName reads one identifier as the name it denotes.
-//
-// A delimited identifier's delimiters are syntax and not content (GQL 18.9), so
-// city, `city` and "city" are three spellings of ONE name and must reach the
-// model as the same bytes. Before gqlc-tzu9r every one of the five identifier
-// positions carried them through, so a schema that quoted a name and a query
-// that did not declared two types that never unified.
-//
-// Decoding here rather than in the model constructors is forced, not preferred:
-// a doubled delimiter denotes one, so a decoded name can hold the very byte that
-// delimited it, and a bare string arriving at graph.RecordOf cannot be asked
-// whether it is still quoted. Only the token knows its own delimiter kind.
-// Design: bd gqlc-935qa.
-//
-// Case is untouched in both arms: a regular identifier reaches the model as its
-// source bytes and so does a decoded delimited one, so "person" and Person stay
-// two names. Folding either needs Syntax Rules prose gqlc has not bought.
-func identifierName(id gen.IIdentifierContext) (string, error) {
-	var delim byte
-	switch {
-	case id.ACCENT_QUOTED_CHARACTER_SEQUENCE() != nil:
-		delim = '`'
-	case id.DOUBLE_QUOTED_CHARACTER_SEQUENCE() != nil:
-		delim = '"'
-	default:
-		// regularIdentifier: REGULAR_IDENTIFIER or one of the 47 nonReservedWords
-		// (GQL.g4:2963-2966). Neither class can carry a delimiter or an escape, so
-		// the source bytes are already the name — which is what every one of these
-		// sites did unconditionally before.
-		return id.GetText(), nil
-	}
-
-	text := id.GetText()
-	if strings.HasPrefix(text, "@") {
-		return "", fmt.Errorf("%w: %s", ErrNoEscapeIdentifier, text)
-	}
-
-	name, err := decodeDelimited(text[1:len(text)-1], delim)
-	if err != nil {
-		return "", fmt.Errorf("%w: %s", err, text)
-	}
-	if name == "" {
-		return "", fmt.Errorf("%w: %s", ErrEmptyIdentifier, text)
-	}
-	return name, nil
-}
 
 // decodeDelimited resolves the body of a delimited identifier — the text between
 // the delimiters — to the characters it denotes: a doubled delimiter is one, and
-// a reverse solidus opens an escape (GQL.g4:3145-3186).
+// a reverse solidus opens an escape (<escaped character>).
 //
 // Only the identifier's OWN delimiter doubles. The other two quote characters are
-// ordinary content here, matched by the negated set in the character
-// representation fragment, so `""` inside an accent-quoted name is two double
+// ordinary content here, so `""` inside an accent-quoted name is two double
 // quotes and not one.
 //
 // Every byte that triggers a decision is ASCII, and UTF-8 never encodes an ASCII
