@@ -565,6 +565,14 @@ func TestLengthAndCardinality(t *testing.T) {
 			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument: BindingTableReferenceValueExpression @1:13",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
+		// TABLE is non-reserved: before || it is a variable (bd gqlc-ie2fj.6.23).
+		{name: "CARDINALITY of a concatenation of a variable named table", src: "CARDINALITY(table || other)", want: `
+			CardinalityExpression @1:1
+			  Argument: BinaryExpression @1:13
+			    Operator: "||"
+			    Left: BindingVariableReference @1:13
+			    Right: BindingVariableReference @1:22
+		`},
 		{name: "CHAR_LENGTH of a concatenation", src: "CHAR_LENGTH(a || b)", want: `
 			CharLengthExpression @1:1
 			  Operand: BinaryExpression @1:13
@@ -601,6 +609,30 @@ func TestCardinalityExpressionArgument(t *testing.T) {
 			  Right: BindingVariableReference @1:6
 		`},
 		{name: "a sum", src: "a + b", err: `1:6: syntax error: found end of input`},
+		// TABLE and BINDING are non-reserved, so each may be a variable: the
+		// argument is a binding table reference value expression only where
+		// a binding table expression follows (bd gqlc-ie2fj.6.23).
+		{name: "a variable named table", src: "table", want: `
+			BindingVariableReference @1:1
+		`},
+		{name: "a concatenation of a variable named table", src: "table || other", want: `
+			BinaryExpression @1:1
+			  Operator: "||"
+			  Left: BindingVariableReference @1:1
+			  Right: BindingVariableReference @1:10
+		`},
+		{name: "a concatenation of a variable named binding", src: "binding || other", want: `
+			BinaryExpression @1:1
+			  Operator: "||"
+			  Left: BindingVariableReference @1:1
+			  Right: BindingVariableReference @1:12
+		`},
+		{name: "a binding table", src: "TABLE t", want: `
+			BindingTableReferenceValueExpression @1:1
+			  Table: Identifier @1:7
+			    Name: "t"
+			    Form: regular
+		`},
 	})
 	testProduction(t, bnumParse((*parser).parseNumericValueFunction), []productionCase{
 		{name: "CARDINALITY of a variable", src: "CARDINALITY(a)", want: `

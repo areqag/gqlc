@@ -351,10 +351,13 @@ func (p *parser) parseCardinalityExpression() (*ast.CardinalityExpression, error
 // their operand sets, which is setStringValueExpression, and leaves which it
 // is to resolution, as the engine does where one operator serves several
 // families. The fourth, a <binding table reference value expression>, is read
-// by area VEXP when it opens with BINDING or TABLE; otherwise it is a <value
-// expression primary>, which the union holds.
+// by area VEXP when [ BINDING ] TABLE opens its keyword form; otherwise it is
+// a <value expression primary>, which the union holds. BINDING and TABLE are
+// non-reserved, so either may be a variable: the keyword form opens only
+// where a binding table expression follows (atBindingTableReferenceKeyword),
+// and CARDINALITY(table || other) is a concatenation (bd gqlc-ie2fj.6.23).
 func (p *parser) parseCardinalityExpressionArgument() (ast.ValueExpression, error) {
-	if p.atKeyword("BINDING") || p.atKeyword("TABLE") {
+	if p.atBindingTableReferenceKeyword() {
 		return p.parseBindingTableReferenceValueExpression()
 	}
 	return p.expression(setStringValueExpression)
