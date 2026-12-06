@@ -239,11 +239,10 @@ func (lw *lowering) procedure(body *ast.ProcedureBody) error {
 // is read; of its simple statements, a CREATE GRAPH TYPE is lowered and a
 // DROP GRAPH TYPE read past.
 //
-// A primitive statement this switch does not name is refused rather than
-// skipped. Today that is only the schema and graph statements, which the
-// parser does not build yet (area CAT, bd gqlc-ie2fj.6.3); the ANTLR pipeline
-// reads past them, and so must this once they exist, except for CREATE GRAPH
-// with an AS COPY OF source, which it refuses (bd gqlc-ie2fj.3 notes).
+// The schema and graph statements are read past, as the ANTLR pipeline reads
+// past them, but for CREATE GRAPH's refused sources (createGraph). A
+// primitive statement this switch does not name is refused rather than
+// skipped, so one added to the tree later cannot be dropped in silence.
 func (lw *lowering) statement(st ast.Statement) error {
 	lin, ok := st.(*ast.LinearCatalogModifyingStatement)
 	if !ok {
@@ -255,12 +254,32 @@ func (lw *lowering) statement(st ast.Statement) error {
 			if err := lw.createGraphType(s); err != nil {
 				return err
 			}
-		case *ast.DropGraphTypeStatement:
+		case *ast.DropGraphTypeStatement, *ast.CreateSchemaStatement, *ast.DropSchemaStatement, *ast.DropGraphStatement:
+		case *ast.CreateGraphStatement:
+			if err := lw.createGraph(s); err != nil {
+				return err
+			}
 		case *ast.CallCatalogModifyingProcedureStatement:
 			return lw.unsupported(s)
 		default:
 			return lw.unsupported(s)
 		}
+	}
+	return nil
+}
+
+// createGraph reads past a <create graph statement>, as the ANTLR pipeline
+// does, but for the two sources it refuses: LIKE, whose graph expression can
+// name session state (ErrLikeGraphSource), and AS COPY OF, which copies a
+// graph expression (ErrUnsupportedStatement, at its AS).
+func (lw *lowering) createGraph(s *ast.CreateGraphStatement) error {
+	if like, ok := s.Of.(*ast.GraphTypeLikeGraph); ok {
+		p := like.Position()
+		return fmt.Errorf("%w: LIKE at %d:%d", ErrLikeGraphSource, p.Line, p.Column-1)
+	}
+	if s.Source != nil {
+		p := s.Source.Position()
+		return fmt.Errorf("%w: AS COPY OF at %d:%d copies a graph expression into a CREATE GRAPH statement", ErrUnsupportedStatement, p.Line, p.Column-1)
 	}
 	return nil
 }
@@ -437,23 +456,33 @@ func nodeImpliedParts(ic ast.NodeTypeImpliedContent) (ast.LabelSetPhrase, *ast.P
 	return nil, nil
 }
 
-// edgeFillerParts splits an edge type filler at its <implies>.
+// edgeFillerParts splits an edge type filler at its <implies>, as
+// nodeFillerParts does a node's: the two fillers are mirror productions.
 func edgeFillerParts(f ast.EdgeTypeFiller) isoFillerParts {
 	var parts isoFillerParts
-	var implied *ast.EdgeTypeImpliedContent
+	var implied ast.EdgeTypeImpliedContent
 	switch f := f.(type) {
-	case *ast.EdgeTypeKeyedFiller:
+	case *ast.EdgeTypeFillerKeyLabelSet:
 		parts.hasKeyLabelSet = true
 		if f.Key != nil {
 			parts.keyLabels = f.Key.LabelSet
 		}
 		implied = f.ImpliedContent
-	case *ast.EdgeTypeImpliedContent:
+	case ast.EdgeTypeImpliedContent:
 		implied = f
 	}
-	if implied != nil {
-		parts.impliedLabels = implied.LabelSet
-		parts.props = implied.PropertyTypes
+	switch ic := implied.(type) {
+	case *ast.EdgeTypeLabelSet:
+		parts.impliedLabels = ic.LabelSet
+	case *ast.EdgeTypePropertyTypes:
+		parts.props = ic.PropertyTypes
+	case *ast.EdgeTypeImpliedContentLabelSet:
+		if ic.LabelSet != nil {
+			parts.impliedLabels = ic.LabelSet.LabelSet
+		}
+		if ic.PropertyTypes != nil {
+			parts.props = ic.PropertyTypes.PropertyTypes
+		}
 	}
 	return parts
 }
@@ -637,8 +666,11 @@ func (lw *lowering) edgePhrase(e *ast.EdgeTypePhrase) error {
 
 	var nameID *ast.Identifier
 	var filler ast.EdgeTypeFiller
-	if e.Filler != nil {
-		nameID, filler = e.Filler.Name, e.Filler.Filler
+	switch f := e.Filler.(type) {
+	case *ast.EdgeTypePhraseFillerName:
+		nameID, filler = f.Name, f.Filler
+	case ast.EdgeTypeFiller:
+		filler = f
 	}
 	name, err := identName(nameID)
 	if err != nil {
