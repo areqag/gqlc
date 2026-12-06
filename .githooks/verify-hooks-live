@@ -34,7 +34,8 @@ set -uo pipefail
 TOKEN='gqlc-hooks-live-witness'
 PROBE='gqlc-liveness-probe'
 
-# `git hook run` arrived in git 2.36 with --allow-unknown-hook-name. On an older
+# `git hook run` arrived in git 2.36 (--allow-unknown-hook-name later; see the
+# fallback below). On an older
 # git there is no way to make git resolve a hook on demand, so this reports that
 # it could not read rather than reporting a failure it did not observe — a
 # refusal here would break every commit and push on that git for a reason that
@@ -51,7 +52,20 @@ if [ -z "$git_version" ] \
     exit 0
 fi
 
-out="$(git hook run --allow-unknown-hook-name "$PROBE" 2>&1)"
+# --allow-unknown-hook-name arrived after `git hook run` itself: git 2.43
+# (Ubuntu 24.04) rejects it as an unknown option with rc 129 while running hooks
+# perfectly well (bd gqlc-r64ft). Only that refusal falls back to the flagless
+# form, which on such a git still resolves a hook of any name; every other
+# failure is read as it was.
+probe_cmd="git hook run --allow-unknown-hook-name $PROBE"
+# LC_ALL=C: the refusal is matched by its text, which git translates.
+out="$(LC_ALL=C git hook run --allow-unknown-hook-name "$PROBE" 2>&1)"
+case "$out" in
+    *"unknown option"*"allow-unknown-hook-name"*)
+        probe_cmd="git hook run $PROBE"
+        out="$(git hook run "$PROBE" 2>&1)"
+        ;;
+esac
 case "$out" in
     *"$TOKEN"*) exit 0 ;;
 esac
@@ -70,7 +84,7 @@ value="${raw#*	}"
 root="$(git rev-parse --show-toplevel 2>/dev/null || echo .)"
 
 echo "error: git did not run this repository's hooks just now." >&2
-echo "       'git hook run --allow-unknown-hook-name $PROBE' produced no witness." >&2
+echo "       '$probe_cmd' produced no witness (git ${git_version})." >&2
 echo "       core.hooksPath: ${value:-<unset>} (${origin:-origin unreported by git})" >&2
 echo "       probe file:     $root/.githooks/$PROBE $( [ -x "$root/.githooks/$PROBE" ] && echo present-and-executable || echo 'MISSING or not executable')" >&2
 
