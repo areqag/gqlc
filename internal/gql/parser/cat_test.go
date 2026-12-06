@@ -930,26 +930,6 @@ func TestCatalogParentAndNameFields(t *testing.T) {
 	}
 }
 
-// TestCatalogParentAhead pins where a <catalog object parent reference> is
-// taken to open, before a name, and so whether the parent-and-name forms hand
-// the input to area REF.
-func TestCatalogParentAhead(t *testing.T) {
-	for src, want := range map[string]bool{
-		"/": true, "..": true, ".": true, "HOME_SCHEMA": true, "current_schema": true,
-		"a.": true, "`a`.": true, `"a".b`: true, "$$s/": true, "$$s x": true, "$$s `x`": true,
-		"g": false, "`g`": false, "$$s": false, "$$s(": false, "$$s.": false, "$$s MATCH": false,
-		"MATCH.": false, "HOME_GRAPH": false, "": false, "a/": false,
-	} {
-		p, err := newParser([]byte(src), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := p.catalogParentAhead(); got != want {
-			t.Errorf("%q: catalogParentAhead() = %v, want %v", src, got, want)
-		}
-	}
-}
-
 // TestPrimitiveAhead pins which statement each CREATE and DROP opens, and so
 // which area's parse function it goes to.
 func TestPrimitiveAhead(t *testing.T) {

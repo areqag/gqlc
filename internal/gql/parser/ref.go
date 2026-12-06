@@ -73,7 +73,15 @@ func (p *parser) schemaReference(run *pathRun, parent bool) (ast.SchemaReference
 // atSchemaReference reports whether the current token opens a <schema
 // reference>.
 func (p *parser) atSchemaReference() bool {
-	return p.atSymbol("/") || p.atRelativeCatalogSchemaReference() || p.tok().kind == tokSubstitutedParameter
+	return opensNamedSchemaReference(p.tok()) || p.tok().kind == tokSubstitutedParameter
+}
+
+// opensNamedSchemaReference reports whether t opens a <schema reference> other
+// than a <reference parameter specification>: / .. . HOME_SCHEMA or
+// CURRENT_SCHEMA.
+func opensNamedSchemaReference(t token) bool {
+	return isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, ".") ||
+		isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA")
 }
 
 // atRelativeCatalogSchemaReference reports whether the current token opens a
@@ -312,11 +320,33 @@ func (p *parser) parseCatalogObjectParentReference() (ast.CatalogObjectParentRef
 	return nil, p.unexpected(production("catalog object parent reference"))
 }
 
-// atCatalogObjectParentReference reports whether the current token opens a
-// <catalog object parent reference>, where one may precede an object's name:
-// a <schema reference>, or an <object name> and a period.
+// atCatalogObjectParentReference reports whether a <catalog object parent
+// reference> opens at the current token, where one may stand before the name of
+// a catalog object. It is the one lookahead for that question: areas CAT and
+// STMT call it, and keep no copy of the set (bd gqlc-ie2fj.6.16).
+//
+// One opens with the / .. . HOME_SCHEMA or CURRENT_SCHEMA that open a <schema
+// reference>, with a $$ parameter followed by a solidus or a name
+// (parameterParentAhead), or with an <object name> followed by a period. A $$
+// parameter followed by anything else is a whole reference, a <reference
+// parameter specification>, where the production allows one: $$p( is the
+// procedure $$p and its arguments. An identifier with no period after it is the
+// name itself.
 func (p *parser) atCatalogObjectParentReference() bool {
-	return p.atSchemaReference() || (p.atIdentifier() && p.peekSymbol(1, "."))
+	switch t := p.tok(); {
+	case opensNamedSchemaReference(t):
+		return true
+	case t.kind == tokSubstitutedParameter:
+		return p.parameterParentAhead()
+	}
+	return p.atIdentifier() && p.peekSymbol(1, ".")
+}
+
+// parameterParentAhead reports whether the $$ parameter at the current token is
+// followed by a solidus or a name, and so is the <schema reference> of a parent
+// reference rather than a <reference parameter specification> on its own.
+func (p *parser) parameterParentAhead() bool {
+	return p.peekSymbol(1, "/") || p.identifierAhead(1)
 }
 
 // objectNames reads the <object name>s of a <catalog object parent reference>,
@@ -343,10 +373,19 @@ func (p *parser) objectNames(run *pathRun) ([]*ast.Identifier, error) {
 // solidus or a name, it is the schema of a <catalog graph type parent and
 // name>, as in $$p/g.
 func (p *parser) parseGraphTypeReference() (ast.GraphTypeReference, error) {
-	if p.tok().kind == tokSubstitutedParameter && !p.peekSymbol(1, "/") && !p.identifierAhead(1) {
+	if p.tok().kind == tokSubstitutedParameter && !p.parameterParentAhead() {
 		return widen[ast.GraphTypeReference](p.parseReferenceParameterSpecification())
 	}
 	return widen[ast.GraphTypeReference](p.parseCatalogGraphTypeParentAndName())
+}
+
+// atGraphTypeReference reports whether a <graph type reference> opens at the
+// current token: a <catalog graph type parent and name>, which opens with a
+// catalog object parent reference or with the <identifier> that is a graph
+// type name, or the $$ of a <reference parameter specification>. Area STMT
+// calls it.
+func (p *parser) atGraphTypeReference() bool {
+	return p.atCatalogObjectParentReference() || p.atIdentifier() || p.tok().kind == tokSubstitutedParameter
 }
 
 // parseReferenceParameterSpecification parses a <reference parameter

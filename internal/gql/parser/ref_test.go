@@ -611,18 +611,31 @@ func TestCatalogObjectParentReferenceAlone(t *testing.T) {
 	})
 }
 
+// TestAtCatalogObjectParentReference pins the one lookahead for where a
+// <catalog object parent reference> opens before an object's name. Areas CAT
+// and STMT call it rather than keep copies of the set (bd gqlc-ie2fj.6.16,
+// gqlc-ie2fj.2.3.1): the rows are the union of the three tables those copies
+// had, so a source on which two of them would have disagreed ($$p alone, $$p(,
+// $$p.) is pinned here once.
 func TestAtCatalogObjectParentReference(t *testing.T) {
 	for src, want := range map[string]bool{
-		"g": false, "g g": false, "": false, "(": false, "$p": false, "match.": false,
-		"a.g": true, "/g": true, "..s/g": true, "./g": true, "HOME_SCHEMA/g": true, "CURRENT_SCHEMA g": true, "$$p/g": true,
+		// A <schema reference> other than a parameter opens one.
+		"/": true, "/g": true, "/s/g": true, "..": true, "..s/g": true, "../g": true,
+		".": true, "./g": true, ".g": true, "HOME_SCHEMA/g": true, "current_schema/g": true,
+		"CURRENT_SCHEMA g": true,
+		// A $$ parameter opens one only before a solidus or a name.
+		"$$p/g": true, "$$p g": true, "$$p `g`": true, "$$p o.g": true,
+		"$$p": false, "$$p(": false, "$$p.": false, "$$p MATCH": false,
+		// An <object name> opens one only before a period.
+		"a.g": true, "a.": true, "`a`.g": true, `"a".g`: true,
+		"g": false, "`g`": false, "g g": false, "g/u": false, "a/": false, "g LIKE h": false,
+		"match.": false, "SELECT.g": false, "HOME_GRAPH": false, "IF": false,
+		"$p": false, "(": false, "": false,
 	} {
 		p, err := newParser([]byte(src), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := p.atCatalogObjectParentReference(); got != want {
-			t.Errorf("atCatalogObjectParentReference(%q) = %v, want %v", src, got, want)
-		}
+		mustNoError(t, err, "%q", src)
+		mustEqual(t, want, p.atCatalogObjectParentReference(), "%q", src)
+		mustEqual(t, 1, p.pos().Column, "%q: the lookahead consumes nothing", src)
 	}
 }
 

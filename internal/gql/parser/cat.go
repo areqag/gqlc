@@ -138,15 +138,7 @@ func (p *parser) graphKeywordAhead(create bool) (int, error) {
 // parent and name>, which opens with an identifier, a $$ parameter, or the
 // / .. . HOME_SCHEMA CURRENT_SCHEMA that open a schema reference.
 func (p *parser) atGraphTypeNameAhead(n int) bool {
-	t := p.peek(n)
-	switch t.kind {
-	case tokDelimited, tokSubstitutedParameter:
-		return true
-	case tokWord:
-		return !isReserved(t.text) || isKeyword(t, "IF") || isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA")
-	default:
-	}
-	return isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, ".")
+	return p.peekKeyword(n, "IF") || p.catalogReferenceAhead(n)
 }
 
 // parseCreateSchemaStatement parses a <create schema statement>.
@@ -469,7 +461,7 @@ func (p *parser) parseGraphReference() (ast.GraphReference, error) {
 	switch {
 	case p.atKeyword("HOME_GRAPH") || p.atKeyword("HOME_PROPERTY_GRAPH"):
 		return widen[ast.GraphReference](p.parseHomeGraph())
-	case p.catalogParentAhead() || p.tok().kind == tokDelimited:
+	case p.atCatalogObjectParentReference() || p.tok().kind == tokDelimited:
 		return widen[ast.GraphReference](p.parseCatalogGraphParentAndName())
 	case p.tok().kind == tokSubstitutedParameter:
 		return widen[ast.GraphReference](p.parseReferenceParameterSpecification())
@@ -507,7 +499,7 @@ func (p *parser) parseHomeGraph() (*ast.HomeGraph, error) {
 // REF). Area PROC calls it.
 func (p *parser) parseBindingTableReference() (ast.BindingTableReference, error) {
 	switch {
-	case p.catalogParentAhead() || p.tok().kind == tokDelimited:
+	case p.atCatalogObjectParentReference() || p.tok().kind == tokDelimited:
 		return widen[ast.BindingTableReference](p.parseCatalogBindingTableParentAndName())
 	case p.tok().kind == tokSubstitutedParameter:
 		return widen[ast.BindingTableReference](p.parseReferenceParameterSpecification())
@@ -531,7 +523,7 @@ func (p *parser) parseCatalogBindingTableParentAndName() (*ast.CatalogBindingTab
 // Area QRES calls it.
 func (p *parser) parseProcedureReference() (ast.ProcedureReference, error) {
 	switch {
-	case p.catalogParentAhead() || p.atIdentifier():
+	case p.atCatalogObjectParentReference() || p.atIdentifier():
 		return widen[ast.ProcedureReference](p.parseCatalogProcedureParentAndName())
 	case p.tok().kind == tokSubstitutedParameter:
 		return widen[ast.ProcedureReference](p.parseReferenceParameterSpecification())
@@ -561,7 +553,7 @@ func (p *parser) catalogParentAndName(prod string, name func() (*ast.Identifier,
 	pos := p.pos()
 	var parent ast.CatalogObjectParentReference
 	switch {
-	case p.catalogParentAhead():
+	case p.atCatalogObjectParentReference():
 		var err error
 		if parent, err = p.parseCatalogObjectParentReference(); err != nil {
 			return pos, nil, nil, err
@@ -574,33 +566,4 @@ func (p *parser) catalogParentAndName(prod string, name func() (*ast.Identifier,
 		return pos, nil, nil, err
 	}
 	return pos, parent, n, nil
-}
-
-// catalogParentAhead reports whether a <catalog object parent reference> opens
-// at the current token, where one may stand before the name of a catalog
-// object: the / .. . HOME_SCHEMA or CURRENT_SCHEMA that open a <schema
-// reference>, a $$ parameter followed by a solidus or a name, or an <object
-// name> followed by a period.
-//
-// A $$ parameter followed by anything else is a whole reference, a <reference
-// parameter specification>, where the production allows one: $$p( is the
-// procedure $$p and its arguments.
-func (p *parser) catalogParentAhead() bool {
-	t := p.tok()
-	switch {
-	case opensNamedSchemaReference(t):
-		return true
-	case t.kind == tokSubstitutedParameter:
-		next := p.peek(1)
-		return isSymbol(next, "/") || next.kind == tokDelimited || (next.kind == tokWord && !isReserved(next.text))
-	}
-	return p.atIdentifier() && p.peekSymbol(1, ".")
-}
-
-// opensNamedSchemaReference reports whether t opens a <schema reference> other
-// than a <reference parameter specification>: / .. . HOME_SCHEMA or
-// CURRENT_SCHEMA.
-func opensNamedSchemaReference(t token) bool {
-	return isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, ".") ||
-		isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA")
 }
