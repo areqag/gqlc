@@ -17,9 +17,8 @@ func init() {
 	registerArea(gateArea{name: "LBLQ", bead: "gqlc-ie2fj.6.8", files: []string{"lblq.go"}, absentRatchet: 0})
 }
 
-// Every row below ends inside area LBLQ or the foundation, so the rows hold
-// whatever order the other areas land in, except the variable references,
-// whose rows name area AGGL's stub in pending.
+// Every row below ends inside area LBLQ or the foundation, except the variable
+// references, which wrap area AGGL's <binding variable reference>.
 
 func TestParseLabelExpression(t *testing.T) {
 	testProduction(t, (*parser).parseLabelExpression, []productionCase{
@@ -172,20 +171,24 @@ func TestParseLabelOperatorProductions(t *testing.T) {
 }
 
 // The two variable references are each a <binding variable reference>, which
-// area AGGL owns: until AGGL lands the parse stops at its stub, and once it
-// lands the reference wraps AGGL's node at the same position.
+// area AGGL owns: the reference wraps AGGL's node at the same position.
 func TestParseVariableReferences(t *testing.T) {
-	const stop = "1:3: ISO production <binding variable reference> is not implemented"
 	testProduction(t, (*parser).parseElementVariableReference, []productionCase{
-		{name: "element variable reference", src: "  n", pending: []string{stop}, want: `
+		{name: "element variable reference", src: "  n", want: `
 			ElementVariableReference @1:3
 			  Reference: BindingVariableReference @1:3
+			    Variable: Identifier @1:3
+			      Name: "n"
+			      Form: regular
 		`},
 	})
 	testProduction(t, (*parser).parsePathVariableReference, []productionCase{
-		{name: "path variable reference", src: "  p", pending: []string{stop}, want: `
+		{name: "path variable reference", src: "  p", want: `
 			PathVariableReference @1:3
 			  Reference: BindingVariableReference @1:3
+			    Variable: Identifier @1:3
+			      Name: "p"
+			      Form: regular
 		`},
 	})
 }

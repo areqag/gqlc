@@ -14,8 +14,8 @@ import (
 // set, so they are written to hold in any landing order: an operand is a
 // binding variable, which this area reads, and an error row stops at a token
 // no area's primary opens at, such as a comma or a closing bracket. A row that
-// reaches another area's production by a parse function names its stub in
-// pending (productionCase).
+// reaches another area's production by a parse function pins that area's tree
+// under its own.
 
 func init() {
 	registerArea(gateArea{name: "AGGL", bead: "gqlc-ie2fj.6.11", files: []string{"aggl.go"}, absentRatchet: 0})
@@ -237,16 +237,15 @@ func TestParseDependentAndIndependentValueExpression(t *testing.T) {
 
 func TestParseElementIDFunction(t *testing.T) {
 	testProduction(t, (*parser).parseElementIDFunction, []productionCase{
-		{
-			name: "element variable", src: "ELEMENT_ID(n)",
-			pending: []string{"1:12: ISO production <element variable reference> is not implemented"},
-			want:    "ElementIDFunction @1:1\n  Variable: ElementVariableReference @1:12",
-		},
-		{
-			name: "unclosed", src: "element_id(n",
-			pending: []string{"1:12: ISO production <element variable reference> is not implemented"},
-			err:     `1:13: syntax error: found end of input, expected ")"`,
-		},
+		{name: "element variable", src: "ELEMENT_ID(n)", want: `
+			ElementIDFunction @1:1
+			  Variable: ElementVariableReference @1:12
+			    Reference: BindingVariableReference @1:12
+			      Variable: Identifier @1:12
+			        Name: "n"
+			        Form: regular
+		`},
+		{name: "unclosed", src: "element_id(n", err: `1:13: syntax error: found end of input, expected ")"`},
 		{name: "no parenthesis", src: "ELEMENT_ID n", err: `1:12: syntax error: found "n", expected "("`},
 		{name: "not element_id", src: "ID(n)", err: `1:1: syntax error: found "ID", expected ELEMENT_ID`},
 	})
@@ -800,16 +799,27 @@ func TestParseListValueConstructor(t *testing.T) {
 			              Name: "b"
 			              Form: regular
 		`},
-		{
-			name: "type name", src: "LIST[a]",
-			pending: []string{"1:1: ISO production <list value type name> is not implemented"},
-			want:    "ListValueConstructor @1:1\n  ByEnumeration: ListValueConstructorByEnumeration @1:1\n    TypeName: ListValueTypeName @1:1",
-		},
-		{
-			name: "group type name", src: "GROUP ARRAY []",
-			pending: []string{"1:1: ISO production <list value type name> is not implemented"},
-			want:    "ListValueConstructor @1:1\n  ByEnumeration: ListValueConstructorByEnumeration @1:1\n    TypeName: ListValueTypeName @1:1",
-		},
+		{name: "type name", src: "LIST[a]", want: `
+			ListValueConstructor @1:1
+			  ByEnumeration: ListValueConstructorByEnumeration @1:1
+			    TypeName: ListValueTypeName @1:1
+			      Synonym: ListValueTypeNameSynonym @1:1
+			        Keyword: "LIST"
+			    Elements: ListElementList @1:6
+			      Elements: [1]
+			        [0] BindingVariableReference @1:6
+			          Variable: Identifier @1:6
+			            Name: "a"
+			            Form: regular
+		`},
+		{name: "group type name", src: "GROUP ARRAY []", want: `
+			ListValueConstructor @1:1
+			  ByEnumeration: ListValueConstructorByEnumeration @1:1
+			    TypeName: ListValueTypeName @1:1
+			      Group: true
+			      Synonym: ListValueTypeNameSynonym @1:7
+			        Keyword: "ARRAY"
+		`},
 		{name: "trailing comma", src: "[a,]", err: `1:4: syntax error: found "]", expected <value expression primary>`},
 		{name: "leading comma", src: "[, a]", err: `1:2: syntax error: found ",", expected <value expression primary>`},
 		{name: "missing comma", src: "[a b]", err: `1:4: syntax error: found "b", expected "]"`},
@@ -830,6 +840,9 @@ func TestParseListValueConstructor(t *testing.T) {
 			          Name: "b"
 			          Form: regular
 		`},
+		// Every way in is offered, not only the type name's synonyms.
+		{name: "neither a type name nor a bracket", src: "SET [a]", err: `1:1: syntax error: found "SET", expected GROUP, LIST, ARRAY or "["`},
+		{name: "GROUP needs a synonym", src: "GROUP [a]", err: `1:7: syntax error: found "[", expected LIST or ARRAY`},
 	})
 	testProduction(t, (*parser).parseListElementList, []productionCase{
 		{name: "two", src: "a, b", want: `
@@ -952,6 +965,7 @@ func TestParseRecordConstructor(t *testing.T) {
 		{name: "trailing comma", src: "{a: b,}", err: `1:7: syntax error: found "}", expected <field name>`},
 		{name: "no name", src: "{: b}", err: `1:2: syntax error: found ":", expected <field name>`},
 		{name: "keyword alone", src: "RECORD", err: `1:7: syntax error: found end of input, expected "{"`},
+		{name: "neither RECORD nor a brace", src: "(a: b)", err: `1:1: syntax error: found "(", expected RECORD or "{"`},
 		{name: "unclosed", src: "{a: b", err: `1:6: syntax error: found end of input, expected "}"`},
 		{name: "the brace counts toward the depth", src: "{a: {b: c}}", opts: []Option{MaxDepth(1)}, err: `1:5: syntax error: brackets nested too deep: found "{"`},
 	})
@@ -1100,11 +1114,26 @@ func TestAGGLInValueExpressions(t *testing.T) {
 			              Name: "b"
 			              Form: regular
 		`},
-		{
-			name: "group list constructor", src: "GROUP LIST [a] || l",
-			pending: []string{"1:1: ISO production <list value type name> is not implemented"},
-			want:    "BinaryExpression @1:1\n  Operator: \"||\"\n  Left: ListValueConstructor @1:1",
-		},
+		{name: "group list constructor", src: "GROUP LIST [a] || l", want: `
+			BinaryExpression @1:1
+			  Operator: "||"
+			  Left: ListValueConstructor @1:1
+			    ByEnumeration: ListValueConstructorByEnumeration @1:1
+			      TypeName: ListValueTypeName @1:1
+			        Group: true
+			        Synonym: ListValueTypeNameSynonym @1:7
+			          Keyword: "LIST"
+			      Elements: ListElementList @1:13
+			        Elements: [1]
+			          [0] BindingVariableReference @1:13
+			            Variable: Identifier @1:13
+			              Name: "a"
+			              Form: regular
+			  Right: BindingVariableReference @1:19
+			    Variable: Identifier @1:19
+			      Name: "l"
+			      Form: regular
+		`},
 		{name: "a list value function is no property source", src: "TRIM(l, n).x", err: `1:11: syntax error: found ".", expected end of input`},
 		{name: "a list value function is a list primary", src: "l || ELEMENTS(p)", want: `
 			BinaryExpression @1:1

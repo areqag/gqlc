@@ -13,12 +13,15 @@ import (
 // filename, which no one decided. These tests hold that at most one rule
 // matches, over a corpus of token sequences (bd gqlc-ie2fj.2.12).
 //
-// The corpus is every pair of the lexer's vocabulary, each followed by an
-// identifier: every reserved and non-reserved word, every symbol, and a
-// literal of each kind. Three tokens is the deepest any rule looks today
-// ([ PROPERTY ] GRAPH, [ BINDING ] TABLE). It is a floor, not a census: a rule
-// that looks further, or that needs a token the vocabulary lacks, can overlap
-// unseen.
+// The corpus is every pair of the lexer's vocabulary, each followed by the
+// identifier x: every reserved and non-reserved word, every symbol, and a
+// literal of each kind. Only the first two tokens vary, so a rule's at() is
+// judged on a third token only where that token is x: one that tests for a
+// specific symbol or keyword two tokens ahead is never judged in that shape
+// (bd gqlc-ie2fj.2.30). It is a floor, not a census: a rule that looks past
+// two tokens, or that needs a token the vocabulary lacks, can overlap unseen.
+// Measured 2026-12-06 at acfa630d, every primary and postfix rule matched some
+// sequence of the corpus, so none was wholly unjudged then.
 
 // sanctionedOverlaps are the primary rules allowed to overlap others, each
 // with the bead that decides its fate. Such a rule is taken only when the rules

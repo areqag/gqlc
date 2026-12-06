@@ -633,6 +633,9 @@ func (p *parser) parseListValueConstructorByEnumeration() (*ast.ListValueConstru
 	c := &ast.ListValueConstructorByEnumeration{Pos: p.pos()}
 	var err error
 	if !p.atSymbol("[") {
+		if !p.atKeyword("GROUP") && !p.atKeyword("LIST") && !p.atKeyword("ARRAY") {
+			return nil, p.unexpected("GROUP", "LIST", "ARRAY", `"["`)
+		}
 		if c.TypeName, err = p.parseListValueTypeName(); err != nil {
 			return nil, err
 		}
@@ -675,6 +678,9 @@ func (p *parser) parseListElement() (ast.ValueExpression, error) {
 // parseRecordConstructor parses a <record constructor>: an optional RECORD,
 // then a fields specification. Areas LIT, TEMP and VEXP call it.
 func (p *parser) parseRecordConstructor() (*ast.RecordConstructor, error) {
+	if !p.atKeyword("RECORD") && !p.atSymbol("{") {
+		return nil, p.unexpected("RECORD", `"{"`)
+	}
 	c := &ast.RecordConstructor{Pos: p.pos(), Record: p.acceptKeyword("RECORD")}
 	var err error
 	if c.Fields, err = p.parseFieldsSpecification(); err != nil {

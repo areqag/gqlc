@@ -115,46 +115,145 @@ func TestValueTypeStartSetCovered(t *testing.T) {
 }
 
 // TestValueTypeDispatch holds parseValueType and parsePredefinedType to the
-// alternative they choose for each of area VCON's start sets, in every landing
-// order. A row stops at the chosen VCON production's stub at 1:1 while area
-// VCON is out, and once it is in, at a stub of an area VCON calls or at VCON's
-// node at 1:1 (productionCase's pending): the stubs of areas NODE, EDGE and
-// STMT that VCON's parse functions reach, at the position each was measured
-// at with VCON on top of this area. Choosing the wrong VCON production
-// stops at a stub the row does not name, and fails it.
+// alternative they choose for each of area VCON's start sets: each row pins
+// the whole tree, so choosing the wrong VCON production shows as another node
+// at 1:1.
 func TestValueTypeDispatch(t *testing.T) {
-	const (
-		reference   = "1:1: ISO production <reference value type> is not implemented"
-		constructed = "1:1: ISO production <constructed value type> is not implemented"
-		dynamic     = "1:1: ISO production <dynamic union type> is not implemented"
-	)
 	testProduction(t, (*parser).parseValueType, []productionCase{
-		{name: "graph", src: "GRAPH", pending: []string{reference}, want: "OpenGraphReferenceValueType @1:1"},
-		{name: "any property graph", src: "ANY PROPERTY GRAPH", pending: []string{reference}, want: "OpenGraphReferenceValueType @1:1"},
-		{name: "property graph", src: "PROPERTY GRAPH", pending: []string{reference}, want: "OpenGraphReferenceValueType @1:1"},
-		{name: "node type pattern", src: "()", pending: []string{reference, "1:1: ISO production <node type specification> is not implemented"}, want: "ClosedNodeReferenceValueType @1:1"},
-		{name: "binding table", src: "BINDING TABLE {}", pending: []string{reference}, want: "BindingTableReferenceValueType @1:1"},
-		{name: "table", src: "TABLE {}", pending: []string{reference}, want: "BindingTableReferenceValueType @1:1"},
-		{name: "node", src: "NODE", pending: []string{reference, "1:1: ISO production <node synonym> is not implemented"}, want: "OpenNodeReferenceValueType @1:1"},
-		{name: "any vertex", src: "ANY VERTEX", pending: []string{reference, "1:5: ISO production <node synonym> is not implemented"}, want: "OpenNodeReferenceValueType @1:1"},
-		{name: "any edge", src: "ANY EDGE", pending: []string{reference, "1:5: ISO production <edge synonym> is not implemented"}, want: "OpenEdgeReferenceValueType @1:1"},
-		{name: "relationship", src: "RELATIONSHIP", pending: []string{reference, "1:1: ISO production <edge synonym> is not implemented"}, want: "OpenEdgeReferenceValueType @1:1"},
-		{name: "edge kind", src: "UNDIRECTED EDGE e CONNECTING (a ~ b)", pending: []string{reference, "1:1: ISO production <edge type specification> is not implemented"}, want: "ClosedEdgeReferenceValueType @1:1"},
-		{name: "path", src: "PATH", pending: []string{constructed}, want: "PathValueType @1:1"},
-		{name: "prefix list", src: "LIST<INT>", pending: []string{constructed}, want: "ListValueType @1:1"},
-		{name: "array", src: "ARRAY", pending: []string{constructed}, want: "ListValueType @1:1"},
-		{name: "group list", src: "GROUP ARRAY", pending: []string{constructed}, want: "ListValueType @1:1"},
-		{name: "record", src: "RECORD", pending: []string{constructed}, want: "RecordType @1:1"},
-		{name: "field types", src: "{ a :: INT }", pending: []string{constructed, "1:5: ISO production <typed> is not implemented"}, want: "RecordType @1:1"},
-		{name: "any record", src: "ANY RECORD", pending: []string{constructed}, want: "RecordType @1:1"},
-		{name: "any", src: "ANY", pending: []string{dynamic}, want: "OpenDynamicUnionType @1:1"},
-		{name: "any value", src: "ANY VALUE", pending: []string{dynamic}, want: "OpenDynamicUnionType @1:1"},
-		{name: "any union", src: "ANY <INT>", pending: []string{dynamic}, want: "ClosedDynamicUnionType @1:1"},
-		{name: "property value", src: "PROPERTY VALUE", pending: []string{dynamic}, want: "DynamicPropertyValueType @1:1"},
-		{name: "any property value", src: "ANY PROPERTY VALUE", pending: []string{dynamic}, want: "DynamicPropertyValueType @1:1"},
+		{name: "graph", src: "GRAPH", want: `OpenGraphReferenceValueType @1:1`},
+		{name: "any property graph", src: "ANY PROPERTY GRAPH", want: `
+			OpenGraphReferenceValueType @1:1
+			  Any: true
+			  Property: true
+		`},
+		{name: "property graph", src: "PROPERTY GRAPH", want: `
+			OpenGraphReferenceValueType @1:1
+			  Property: true
+		`},
+		{name: "node type pattern", src: "()", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePattern @1:1
+		`},
+		{name: "binding table", src: "BINDING TABLE {}", want: `
+			BindingTableReferenceValueType @1:1
+			  Type: BindingTableType @1:1
+			    Binding: true
+			    Fields: FieldTypesSpecification @1:15
+		`},
+		{name: "table", src: "TABLE {}", want: `
+			BindingTableReferenceValueType @1:1
+			  Type: BindingTableType @1:1
+			    Fields: FieldTypesSpecification @1:7
+		`},
+		{name: "node", src: "NODE", want: `
+			OpenNodeReferenceValueType @1:1
+			  Synonym: NodeSynonym @1:1
+		`},
+		{name: "any vertex", src: "ANY VERTEX", want: `
+			OpenNodeReferenceValueType @1:1
+			  Any: true
+			  Synonym: NodeSynonym @1:5
+			    Vertex: true
+		`},
+		{name: "any edge", src: "ANY EDGE", want: `
+			OpenEdgeReferenceValueType @1:1
+			  Any: true
+			  Synonym: EdgeSynonym @1:5
+		`},
+		{name: "relationship", src: "RELATIONSHIP", want: `
+			OpenEdgeReferenceValueType @1:1
+			  Synonym: EdgeSynonym @1:1
+			    Relationship: true
+		`},
+		{name: "edge kind", src: "UNDIRECTED EDGE e CONNECTING (a ~ b)", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePhrase @1:1
+			    Kind: EdgeKind @1:1
+			      Undirected: true
+			    Synonym: EdgeSynonym @1:12
+			    Filler: EdgeTypePhraseFillerName @1:17
+			      Name: Identifier @1:17
+			        Name: "e"
+			        Form: regular
+			    Endpoints: EndpointPairPhrase @1:19
+			      Pair: EndpointPairUndirected @1:30
+			        Source: Identifier @1:31
+			          Name: "a"
+			          Form: regular
+			        Connector: ConnectorUndirected @1:33
+			        Destination: Identifier @1:35
+			          Name: "b"
+			          Form: regular
+		`},
+		{name: "path", src: "PATH", want: `PathValueType @1:1`},
+		{name: "prefix list", src: "LIST<INT>", want: `
+			ListValueType @1:1
+			  Name: ListValueTypeName @1:1
+			    Synonym: ListValueTypeNameSynonym @1:1
+			      Keyword: "LIST"
+			  ElementType: SignedBinaryExactNumericType @1:6
+			    Name: "INT"
+		`},
+		{name: "array", src: "ARRAY", want: `
+			ListValueType @1:1
+			  Name: ListValueTypeName @1:1
+			    Synonym: ListValueTypeNameSynonym @1:1
+			      Keyword: "ARRAY"
+		`},
+		{name: "group list", src: "GROUP ARRAY", want: `
+			ListValueType @1:1
+			  Name: ListValueTypeName @1:1
+			    Group: true
+			    Synonym: ListValueTypeNameSynonym @1:7
+			      Keyword: "ARRAY"
+		`},
+		{name: "record", src: "RECORD", want: `
+			RecordType @1:1
+			  Record: true
+		`},
+		{name: "field types", src: "{ a :: INT }", want: `
+			RecordType @1:1
+			  Fields: FieldTypesSpecification @1:1
+			    List: FieldTypeList @1:3
+			      Fields: [1]
+			        [0] FieldType @1:3
+			          Name: Identifier @1:3
+			            Name: "a"
+			            Form: regular
+			          Typed: Typed @1:5
+			          Type: SignedBinaryExactNumericType @1:8
+			            Name: "INT"
+		`},
+		{name: "any record", src: "ANY RECORD", want: `
+			RecordType @1:1
+			  Any: true
+			  Record: true
+		`},
+		{name: "any", src: "ANY", want: `OpenDynamicUnionType @1:1`},
+		{name: "any value", src: "ANY VALUE", want: `
+			OpenDynamicUnionType @1:1
+			  Value: true
+		`},
+		{name: "any union", src: "ANY <INT>", want: `
+			ClosedDynamicUnionType @1:1
+			  Angled: true
+			  Components: ComponentTypeList @1:6
+			    Types: [1]
+			      [0] SignedBinaryExactNumericType @1:6
+			        Name: "INT"
+		`},
+		{name: "property value", src: "PROPERTY VALUE", want: `DynamicPropertyValueType @1:1`},
+		{name: "any property value", src: "ANY PROPERTY VALUE", want: `
+			DynamicPropertyValueType @1:1
+			  Any: true
+		`},
 	})
 	testProduction(t, (*parser).parsePredefinedType, []productionCase{
-		{name: "reference", src: "VERTEX", pending: []string{reference, "1:1: ISO production <node synonym> is not implemented"}, want: "OpenNodeReferenceValueType @1:1"},
+		{name: "reference", src: "VERTEX", want: `
+			OpenNodeReferenceValueType @1:1
+			  Synonym: NodeSynonym @1:1
+			    Vertex: true
+		`},
 	})
 }
 

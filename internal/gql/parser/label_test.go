@@ -124,8 +124,8 @@ func TestParseLabelSetSpecification(t *testing.T) {
 
 // The rows below end inside area LABEL, before any property type reaches area
 // STMT's <typed> or area VPRE's <value type>. The rows of
-// TestParsePropertyTypesAcrossAreas run on into those areas, so they name the
-// stubs they may stop at in pending (productionCase).
+// TestParsePropertyTypesAcrossAreas run on into those areas and pin the whole
+// tree, the value type under each property type included.
 func TestParsePropertyTypesSpecification(t *testing.T) {
 	testProduction(t, (*parser).parsePropertyTypesSpecification, []productionCase{
 		{name: "empty", src: "{}", want: `PropertyTypesSpecification @1:1`},
@@ -140,9 +140,7 @@ func TestParsePropertyTypesSpecification(t *testing.T) {
 
 func TestParsePropertyTypesAcrossAreas(t *testing.T) {
 	testProduction(t, (*parser).parsePropertyTypesSpecification, []productionCase{
-		{name: "one", src: "{name STRING}", pending: []string{
-			"1:7: ISO production <value type> is not implemented",
-		}, want: `
+		{name: "one", src: "{name STRING}", want: `
 			PropertyTypesSpecification @1:1
 			  List: PropertyTypeList @1:2
 			    Types: [1]
@@ -150,11 +148,10 @@ func TestParsePropertyTypesAcrossAreas(t *testing.T) {
 			        Name: Identifier @1:2
 			          Name: "name"
 			          Form: regular
+			        Type: CharacterStringType @1:7
+			          Name: "STRING"
 		`},
-		{name: "double colon", src: "{ age :: INT }", pending: []string{
-			"1:7: ISO production <typed> is not implemented",
-			"1:10: ISO production <value type> is not implemented",
-		}, want: `
+		{name: "double colon", src: "{ age :: INT }", want: `
 			PropertyTypesSpecification @1:1
 			  List: PropertyTypeList @1:3
 			    Types: [1]
@@ -163,11 +160,10 @@ func TestParsePropertyTypesAcrossAreas(t *testing.T) {
 			          Name: "age"
 			          Form: regular
 			        Typed: Typed @1:7
+			        Type: SignedBinaryExactNumericType @1:10
+			          Name: "INT"
 		`},
-		{name: "typed keyword", src: "{`a b` typed INT}", pending: []string{
-			"1:8: ISO production <typed> is not implemented",
-			"1:14: ISO production <value type> is not implemented",
-		}, want: `
+		{name: "typed keyword", src: "{`a b` typed INT}", want: `
 			PropertyTypesSpecification @1:1
 			  List: PropertyTypeList @1:2
 			    Types: [1]
@@ -176,44 +172,61 @@ func TestParsePropertyTypesAcrossAreas(t *testing.T) {
 			          Name: "a b"
 			          Form: accent-quoted
 			        Typed: Typed @1:8
+			          Keyword: true
+			        Type: SignedBinaryExactNumericType @1:14
+			          Name: "INT"
 		`},
-		{name: "two", src: "{a STRING, b :: INT}", pending: []string{
-			"1:4: ISO production <value type> is not implemented",
-			"1:14: ISO production <typed> is not implemented",
-		}, want: `
+		{name: "two", src: "{a STRING, b :: INT}", want: `
 			PropertyTypesSpecification @1:1
 			  List: PropertyTypeList @1:2
 			    Types: [2]
 			      [0] PropertyType @1:2
+			        Name: Identifier @1:2
+			          Name: "a"
+			          Form: regular
+			        Type: CharacterStringType @1:4
+			          Name: "STRING"
+			      [1] PropertyType @1:12
+			        Name: Identifier @1:12
+			          Name: "b"
+			          Form: regular
+			        Typed: Typed @1:14
+			        Type: SignedBinaryExactNumericType @1:17
+			          Name: "INT"
 		`},
-		{name: "missing comma", src: "{a STRING b INT}", pending: []string{
-			"1:4: ISO production <value type> is not implemented",
-		}, err: `1:11: syntax error: found "b", expected "," or "}"`},
-		{name: "trailing comma", src: "{a STRING,}", pending: []string{
-			"1:4: ISO production <value type> is not implemented",
-		}, err: `1:11: syntax error: found "}", expected <property name>`},
-		{name: "unclosed", src: "{a STRING", pending: []string{
-			"1:4: ISO production <value type> is not implemented",
-		}, err: `1:10: syntax error: found end of input, expected "," or "}"`},
-		{name: "name without type", src: "{a}", pending: []string{
-			"1:3: ISO production <value type> is not implemented",
-		}, errAt: "1:3"},
+		{name: "missing comma", src: "{a STRING b INT}", err: `1:11: syntax error: found "b", expected "," or "}"`},
+		{name: "trailing comma", src: "{a STRING,}", err: `1:11: syntax error: found "}", expected <property name>`},
+		{name: "unclosed", src: "{a STRING", err: `1:10: syntax error: found end of input, expected "," or "}"`},
+		{name: "name without type", src: "{a}", err: `1:3: syntax error: found "}", expected <value type>`},
 	})
 	// Each production reaches area VPRE the same way when parsed on its own.
 	testProduction(t, (*parser).parsePropertyTypeList, []productionCase{
-		{name: "list", src: "a STRING", pending: []string{"1:3: ISO production <value type> is not implemented"}, want: `
+		{name: "list", src: "a STRING", want: `
 			PropertyTypeList @1:1
 			  Types: [1]
+			    [0] PropertyType @1:1
+			      Name: Identifier @1:1
+			        Name: "a"
+			        Form: regular
+			      Type: CharacterStringType @1:3
+			        Name: "STRING"
 		`},
 	})
 	testProduction(t, (*parser).parsePropertyType, []productionCase{
-		{name: "type", src: "a STRING", pending: []string{"1:3: ISO production <value type> is not implemented"}, want: `
+		{name: "type", src: "a STRING", want: `
 			PropertyType @1:1
 			  Name: Identifier @1:1
+			    Name: "a"
+			    Form: regular
+			  Type: CharacterStringType @1:3
+			    Name: "STRING"
 		`},
 	})
 	testProduction(t, (*parser).parsePropertyValueType, []productionCase{
-		{name: "value type", src: "STRING", pending: []string{"1:1: ISO production <value type> is not implemented"}},
+		{name: "value type", src: "STRING", want: `
+			CharacterStringType @1:1
+			  Name: "STRING"
+		`},
 	})
 }
 

@@ -506,10 +506,8 @@ func TestNumericValueFunction(t *testing.T) {
 }
 
 // TestLengthAndCardinality holds the <numeric value function>s whose
-// arguments are other areas' productions: a row whose area has not landed
-// names the stub it reaches today, and states its result once that area
-// lands, its prefix running past the synonym flag so the flag's absence is
-// checked too.
+// arguments are other areas' productions, each row pinning the whole tree, so
+// a synonym flag's absence is checked too.
 func TestLengthAndCardinality(t *testing.T) {
 	withBNUM(t)
 	testProduction(t, bnumParse((*parser).parseNumericValueFunction), []productionCase{
@@ -557,14 +555,21 @@ func TestLengthAndCardinality(t *testing.T) {
 			    Right: BindingVariableReference @1:11
 		`},
 		{name: "SIZE of a sum", src: "SIZE(a + b)", err: `1:11: syntax error: found ")"`},
-		{
-			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument: BindingTableReferenceValueExpression @1:13",
-			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
-		},
-		{
-			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument: BindingTableReferenceValueExpression @1:13",
-			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
-		},
+		{name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: `
+			CardinalityExpression @1:1
+			  Argument: BindingTableReferenceValueExpression @1:13
+			    Table: Identifier @1:19
+			      Name: "t"
+			      Form: regular
+		`},
+		{name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: `
+			CardinalityExpression @1:1
+			  Argument: BindingTableReferenceValueExpression @1:13
+			    Binding: true
+			    Table: Identifier @1:27
+			      Name: "t"
+			      Form: regular
+		`},
 		// TABLE is non-reserved: before || it is a variable (bd gqlc-ie2fj.6.23).
 		{name: "CARDINALITY of a concatenation of a variable named table", src: "CARDINALITY(table || other)", want: `
 			CardinalityExpression @1:1
