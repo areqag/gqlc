@@ -32,14 +32,6 @@ func TestParseValueType(t *testing.T) {
 	})
 }
 
-// TestValueTypeDispatch holds parseValueType and parsePredefinedType to the
-// alternative they choose for each of area VCON's start sets, in every landing
-// order. A row stops at the chosen VCON production's stub at 1:1 while area
-// VCON is out, and once it is in, at a stub of an area VCON calls or at VCON's
-// node at 1:1 (productionCase's pending): the stubs of areas NODE, EDGE and
-// STMT that VCON's parse functions reach, at the position each was measured
-// at with VCON on top of this area. Choosing the wrong VCON production
-// stops at a stub the row does not name, and fails it.
 // valueTypeStartRows has one row per keyword that opens a <predefined type>
 // through atPredefinedType's keyword set, plus DURATION and DATE for the
 // temporal branch. Each goes through parseValueType, so a keyword dropped from
@@ -122,6 +114,14 @@ func TestValueTypeStartSetCovered(t *testing.T) {
 	}
 }
 
+// TestValueTypeDispatch holds parseValueType and parsePredefinedType to the
+// alternative they choose for each of area VCON's start sets, in every landing
+// order. A row stops at the chosen VCON production's stub at 1:1 while area
+// VCON is out, and once it is in, at a stub of an area VCON calls or at VCON's
+// node at 1:1 (productionCase's pending): the stubs of areas NODE, EDGE and
+// STMT that VCON's parse functions reach, at the position each was measured
+// at with VCON on top of this area. Choosing the wrong VCON production
+// stops at a stub the row does not name, and fails it.
 func TestValueTypeDispatch(t *testing.T) {
 	const (
 		reference   = "1:1: ISO production <reference value type> is not implemented"
