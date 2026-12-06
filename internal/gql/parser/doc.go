@@ -113,27 +113,50 @@
 //
 // ISO spells each operator level of a value expression as a left-recursive
 // production, which recursive descent cannot follow. expr.go reads them by
-// precedence climbing instead: expression(bp) reads a value expression whose
-// operators bind at least as tightly as bp, loosest first: OR XOR, AND, NOT,
-// the truth test, the predicates (comparison and the IS forms), ||, infix +
-// -, * /, the signs, and postfix forms such as a property reference. The
+// precedence climbing instead, by binding power, loosest first: OR XOR, AND,
+// NOT, the truth test, the predicates (comparison and the IS forms), ||, infix
+// + -, * /, the signs, and postfix forms such as a property reference. The
 // engine owns the operators and builds ast.BinaryExpression and
 // ast.UnaryExpression for them.
 //
-// It follows ISO's levels, not a generic precedence table: NOT applies only at
-// <boolean factor> and a sign only at <factor>, each once, so NOT NOT a and a
-// + NOT b are errors; a comparison does not associate; and each postfix form
-// states the loosest operand it takes, so a + b IS NULL is an error. Two kinds
-// of ISO restriction are not a matter of level, and the engine does not yet
-// refuse them: a numeric expression standing as a boolean operand (NOT a + b),
-// and || mixed with + or * without parentheses (bd gqlc-ie2fj.2.14).
+// Binding power decides grouping; it does not decide what is valid, because
+// ISO's operand rules are not monotone in it. A <boolean primary> is a
+// predicate or a primary but not a sum, though + binds more tightly than any
+// predicate, and the right operand of || is a primary, not a term. So every
+// operand of an operator or postfix form is checked against an operandSet:
+// the set of levels it may have been built at, transcribed from the ISO
+// production the operand is (setBooleanPrimary, setTerm,
+// setStringValueExpression and so on in expr.go). NOT a + b, a + b AND c, a ||
+// b IS TRUE, a || b + c, a * b || c and NOT (a + b) are therefore errors,
+// while NOT a = b, a + b = c AND d and (a + b) IS NULL are not. A left operand outside its set
+// is refused at the operator; a right operand at the token after it, where an
+// operator that would have brought it into its set, such as the comparison of
+// NOT a + b = c, was wanted. The engine does not see operand types, so where
+// one operator serves several families, as + serves the numeric, datetime and
+// duration ones, its set is the union over them; a type error such as a
+// string added to a number is left to resolution.
 //
 // The primaries and the postfix forms belong to the expression areas. An area
 // adds one by calling registerPrimary or registerPostfix from an init function
 // in its own source file, naming the ISO production it reads, so no list is
-// shared between areas. Rules must not overlap: the first that matches is
-// taken. An area's production at one level, such as <numeric value
-// expression>, is expression at that level. A primary that nests, such as a
+// shared between areas. A postfix form states its operands by naming a set;
+// left zero, it takes the set ISO gives most forms at its level, a <boolean
+// primary> for the truth test and a <value expression primary> for a
+// predicate's second part or a postfix primary. A primary states the level it
+// is built at; left zero, it is a primary. A predicate that opens with a
+// keyword, such as <exists predicate>, is registered as a primary at
+// bpComparison, so the engine offers it only where a <boolean primary> may
+// stand, and x = EXISTS {...} is refused at EXISTS. A primary's parse function
+// returns the level it built, zero for its rule's: the one that returns
+// another is the parenthesized expression, a single rule for both
+// <parenthesized value expression> and <parenthesized boolean value
+// expression> since both open at (, which reads its inside with expressionAt
+// and returns parenthesizedLevel of the level there. So (a = b) is a <boolean
+// predicand> and (a + b) only a <value expression primary>. Rules must not
+// overlap: the first that matches is taken. An area's production at one level, such as
+// <numeric value expression>, is expression of that production's set,
+// expression(setNumericValueExpression); a whole <value expression> is
+// expression(setValueExpression). A primary that nests, such as a
 // parenthesised expression, counts its bracket with openBracket.
 //
 // # Areas
