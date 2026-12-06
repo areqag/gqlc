@@ -427,7 +427,7 @@ func TestForItemSource(t *testing.T) {
 		{name: "table parameter", src: "TABLE $t", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table delimited", src: "TABLE `t`", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table absolute catalog path", src: "TABLE /cat/t", pending: []string{stopAt("1:1", bindingTableRef)}},
-		{name: "table relative catalog path", src: "TABLE ../s/t", pending: []string{stopAt("1:1", bindingTableRef)}},
+		{name: "table relative catalog path", src: "TABLE ../../s/t", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table home schema", src: "TABLE HOME_SCHEMA/t", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table current schema", src: "TABLE CURRENT_SCHEMA/t", pending: []string{stopAt("1:1", bindingTableRef)}},
 		{name: "table current schema period and solidus", src: "TABLE ./t", pending: []string{stopAt("1:1", bindingTableRef)}},
