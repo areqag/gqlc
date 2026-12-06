@@ -173,6 +173,7 @@ func identifierText(n *Identifier) string {
 		return quoteDelimited(n.Name, '"')
 	case AccentQuotedIdentifier:
 		return quoteDelimited(n.Name, '`')
+	case RegularIdentifier, ExtendedIdentifier:
 	}
 	return n.Name
 }

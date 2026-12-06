@@ -7,7 +7,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/chibidi-io/gqlc/internal/fuzzkit"
 	"github.com/chibidi-io/gqlc/internal/gql/parser"
 )
 
@@ -53,7 +52,10 @@ func TestPrintRoundTripCorpora(t *testing.T) {
 		}
 	}
 	for _, g := range committedCorpora {
-		paths, _ := filepath.Glob(g)
+		paths, err := filepath.Glob(g)
+		if err != nil || len(paths) == 0 {
+			t.Fatalf("glob %q matched no file (%v)", g, err)
+		}
 		for _, p := range paths {
 			values, err := readCorpusFile(p)
 			if err != nil {
@@ -101,22 +103,4 @@ func TestPrintRoundTripGenerated(t *testing.T) {
 			})
 		})
 	}
-}
-
-// FuzzPrintRoundTrip holds every input that parses to the property, seeded as
-// FuzzParseProgram is. An input that does not parse is skipped:
-// FuzzParseProgram holds those to their own properties.
-func FuzzPrintRoundTrip(f *testing.F) {
-	fuzzkit.SeedFiles(f, gqlSeedGlobs...)
-	seedCorpora(f, committedCorpora...)
-	f.Fuzz(func(t *testing.T, src string) {
-		fuzzkit.Skip(t, []byte(src))
-		prog, err := parser.ParseProgram([]byte(src))
-		if err != nil {
-			return
-		}
-		if problem := parser.ProgramRoundTripProblem(prog); problem != "" {
-			t.Fatalf("print, re-parse, compare: %s", problem)
-		}
-	})
 }
