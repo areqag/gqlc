@@ -27,6 +27,10 @@ package gql_test
 //     inputs that were pending move into it, so it is a rule and not rows.
 //   - Anything else fails the test: fix the lowering, or add a row.
 //
+// The two jjot2.31 rows fall inside the class's pre-scan arm as well. They
+// are kept, as explicit pins of the inputs that motivated the class; recorded
+// rows are checked first, so they still have to hold exactly.
+//
 // A row whose input no longer diverges as recorded fails too, so the table
 // shrinks as the parser grows rather than collecting stale excuses.
 
@@ -36,6 +40,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -233,16 +238,69 @@ func TestPipelinesAgree(t *testing.T) {
 
 // refusedUnparsed is the class the package comment describes: ANTLR refused
 // without parsing, and the ISO parser found a syntax error.
+//
+// A pre-scan runs before ANTLR parses anything, so against one any ISO syntax
+// error qualifies. ErrUnsupportedStatement does not: ANTLR raises it at a
+// statement's first token, after parsing and accepting every statement before
+// it, so only an ISO syntax error at or after that token is one ANTLR never
+// looked at. One before it is a real disagreement over syntax ANTLR did read,
+// and must be triaged like any other (TestRefusedUnparsedStopsAtTheRefusal).
 func refusedUnparsed(antlr, iso pipelineOutcome) bool {
 	if iso.class != "syntax" {
 		return false
 	}
 	switch antlr.class {
-	case "ErrUnsupportedStatement", "ErrNestingTooDeep", "ErrPathTooLong",
-		"ErrLikeGraphSource+ErrUnsupportedSource":
+	case "ErrNestingTooDeep", "ErrPathTooLong", "ErrLikeGraphSource+ErrUnsupportedSource":
 		return true
+	case "ErrUnsupportedStatement":
+		line, col, ok := antlrRefusalAt(antlr.err)
+		var syn *isoparser.SyntaxError
+		if !ok || !errors.As(iso.err, &syn) {
+			return false
+		}
+		// The ISO column counts from 1, ANTLR's from 0.
+		isoLine, isoCol := syn.Pos.Line, syn.Pos.Column-1
+		return isoLine > line || (isoLine == line && isoCol >= col)
 	}
 	return false
+}
+
+// refusalAt reads the line:column of an ErrUnsupportedStatement message, the
+// position of the token ANTLR refused at.
+var refusalAt = regexp.MustCompile(`at (\d+):(\d+) (?:opens one|copies)`)
+
+func antlrRefusalAt(err error) (line, col int, ok bool) {
+	m := refusalAt.FindStringSubmatch(err.Error())
+	if m == nil {
+		return 0, 0, false
+	}
+	line, lineErr := strconv.Atoi(m[1])
+	col, colErr := strconv.Atoi(m[2])
+	return line, col, lineErr == nil && colErr == nil
+}
+
+// TestRefusedUnparsedStopsAtTheRefusal pins the scope of the class: a syntax
+// error after ANTLR's refusal is in it, and one before it, inside a statement
+// ANTLR parsed, is not, whatever follows (review of PR #3262, round 2).
+func TestRefusedUnparsedStopsAtTheRefusal(t *testing.T) {
+	run := func(src string) (pipelineOutcome, pipelineOutcome) {
+		a, aErr := gql.ParseWith(false, strings.NewReader(src))
+		i, iErr := gql.ParseWith(true, strings.NewReader(src))
+		return classify(a, aErr), classify(i, iErr)
+	}
+	for _, src := range []string{
+		// Invalid UTF-8 in a name ANTLR parsed, then a refused statement.
+		"CREATE GRAPH TYPE g { (a :A {`p\xff` STRING}) } NEXT RETURN 1",
+	} {
+		antlr, iso := run(src)
+		require.Equal(t, "ErrUnsupportedStatement", antlr.class, "%q", src)
+		require.Equal(t, "syntax", iso.class, "%q", src)
+		require.False(t, refusedUnparsed(antlr, iso), "%q: a syntax error before the refusal is not in the class", src)
+	}
+	antlr, iso := run(oneGraphType + "NEXT set)n=c:l")
+	require.Equal(t, "ErrUnsupportedStatement", antlr.class)
+	require.Equal(t, "syntax", iso.class)
+	require.True(t, refusedUnparsed(antlr, iso), "a syntax error inside the refused statement is in the class")
 }
 
 func schemaDiff(a, b pipelineOutcome) string {
