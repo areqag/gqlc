@@ -3,6 +3,7 @@ package gql
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path"
 	"slices"
@@ -17,12 +18,17 @@ import (
 // reference names both the file — segment + ".gql" — and the graph type
 // declared inside it. There is no name table and no in-file scoping, so a
 // reference resolves to a file or it fails.
-type Loader struct{ fsys fs.FS }
+type Loader struct {
+	fsys fs.FS
+	// parse reads one file; it is the package's parse, and a test may give the
+	// Loader one pipeline explicitly (pipeline.go).
+	parse func(io.Reader) (rawSchema, error)
+}
 
 // NewLoader returns a Loader whose catalogue root is fsys. For a generation
 // target that is the directory holding the configured schema file, which is why
 // supporting COPY OF needed no config change at all.
-func NewLoader(fsys fs.FS) *Loader { return &Loader{fsys: fsys} }
+func NewLoader(fsys fs.FS) *Loader { return &Loader{fsys: fsys, parse: parse} }
 
 // Load reads the file at name — a root-relative slash path — and follows its
 // COPY OF chain to the declaration that carries an inline body.
@@ -94,5 +100,5 @@ func (l *Loader) parseFile(name string) (rawSchema, error) {
 	}
 	defer f.Close() //nolint:errcheck // read-only.
 
-	return parse(f)
+	return l.parse(f)
 }
