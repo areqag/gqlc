@@ -27,9 +27,9 @@ func (r boundRow) src(k int) string {
 }
 
 // depthRows are the brackets a program reaches through landed productions,
-// counted towards MaxDepth. Brackets areas still open will own (a parenthesized
-// expression, an edge type's -[ ]->) are not here: their parse stops at a stub
-// before it reaches them. The rows that break lines put the failing token on a
+// counted towards MaxDepth. Brackets in areas still open on 2026-12-06 (a
+// parenthesized expression, a record constructor) are not here: their parse
+// stops at a stub before it reaches them. The rows that break lines put the failing token on a
 // line of its own, so a column counted from the wrong line start shows.
 var depthRows = []boundRow{
 	{
@@ -42,6 +42,10 @@ var depthRows = []boundRow{
 	},
 	{
 		name: "list types one per line", prefix: "CREATE GRAPH TYPE g {\n  (:A {\n    p ", unit: "LIST<\n", mid: "INT", closing: ">", suffix: "\n  })\n}",
+		base: 3, at: 4, found: `"<"`,
+	},
+	{
+		name: "list types in an edge type", prefix: "CREATE GRAPH TYPE g { (a :A), (a)-[:R {p ", unit: "LIST<", mid: "INT", closing: ">", suffix: "}]->(a) }",
 		base: 3, at: 4, found: `"<"`,
 	},
 	{
