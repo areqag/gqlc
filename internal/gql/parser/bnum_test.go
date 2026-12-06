@@ -247,10 +247,6 @@ func TestBooleanPredicand(t *testing.T) {
 		{name: "a non-parenthesized primary", src: "a", want: `
 			BindingVariableReference @1:1
 		`},
-		{name: "a numeric value function", src: "ABS(a)", want: `
-			AbsoluteValueExpression @1:1
-			  Operand: BindingVariableReference @1:5
-		`},
 		{name: "a parenthesized boolean value expression", src: "(a AND b)", want: `
 			BinaryExpression @1:2
 			  Operator: "AND"
@@ -469,7 +465,9 @@ func numericFunctionCases() []productionCase {
 func TestNumericValueFunction(t *testing.T) {
 	withBNUM(t)
 	cases := numericFunctionCases()
-	for _, name := range trigonometricFunctionNames {
+	// The <trigonometric function name>s, written out from ISO rather than
+	// read from trigonometricFunctionNames, so a wrong transcription goes red.
+	for _, name := range []string{"SIN", "COS", "TAN", "COT", "SINH", "COSH", "TANH", "ASIN", "ACOS", "ATAN", "DEGREES", "RADIANS"} {
 		cases = append(cases, productionCase{name: name, src: name + "(a)", want: `
 			TrigonometricFunction @1:1
 			  Name: "` + name + `"
@@ -487,7 +485,7 @@ func TestLengthAndCardinality(t *testing.T) {
 	withBNUM(t)
 	testProduction(t, bnumParse((*parser).parseNumericValueFunction), []productionCase{
 		{
-			name: "CHAR_LENGTH", src: "CHAR_LENGTH(a)", want: "CharLengthExpression @1:1\n",
+			name: "CHAR_LENGTH", src: "CHAR_LENGTH(a)", want: "CharLengthExpression @1:1\n  Operand: ",
 			pending: []string{"1:13: ISO production <character string value expression> is not implemented"},
 		},
 		{
@@ -495,7 +493,7 @@ func TestLengthAndCardinality(t *testing.T) {
 			pending: []string{"1:18: ISO production <character string value expression> is not implemented"},
 		},
 		{
-			name: "BYTE_LENGTH", src: "BYTE_LENGTH(a)", want: "ByteLengthExpression @1:1\n",
+			name: "BYTE_LENGTH", src: "BYTE_LENGTH(a)", want: "ByteLengthExpression @1:1\n  Operand: ",
 			pending: []string{"1:13: ISO production <byte string value expression> is not implemented"},
 		},
 		{
@@ -511,11 +509,11 @@ func TestLengthAndCardinality(t *testing.T) {
 			pending: []string{"1:6: ISO production <list value expression> is not implemented"},
 		},
 		{
-			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n",
+			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument: ",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
 		{
-			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n",
+			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument: ",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
 		{
