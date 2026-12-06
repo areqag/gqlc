@@ -48,6 +48,15 @@ func withSTR(t *testing.T) {
 func TestSTREngine(t *testing.T) {
 	withSTR(t)
 	testProduction(t, parseExpression, []productionCase{
+		// A sign's operand is a <numeric primary>, which a value function is
+		// (bd gqlc-ie2fj.6.13.1).
+		{name: "function as operand of a plus sign", src: "+UPPER(a)", want: `
+			UnaryExpression @1:1
+			  Operator: "+"
+			  Operand: Fold @1:2
+			    Function: "UPPER"
+			    Operand: BindingVariableReference @1:8
+		`},
 		{name: "function as left operand of ||", src: "UPPER(a) || b", want: `
 			BinaryExpression @1:1
 			  Operator: "||"

@@ -452,6 +452,7 @@ func TestValueFunctionLevel(t *testing.T) {
 	for src, want := range map[string]string{
 		"F(a) + b":       "((F a) + b)",
 		"-F(a) * b":      "((- (F a)) * b)",
+		"+F(a) * b":      "((+ (F a)) * b)",
 		"a || F(b)":      "(a || (F b))",
 		"F(a) || b":      "((F a) || b)",
 		"F(a) = b":       "((F a) = b)",
