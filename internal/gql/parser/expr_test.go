@@ -428,7 +428,7 @@ func TestEveryAreaRuleIsAnISOProduction(t *testing.T) {
 		mustContain(t, owner, r.production)
 		// bpAdditive is <datetime subtraction>'s: a <duration value
 		// expression> and nothing tighter (area TEMP).
-		mustContain(t, []bindingPower{0, bpComparison, bpAdditive, bpValueFunction, bpPrimary}, r.level, "<%s>", r.production)
+		mustContain(t, []bindingPower{0, bpComparison, bpReferenceValue, bpAdditive, bpValueFunction, bpPrimary}, r.level, "<%s>", r.production)
 	}
 	for _, r := range postfixRules {
 		mustContain(t, owner, r.production)
