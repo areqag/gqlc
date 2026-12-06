@@ -18,8 +18,8 @@ const u4 = `\` + "u"
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
 //
-// A list or record literal runs on into area AGGL's constructors, so its rows
-// name AGGL's stubs in pending.
+// A list or record literal runs on into area AGGL's constructors, whose trees
+// its rows pin too.
 
 func init() {
 	registerArea(gateArea{name: "LIT", bead: "gqlc-ie2fj.6.15", files: []string{"lit.go"}, absentRatchet: 0})
@@ -123,40 +123,66 @@ func TestParseGeneralLiteral(t *testing.T) {
 			      Years: "1"
 		`},
 		{name: "null", src: "null", want: `NullLiteral @1:1`},
-		{
-			name: "list", src: "[1, 2]",
-			pending: []string{"1:1: ISO production <list value constructor by enumeration> is not implemented"},
-			want: `
-				ListLiteral @1:1
-				  Constructor: ListValueConstructorByEnumeration @1:1
-			`,
-		},
-		{
-			name: "list with a type name", src: "GROUP LIST []",
-			pending: []string{"1:1: ISO production <list value constructor by enumeration> is not implemented"},
-			want: `
-				ListLiteral @1:1
-				  Constructor: ListValueConstructorByEnumeration @1:1
-			`,
-		},
-		{
-			name: "array", src: "ARRAY [1]",
-			pending: []string{"1:1: ISO production <list value constructor by enumeration> is not implemented"},
-			want:    `ListLiteral @1:1`,
-		},
-		{
-			name: "record", src: "{a: 1}",
-			pending: []string{"1:1: ISO production <record constructor> is not implemented"},
-			want: `
-				RecordLiteral @1:1
-				  Constructor: RecordConstructor @1:1
-			`,
-		},
-		{
-			name: "record keyword", src: "RECORD {}",
-			pending: []string{"1:1: ISO production <record constructor> is not implemented"},
-			want:    `RecordLiteral @1:1`,
-		},
+		{name: "list", src: "[1, 2]", want: `
+			ListLiteral @1:1
+			  Constructor: ListValueConstructorByEnumeration @1:1
+			    Elements: ListElementList @1:2
+			      Elements: [2]
+			        [0] ExactNumericLiteral @1:2
+			          NumberParts: NumberParts
+			            Text: "1"
+			            Base: 10
+			            Mantissa: "1"
+			        [1] ExactNumericLiteral @1:5
+			          NumberParts: NumberParts
+			            Text: "2"
+			            Base: 10
+			            Mantissa: "2"
+		`},
+		{name: "list with a type name", src: "GROUP LIST []", want: `
+			ListLiteral @1:1
+			  Constructor: ListValueConstructorByEnumeration @1:1
+			    TypeName: ListValueTypeName @1:1
+			      Group: true
+			      Synonym: ListValueTypeNameSynonym @1:7
+			        Keyword: "LIST"
+		`},
+		{name: "array", src: "ARRAY [1]", want: `
+			ListLiteral @1:1
+			  Constructor: ListValueConstructorByEnumeration @1:1
+			    TypeName: ListValueTypeName @1:1
+			      Synonym: ListValueTypeNameSynonym @1:1
+			        Keyword: "ARRAY"
+			    Elements: ListElementList @1:8
+			      Elements: [1]
+			        [0] ExactNumericLiteral @1:8
+			          NumberParts: NumberParts
+			            Text: "1"
+			            Base: 10
+			            Mantissa: "1"
+		`},
+		{name: "record", src: "{a: 1}", want: `
+			RecordLiteral @1:1
+			  Constructor: RecordConstructor @1:1
+			    Fields: FieldsSpecification @1:1
+			      Fields: FieldList @1:2
+			        Fields: [1]
+			          [0] Field @1:2
+			            Name: Identifier @1:2
+			              Name: "a"
+			              Form: regular
+			            Value: ExactNumericLiteral @1:5
+			              NumberParts: NumberParts
+			                Text: "1"
+			                Base: 10
+			                Mantissa: "1"
+		`},
+		{name: "record keyword", src: "RECORD {}", want: `
+			RecordLiteral @1:1
+			  Constructor: RecordConstructor @1:1
+			    Record: true
+			    Fields: FieldsSpecification @1:8
+		`},
 		{name: "a number is not general", src: "1", err: `1:1: syntax error: found "1", expected <general literal>`},
 		{name: "date without its string", src: "DATE 1", err: `1:6: syntax error: found "1", expected <date string>`},
 	})
@@ -582,34 +608,19 @@ func TestParseNullLiteral(t *testing.T) {
 
 func TestParseListAndRecordLiterals(t *testing.T) {
 	testProduction(t, (*parser).parseListLiteral, []productionCase{
-		{
-			name: "empty", src: "[]",
-			pending: []string{"1:1: ISO production <list value constructor by enumeration> is not implemented"},
-			want: `
-				ListLiteral @1:1
-				  Constructor: ListValueConstructorByEnumeration @1:1
-			`,
-		},
-		{
-			name: "not a list", src: "1",
-			pending: []string{"1:1: ISO production <list value constructor by enumeration> is not implemented"},
-			errAt:   "1:1",
-		},
+		{name: "empty", src: "[]", want: `
+			ListLiteral @1:1
+			  Constructor: ListValueConstructorByEnumeration @1:1
+		`},
+		{name: "not a list", src: "1", err: `1:1: syntax error: found "1", expected GROUP, LIST, ARRAY or "["`},
 	})
 	testProduction(t, (*parser).parseRecordLiteral, []productionCase{
-		{
-			name: "empty", src: "{}",
-			pending: []string{"1:1: ISO production <record constructor> is not implemented"},
-			want: `
-				RecordLiteral @1:1
-				  Constructor: RecordConstructor @1:1
-			`,
-		},
-		{
-			name: "not a record", src: "1",
-			pending: []string{"1:1: ISO production <record constructor> is not implemented"},
-			errAt:   "1:1",
-		},
+		{name: "empty", src: "{}", want: `
+			RecordLiteral @1:1
+			  Constructor: RecordConstructor @1:1
+			    Fields: FieldsSpecification @1:1
+		`},
+		{name: "not a record", src: "1", err: `1:1: syntax error: found "1", expected RECORD or "{"`},
 	})
 }
 

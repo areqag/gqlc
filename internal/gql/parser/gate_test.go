@@ -229,14 +229,16 @@ var bracketSymbols = func() map[string]bool {
 // tests for a bracket with atSymbol, peekSymbol or isSymbol and consumes with
 // next, but never opens, closes or descends; or a call to consume, or a write
 // to the token buffer p.buf, either of which takes a token past next's refusal
-// (bd gqlc-ie2fj.2.17). Each function literal is its own scope, so two rules
-// registered in one init are judged apart.
+// (bd gqlc-ie2fj.2.17); or a write to the nesting depth p.depth, which would
+// buy nesting past MaxDepth as surely (bd gqlc-ie2fj.2.30). Each function
+// literal is its own scope, so two rules registered in one init are judged
+// apart.
 //
 // It is an early warning, not the guarantee: next refuses the bracket tokens
 // at run time. The lint finds the forms above as written, and misses a test
 // made in another function, a test of the token's text, a bracket named by a
-// constant, and a descend elsewhere in the same scope (review round 3, R3-2;
-// a floor, not a census).
+// constant, a descend elsewhere in the same scope (review round 3, R3-2), and
+// a write to the depth of a parser not named p (a floor, not a census).
 func (s *sourceFacts) brackets(fset *gotoken.FileSet, fn *goast.FuncDecl) {
 	s.bracketScope(fset, fn.Name.Name, fn.Pos(), fn.Body)
 }
@@ -264,6 +266,14 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 				if writesBuf(lhs) {
 					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s writes the token buffer p.buf, which only parser.go's cursor may", fset.Position(lhs.Pos()), name))
 				}
+				if writesDepth(lhs) {
+					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s writes the nesting depth p.depth, which only parser.go's descend and ascend may", fset.Position(lhs.Pos()), name))
+				}
+			}
+			return true
+		case *goast.IncDecStmt:
+			if writesDepth(n.X) {
+				s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s writes the nesting depth p.depth, which only parser.go's descend and ascend may", fset.Position(n.X.Pos()), name))
 			}
 			return true
 		}
@@ -301,6 +311,23 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 	})
 	if tests && consumes && !counts {
 		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(pos), name))
+	}
+}
+
+// writesDepth reports whether the assignment target e is the nesting depth,
+// p.depth. Only a parser named p is seen, as every parse function names it:
+// another type's depth, such as commaScan's (aggl.go), is not the parser's.
+func writesDepth(e goast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *goast.ParenExpr:
+			e = x.X
+		case *goast.SelectorExpr:
+			id, ok := x.X.(*goast.Ident)
+			return ok && id.Name == "p" && x.Sel.Name == "depth"
+		default:
+			return false
+		}
 	}
 }
 
@@ -731,7 +758,6 @@ func TestGateRules(t *testing.T) {
 		return strings.Contains(test, "Alpha") || strings.Contains(test, "Beta")
 	}))
 	mustEqual(t, map[string][]string{"B": {"gamma"}}, report.absent, "alpha and beta statement count as implemented")
-	mustEqual(t, []string{"gamma"}, report.absent["B"])
 
 	covered := map[string]bool{}
 	for _, c := range []struct {
@@ -929,6 +955,12 @@ func TestSourceFactsBrackets(t *testing.T) {
 		`func (p *parser) parseA() { p.buf = p.buf[1:] }`:                                                                   "parseA writes the token buffer",
 		`func (p *parser) parseA() { p.buf[0] = token{} }`:                                                                  "parseA writes the token buffer",
 		`func (p *parser) parseA() { n := len(p.buf); _ = n }`:                                                              "",
+		`func (p *parser) parseA() { p.depth = 0 }`:                                                                         "parseA writes the nesting depth",
+		`func (p *parser) parseA() { p.depth-- }`:                                                                           "parseA writes the nesting depth",
+		`func (p *parser) parseA() { p.depth++ }`:                                                                           "parseA writes the nesting depth",
+		`func (p *parser) parseA() { (p.depth) += 2 }`:                                                                      "parseA writes the nesting depth",
+		`func (p *parser) parseA() { p.selectMatchDepth = p.depth + 1 }`:                                                    "",
+		`func (s *scan) step() { s.depth++; s.depth = 0 }`:                                                                  "",
 	} {
 		got := read("a.go", body)
 		if want == "" {
@@ -940,6 +972,7 @@ func TestSourceFactsBrackets(t *testing.T) {
 	}
 	mustEmpty(t, read("parser.go", `func (p *parser) openBracket(sym string) { p.expectSymbol(sym) }`), "parser.go defines the helpers")
 	mustEmpty(t, read("parser.go", `func (p *parser) next() token { p.buf = p.buf[1:]; return p.consume() }`), "parser.go owns the cursor")
+	mustEmpty(t, read("parser.go", `func (p *parser) ascend() { p.depth-- }`), "parser.go owns the depth")
 }
 
 // TestRegistrationsRecordTheirFile holds registerReadings and registerLexical

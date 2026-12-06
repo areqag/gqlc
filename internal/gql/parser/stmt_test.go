@@ -7,9 +7,9 @@ import "testing"
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
 //
-// A row that runs on into another area names that area's stub in pending
-// (productionCase). Which other area's parse function a token leads to is also
-// pinned on lookahead alone: TestAtCatalogObjectParentReference (area REF),
+// A row that runs on into another area pins that area's tree under its own.
+// Which other area's parse function a token leads to is also pinned on
+// lookahead alone: TestAtCatalogObjectParentReference (area REF),
 // TestGraphExpressionAhead and TestCopyOfGraphTypeAhead.
 
 func init() {
@@ -80,47 +80,61 @@ func TestParseCreateGraphTypeStatement(t *testing.T) {
 		{name: "no name", src: "CREATE GRAPH TYPE LIKE g", err: `1:19: syntax error: found "LIKE", expected <catalog graph type parent and name>`},
 		{name: "no source", src: "CREATE GRAPH TYPE t", err: `1:20: syntax error: found end of input, expected AS, COPY, LIKE or "{"`},
 		{name: "source fails", src: "CREATE GRAPH TYPE t AS {}", err: `1:25: syntax error: found "}", expected <element type specification>`},
-		{
-			name: "parent", src: "CREATE GRAPH TYPE /s/t LIKE g",
-			pending: []string{"1:19: ISO production <catalog object parent reference> is not implemented"},
-			want: `
-				CreateGraphTypeStatement @1:1
-				  Name: CatalogGraphTypeParentAndName @1:19
-			`,
-		},
-		{
-			name: "as copy of", src: "CREATE GRAPH TYPE t AS COPY OF /s/u",
-			pending: []string{
-				"1:32: ISO production <graph type reference> is not implemented",
-				"1:32: ISO production <catalog object parent reference> is not implemented",
-			},
-			want: `
-				CreateGraphTypeStatement @1:1
-				  Name: CatalogGraphTypeParentAndName @1:19
-				    Name: Identifier @1:19
-				      Name: "t"
-				      Form: regular
-				  Source: GraphTypeSource @1:21
-				    As: true
-				    Copy: CopyOfGraphType @1:24
-				      Reference: CatalogGraphTypeParentAndName @1:32
-			`,
-		},
-		{
-			name: "nested", src: "CREATE GRAPH TYPE t { (a) }",
-			pending: []string{"1:23: ISO production <node type specification> is not implemented"},
-			want: `
-				CreateGraphTypeStatement @1:1
-				  Name: CatalogGraphTypeParentAndName @1:19
-				    Name: Identifier @1:19
-				      Name: "t"
-				      Form: regular
-				  Source: GraphTypeSource @1:21
-				    Nested: NestedGraphTypeSpecification @1:21
-				      Body: ElementTypeList @1:23
-				        Elements: [1]
-			`,
-		},
+		{name: "parent", src: "CREATE GRAPH TYPE /s/t LIKE g", want: `
+			CreateGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:19
+			    Parent: SchemaObjectParentReference @1:19
+			      Schema: AbsoluteDirectorySchemaReference @1:19
+			        Directory: AbsoluteDirectoryPath @1:19
+			        Schema: Identifier @1:20
+			          Name: "s"
+			          Form: regular
+			      Solidus: true
+			    Name: Identifier @1:22
+			      Name: "t"
+			      Form: regular
+			  Source: GraphTypeSource @1:24
+			    Like: GraphTypeLikeGraph @1:24
+			      Graph: Identifier @1:29
+			        Name: "g"
+			        Form: regular
+		`},
+		{name: "as copy of", src: "CREATE GRAPH TYPE t AS COPY OF /s/u", want: `
+			CreateGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:19
+			    Name: Identifier @1:19
+			      Name: "t"
+			      Form: regular
+			  Source: GraphTypeSource @1:21
+			    As: true
+			    Copy: CopyOfGraphType @1:24
+			      Reference: CatalogGraphTypeParentAndName @1:32
+			        Parent: SchemaObjectParentReference @1:32
+			          Schema: AbsoluteDirectorySchemaReference @1:32
+			            Directory: AbsoluteDirectoryPath @1:32
+			            Schema: Identifier @1:33
+			              Name: "s"
+			              Form: regular
+			          Solidus: true
+			        Name: Identifier @1:35
+			          Name: "u"
+			          Form: regular
+		`},
+		{name: "nested", src: "CREATE GRAPH TYPE t { (a) }", want: `
+			CreateGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:19
+			    Name: Identifier @1:19
+			      Name: "t"
+			      Form: regular
+			  Source: GraphTypeSource @1:21
+			    Nested: NestedGraphTypeSpecification @1:21
+			      Body: ElementTypeList @1:23
+			        Elements: [1]
+			          [0] NodeTypePattern @1:23
+			            Alias: Identifier @1:24
+			              Name: "a"
+			              Form: regular
+		`},
 		{name: "trailing", src: "CREATE GRAPH TYPE t LIKE g h", err: `1:28: syntax error: found "h", expected end of input`},
 	})
 }
@@ -143,14 +157,20 @@ func TestParseDropGraphTypeStatement(t *testing.T) {
 			      Name: "t"
 			      Form: double-quoted
 		`},
-		{
-			name: "parent", src: "DROP GRAPH TYPE /s/t",
-			pending: []string{"1:17: ISO production <catalog object parent reference> is not implemented"},
-			want: `
-				DropGraphTypeStatement @1:1
-				  Name: CatalogGraphTypeParentAndName @1:17
-			`,
-		},
+		{name: "parent", src: "DROP GRAPH TYPE /s/t", want: `
+			DropGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:17
+			    Parent: SchemaObjectParentReference @1:17
+			      Schema: AbsoluteDirectorySchemaReference @1:17
+			        Directory: AbsoluteDirectoryPath @1:17
+			        Schema: Identifier @1:18
+			          Name: "s"
+			          Form: regular
+			      Solidus: true
+			    Name: Identifier @1:20
+			      Name: "t"
+			      Form: regular
+		`},
 		{name: "not drop", src: "CREATE GRAPH TYPE t", err: `1:1: syntax error: found "CREATE", expected DROP`},
 		{name: "drop takes no or replace", src: "DROP OR REPLACE GRAPH TYPE t", err: `1:6: syntax error: found "OR", expected GRAPH`},
 		{name: "no type", src: "DROP GRAPH t", err: `1:12: syntax error: found "t", expected TYPE`},
@@ -225,14 +245,10 @@ func TestParseGraphTypeLikeGraph(t *testing.T) {
 			    Name: "g"
 			    Form: regular
 		`},
-		{
-			name: "current graph", src: "LIKE CURRENT_GRAPH",
-			pending: []string{"1:6: ISO production <current graph> is not implemented"},
-			want: `
-				GraphTypeLikeGraph @1:1
-				  Graph: CurrentGraph @1:6
-			`,
-		},
+		{name: "current graph", src: "LIKE CURRENT_GRAPH", want: `
+			GraphTypeLikeGraph @1:1
+			  Graph: CurrentGraph @1:6
+		`},
 		{name: "no like", src: "g", err: `1:1: syntax error: found "g", expected LIKE`},
 	})
 }
@@ -269,16 +285,30 @@ func TestParseGraphExpression(t *testing.T) {
 			  Name: "type"
 			  Form: regular
 		`},
-		{name: "home graph", src: "HOME_GRAPH", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
-		{name: "delimited graph name", src: "`g`", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
-		{
-			name: "catalog graph", src: "/s/g",
-			pending: []string{
-				"1:1: ISO production <graph reference> is not implemented",
-				"1:1: ISO production <catalog object parent reference> is not implemented",
-			},
-		},
-		{name: "current graph", src: "current_property_graph", pending: []string{"1:1: ISO production <current graph> is not implemented"}},
+		{name: "home graph", src: "HOME_GRAPH", want: `HomeGraph @1:1`},
+		{name: "delimited graph name", src: "`g`", want: `
+			CatalogGraphParentAndName @1:1
+			  Name: Identifier @1:1
+			    Name: "g"
+			    Form: accent-quoted
+		`},
+		{name: "catalog graph", src: "/s/g", want: `
+			CatalogGraphParentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: AbsoluteDirectorySchemaReference @1:1
+			      Directory: AbsoluteDirectoryPath @1:1
+			      Schema: Identifier @1:2
+			        Name: "s"
+			        Form: regular
+			    Solidus: true
+			  Name: Identifier @1:4
+			    Name: "g"
+			    Form: regular
+		`},
+		{name: "current graph", src: "current_property_graph", want: `
+			CurrentGraph @1:1
+			  Property: true
+		`},
 	})
 }
 

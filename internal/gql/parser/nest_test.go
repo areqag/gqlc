@@ -13,9 +13,9 @@ import (
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
 //
-// A row that parses an element runs on into area NODE or EDGE and names their
-// stubs in pending (productionCase). Which of the two each element goes to is
-// pinned by TestParenthesizedElement.
+// A row that parses an element runs on into area NODE or EDGE and pins their
+// tree under its own. Which of the two each element goes to is pinned by
+// TestParenthesizedElement.
 
 func init() {
 	registerArea(gateArea{name: "NEST", bead: "gqlc-ie2fj.2.2", files: []string{"nest.go"}, absentRatchet: 0})
@@ -27,33 +27,57 @@ func TestParseNestedGraphTypeSpecification(t *testing.T) {
 		{name: "empty", src: "{}", err: `1:2: syntax error: found "}", expected <element type specification>`},
 		{name: "unclosed", src: "{", err: `1:2: syntax error: found end of input, expected <element type specification>`},
 		{name: "not an element", src: "{\n  a }", err: `2:3: syntax error: found "a", expected <element type specification>`},
-		{
-			name: "nodes and an edge", src: "{(a :A), (b :B), (a)-[:E]->(b)}",
-			pending: []string{
-				"1:2: ISO production <node type specification> is not implemented",
-				"1:18: ISO production <edge type specification> is not implemented",
-			},
-			want: `
-				NestedGraphTypeSpecification @1:1
-				  Body: ElementTypeList @1:2
-				    Elements: [3]
-			`,
-		},
-		{
-			name: "no comma after the last", src: "{(a), }",
-			pending: []string{"1:2: ISO production <node type specification> is not implemented"},
-			err:     `1:7: syntax error: found "}", expected <element type specification>`,
-		},
-		{
-			name: "elements need a comma", src: "{(a) (b)}",
-			pending: []string{"1:2: ISO production <node type specification> is not implemented"},
-			err:     `1:6: syntax error: found "(", expected "}"`,
-		},
-		{
-			name: "the brace counts toward the depth", src: "{(a)}", opts: []Option{MaxDepth(1)},
-			pending: []string{"1:2: ISO production <node type specification> is not implemented"},
-			errAt:   "1:2",
-		},
+		{name: "nodes and an edge", src: "{(a :A), (b :B), (a)-[:E]->(b)}", want: `
+			NestedGraphTypeSpecification @1:1
+			  Body: ElementTypeList @1:2
+			    Elements: [3]
+			      [0] NodeTypePattern @1:2
+			        Alias: Identifier @1:3
+			          Name: "a"
+			          Form: regular
+			        Filler: NodeTypeLabelSet @1:5
+			          LabelSet: LabelSetPhraseIsOrColon @1:5
+			            IsOrColon: IsOrColon @1:5
+			            Labels: LabelSetSpecification @1:6
+			              Names: [1]
+			                [0] Identifier @1:6
+			                  Name: "A"
+			                  Form: regular
+			      [1] NodeTypePattern @1:10
+			        Alias: Identifier @1:11
+			          Name: "b"
+			          Form: regular
+			        Filler: NodeTypeLabelSet @1:13
+			          LabelSet: LabelSetPhraseIsOrColon @1:13
+			            IsOrColon: IsOrColon @1:13
+			            Labels: LabelSetSpecification @1:14
+			              Names: [1]
+			                [0] Identifier @1:14
+			                  Name: "B"
+			                  Form: regular
+			      [2] EdgeTypePattern @1:18
+			        Endpoints: EdgeTypePatternPointingRight @1:18
+			          Source: NodeTypeReferenceAlias @1:18
+			            Alias: Identifier @1:19
+			              Name: "a"
+			              Form: regular
+			          Arc: ArcTypePointingRight @1:21
+			            Filler: EdgeTypeLabelSet @1:23
+			              LabelSet: LabelSetPhraseIsOrColon @1:23
+			                IsOrColon: IsOrColon @1:23
+			                Labels: LabelSetSpecification @1:24
+			                  Names: [1]
+			                    [0] Identifier @1:24
+			                      Name: "E"
+			                      Form: regular
+			          Destination: NodeTypeReferenceAlias @1:28
+			            Alias: Identifier @1:29
+			              Name: "b"
+			              Form: regular
+		`},
+		{name: "no comma after the last", src: "{(a), }", err: `1:7: syntax error: found "}", expected <element type specification>`},
+		{name: "elements need a comma", src: "{(a) (b)}", err: `1:6: syntax error: found "(", expected "}"`},
+		{name: "the brace counts toward the depth", src: "{(a)}", opts: []Option{MaxDepth(1)}, err: `1:2: syntax error: brackets nested too deep: found "("`},
 	})
 	testProduction(t, (*parser).parseGraphTypeSpecificationBody, []productionCase{
 		{name: "empty", src: "", err: `1:1: syntax error: found end of input, expected <element type specification>`},

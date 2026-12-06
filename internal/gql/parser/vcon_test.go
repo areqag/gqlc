@@ -12,10 +12,9 @@ import (
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal
 // to the count of its productions still absent, which the gate prints.
 //
-// A row that reaches area NODE, EDGE, NEST or STMT names the stub it stops at
-// in pending. While that area is absent the stub says which branch this
-// area's code took (decision 4 in particular); once it lands, want is a
-// prefix that pins this area's node.
+// A row that reaches area NODE, EDGE, NEST or STMT pins the whole tree, so
+// the node under this area's says which branch its code took (decision 4 in
+// particular).
 
 func init() {
 	registerArea(gateArea{name: "VCON", bead: "gqlc-ie2fj.2.8", files: []string{"vcon.go"}, absentRatchet: 0})
@@ -295,16 +294,23 @@ func TestFieldTypes(t *testing.T) {
 			      Type: PathValueType @1:3`},
 	})
 	testProduction(t, (*parser).parseFieldType, []productionCase{
-		{name: "double colon", src: "a :: PATH", pending: []string{"1:3: ISO production <typed> is not implemented"}, want: `
+		{name: "double colon", src: "a :: PATH", want: `
 			FieldType @1:1
 			  Name: Identifier @1:1
 			    Name: "a"
-			    Form: regular`},
-		{name: "TYPED", src: "a TYPED PATH", pending: []string{"1:3: ISO production <typed> is not implemented"}, want: `
+			    Form: regular
+			  Typed: Typed @1:3
+			  Type: PathValueType @1:6
+		`},
+		{name: "TYPED", src: "a TYPED PATH", want: `
 			FieldType @1:1
 			  Name: Identifier @1:1
 			    Name: "a"
-			    Form: regular`},
+			    Form: regular
+			  Typed: Typed @1:3
+			    Keyword: true
+			  Type: PathValueType @1:9
+		`},
 		{name: "list field", src: "tags PATH ARRAY", want: `
 			FieldType @1:1
 			  Name: Identifier @1:1
@@ -519,42 +525,185 @@ func TestReferenceValueType(t *testing.T) {
 			BindingTableReferenceValueType @1:1
 			  Type: BindingTableType @1:1
 			    Fields: FieldTypesSpecification @1:7`},
-		{name: "open node", src: "NODE", pending: []string{"1:1: ISO production <node synonym> is not implemented"}, want: `
-			OpenNodeReferenceValueType @1:1`},
-		{name: "open edge", src: "ANY RELATIONSHIP", pending: []string{"1:5: ISO production <edge synonym> is not implemented"}, want: `
+		{name: "open node", src: "NODE", want: `
+			OpenNodeReferenceValueType @1:1
+			  Synonym: NodeSynonym @1:1
+		`},
+		{name: "open edge", src: "ANY RELATIONSHIP", want: `
 			OpenEdgeReferenceValueType @1:1
-			  Any: true`},
-		{name: "closed node pattern", src: "(:Person)", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "closed edge pattern", src: "(a)-[:Knows]->(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
-		{name: "closed edge phrase", src: "DIRECTED EDGE Knows CONNECTING (a -> b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
+			  Any: true
+			  Synonym: EdgeSynonym @1:5
+			    Relationship: true
+		`},
+		{name: "closed node pattern", src: "(:Person)", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePattern @1:1
+			    Filler: NodeTypeLabelSet @1:2
+			      LabelSet: LabelSetPhraseIsOrColon @1:2
+			        IsOrColon: IsOrColon @1:2
+			        Labels: LabelSetSpecification @1:3
+			          Names: [1]
+			            [0] Identifier @1:3
+			              Name: "Person"
+			              Form: regular
+		`},
+		{name: "closed edge pattern", src: "(a)-[:Knows]->(b)", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePattern @1:1
+			    Endpoints: EdgeTypePatternPointingRight @1:1
+			      Source: NodeTypeReferenceAlias @1:1
+			        Alias: Identifier @1:2
+			          Name: "a"
+			          Form: regular
+			      Arc: ArcTypePointingRight @1:4
+			        Filler: EdgeTypeLabelSet @1:6
+			          LabelSet: LabelSetPhraseIsOrColon @1:6
+			            IsOrColon: IsOrColon @1:6
+			            Labels: LabelSetSpecification @1:7
+			              Names: [1]
+			                [0] Identifier @1:7
+			                  Name: "Knows"
+			                  Form: regular
+			      Destination: NodeTypeReferenceAlias @1:15
+			        Alias: Identifier @1:16
+			          Name: "b"
+			          Form: regular
+		`},
+		{name: "closed edge phrase", src: "DIRECTED EDGE Knows CONNECTING (a -> b)", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePhrase @1:1
+			    Kind: EdgeKind @1:1
+			    Synonym: EdgeSynonym @1:10
+			    Filler: EdgeTypePhraseFillerName @1:15
+			      Name: Identifier @1:15
+			        Name: "Knows"
+			        Form: regular
+			    Endpoints: EndpointPairPhrase @1:21
+			      Pair: EndpointPairPointingRight @1:32
+			        Source: Identifier @1:33
+			          Name: "a"
+			          Form: regular
+			        Connector: ConnectorPointingRight @1:35
+			        Destination: Identifier @1:38
+			          Name: "b"
+			          Form: regular
+		`},
 		{name: "ANY TABLE is nothing", src: "ANY TABLE", err: `1:5: syntax error: found "TABLE", expected <reference value type>`},
 		{name: "nothing", src: "PATH", err: `1:1: syntax error: found "PATH", expected <reference value type>`},
 	})
 }
 
-// TestReferenceSynonymDecision pins decision 4 of vcon.go. While area NODE or
-// EDGE has not landed, the stub a row stops at says which branch it took.
+// TestReferenceSynonymDecision pins decision 4 of vcon.go: the node a row's
+// tree holds, open or closed, node or edge, says which branch it took.
 func TestReferenceSynonymDecision(t *testing.T) {
 	testProduction(t, (*parser).parseReferenceValueType, []productionCase{
-		{name: "synonym then NOT NULL is open", src: "VERTEX NOT NULL", pending: []string{"1:1: ISO production <node synonym> is not implemented"}, want: `
-			OpenNodeReferenceValueType @1:1`},
-		{name: "synonym then a name is closed", src: "NODE Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then TYPE is closed", src: "NODE TYPE Person (p)", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then a delimited name is closed", src: `EDGE "knows" (a)-[:knows]->(b)`, pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
-		{name: "synonym then a colon is closed", src: "NODE :Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then LABEL is closed", src: "NODE LABEL Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then a brace is closed", src: "NODE {name STRING}", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then implies is closed", src: "NODE => :Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
+		{name: "synonym then NOT NULL is open", src: "VERTEX NOT NULL", want: `
+			OpenNodeReferenceValueType @1:1
+			  Synonym: NodeSynonym @1:1
+			    Vertex: true
+			  NotNull: NotNull @1:8
+		`},
+		{name: "synonym then a name is closed", src: "NODE Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypePhraseFillerName @1:6
+			      Name: Identifier @1:6
+			        Name: "Person"
+			        Form: regular
+		`},
+		{name: "synonym then TYPE is closed", src: "NODE TYPE Person (p)", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePattern @1:1
+			    Synonym: NodeSynonym @1:1
+			    Type: true
+			    Name: Identifier @1:11
+			      Name: "Person"
+			      Form: regular
+			    Alias: Identifier @1:19
+			      Name: "p"
+			      Form: regular
+		`},
+		{name: "synonym then a delimited name is closed", src: `EDGE "knows" (a)-[:knows]->(b)`, want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePattern @1:1
+			    Synonym: EdgeSynonym @1:1
+			    Name: Identifier @1:6
+			      Name: "knows"
+			      Form: double-quoted
+			    Endpoints: EdgeTypePatternPointingRight @1:14
+			      Source: NodeTypeReferenceAlias @1:14
+			        Alias: Identifier @1:15
+			          Name: "a"
+			          Form: regular
+			      Arc: ArcTypePointingRight @1:17
+			        Filler: EdgeTypeLabelSet @1:19
+			          LabelSet: LabelSetPhraseIsOrColon @1:19
+			            IsOrColon: IsOrColon @1:19
+			            Labels: LabelSetSpecification @1:20
+			              Names: [1]
+			                [0] Identifier @1:20
+			                  Name: "knows"
+			                  Form: regular
+			      Destination: NodeTypeReferenceAlias @1:28
+			        Alias: Identifier @1:29
+			          Name: "b"
+			          Form: regular
+		`},
+		{name: "synonym then a colon is closed", src: "NODE :Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypeLabelSet @1:6
+			      LabelSet: LabelSetPhraseIsOrColon @1:6
+			        IsOrColon: IsOrColon @1:6
+			        Labels: LabelSetSpecification @1:7
+			          Names: [1]
+			            [0] Identifier @1:7
+			              Name: "Person"
+			              Form: regular
+		`},
+		{name: "synonym then LABEL is closed", src: "NODE LABEL Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypeLabelSet @1:6
+			      LabelSet: LabelSetPhraseLabel @1:6
+			        Name: Identifier @1:12
+			          Name: "Person"
+			          Form: regular
+		`},
+		{name: "synonym then a brace is closed", src: "NODE {name STRING}", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypePropertyTypes @1:6
+			      PropertyTypes: PropertyTypesSpecification @1:6
+			        List: PropertyTypeList @1:7
+			          Types: [1]
+			            [0] PropertyType @1:7
+			              Name: Identifier @1:7
+			                Name: "name"
+			                Form: regular
+			              Type: CharacterStringType @1:12
+			                Name: "STRING"
+		`},
+		{name: "synonym then implies is closed", src: "NODE => :Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypeFillerKeyLabelSet @1:6
+			      Key: NodeTypeKeyLabelSet @1:6
+			        Implies: Implies @1:6
+			      ImpliedContent: NodeTypeLabelSet @1:9
+			        LabelSet: LabelSetPhraseIsOrColon @1:9
+			          IsOrColon: IsOrColon @1:9
+			          Labels: LabelSetSpecification @1:10
+			            Names: [1]
+			              [0] Identifier @1:10
+			                Name: "Person"
+			                Form: regular
+		`},
 		{name: "synonym then IMPLIES is closed", src: "NODE IMPLIES :Person", want: `
 			ClosedNodeReferenceValueType @1:1
 			  Spec: NodeTypePhrase @1:1
@@ -587,24 +736,87 @@ func TestReferenceSynonymDecision(t *testing.T) {
 			name: "edge synonym then LABEL takes LABEL as the edge type name", src: "EDGE LABEL Knows",
 			err: `1:12: syntax error: found "Knows", expected "("`,
 		},
-		{name: "synonym then IS and a name is closed", src: "NODE IS Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
-		{
-			name: "synonym then IS NULL is open", src: "NODE IS NULL", pending: []string{"1:1: ISO production <node synonym> is not implemented"},
-			err: `1:6: syntax error: found "IS", expected end of input`,
-		},
-		{
-			name: "ANY is never closed", src: "ANY NODE Person", pending: []string{"1:5: ISO production <node synonym> is not implemented"},
-			err: `1:10: syntax error: found "Person", expected end of input`,
-		},
-		{name: "a parenthesis then an arc is an edge", src: "(:L {p STRING(10)})<-[:e]-(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
-		{name: "an undirected arc is an edge", src: "(a)~[:e]~(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
-		{
-			name: "a parenthesis then anything else is a node", src: "(a) | (b)", pending: []string{"1:1: ISO production <node type specification> is not implemented"},
-			err: `1:5: syntax error: found "|", expected end of input`,
-		},
+		{name: "synonym then IS and a name is closed", src: "NODE IS Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypeLabelSet @1:6
+			      LabelSet: LabelSetPhraseIsOrColon @1:6
+			        IsOrColon: IsOrColon @1:6
+			          Keyword: true
+			        Labels: LabelSetSpecification @1:9
+			          Names: [1]
+			            [0] Identifier @1:9
+			              Name: "Person"
+			              Form: regular
+		`},
+		{name: "synonym then IS NULL is open", src: "NODE IS NULL", err: `1:6: syntax error: found "IS", expected end of input`},
+		{name: "ANY is never closed", src: "ANY NODE Person", err: `1:10: syntax error: found "Person", expected end of input`},
+		{name: "a parenthesis then an arc is an edge", src: "(:L {p STRING(10)})<-[:e]-(b)", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePattern @1:1
+			    Endpoints: EdgeTypePatternPointingLeft @1:1
+			      Destination: NodeTypeReferenceFiller @1:1
+			        Filler: NodeTypeImpliedContentLabelSet @1:2
+			          LabelSet: NodeTypeLabelSet @1:2
+			            LabelSet: LabelSetPhraseIsOrColon @1:2
+			              IsOrColon: IsOrColon @1:2
+			              Labels: LabelSetSpecification @1:3
+			                Names: [1]
+			                  [0] Identifier @1:3
+			                    Name: "L"
+			                    Form: regular
+			          PropertyTypes: NodeTypePropertyTypes @1:5
+			            PropertyTypes: PropertyTypesSpecification @1:5
+			              List: PropertyTypeList @1:6
+			                Types: [1]
+			                  [0] PropertyType @1:6
+			                    Name: Identifier @1:6
+			                      Name: "p"
+			                      Form: regular
+			                    Type: CharacterStringType @1:8
+			                      Name: "STRING"
+			                      MaxLength: MaxLength @1:15
+			                        Value: UnsignedInteger @1:15
+			                          Text: "10"
+			                          Base: 10
+			      Arc: ArcTypePointingLeft @1:20
+			        Filler: EdgeTypeLabelSet @1:23
+			          LabelSet: LabelSetPhraseIsOrColon @1:23
+			            IsOrColon: IsOrColon @1:23
+			            Labels: LabelSetSpecification @1:24
+			              Names: [1]
+			                [0] Identifier @1:24
+			                  Name: "e"
+			                  Form: regular
+			      Source: NodeTypeReferenceAlias @1:27
+			        Alias: Identifier @1:28
+			          Name: "b"
+			          Form: regular
+		`},
+		{name: "an undirected arc is an edge", src: "(a)~[:e]~(b)", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePattern @1:1
+			    Endpoints: EdgeTypePatternUndirected @1:1
+			      Source: NodeTypeReferenceAlias @1:1
+			        Alias: Identifier @1:2
+			          Name: "a"
+			          Form: regular
+			      Arc: ArcTypeUndirected @1:4
+			        Filler: EdgeTypeLabelSet @1:6
+			          LabelSet: LabelSetPhraseIsOrColon @1:6
+			            IsOrColon: IsOrColon @1:6
+			            Labels: LabelSetSpecification @1:7
+			              Names: [1]
+			                [0] Identifier @1:7
+			                  Name: "e"
+			                  Form: regular
+			      Destination: NodeTypeReferenceAlias @1:10
+			        Alias: Identifier @1:11
+			          Name: "b"
+			          Form: regular
+		`},
+		{name: "a parenthesis then anything else is a node", src: "(a) | (b)", err: `1:5: syntax error: found "|", expected end of input`},
 	})
 }
 
@@ -613,11 +825,32 @@ func TestGraphReferenceValueType(t *testing.T) {
 		{name: "property graph", src: "property graph", want: `
 			OpenGraphReferenceValueType @1:1
 			  Property: true`},
-		{name: "closed", src: "GRAPH { NODE Person }", pending: []string{"1:9: ISO production <node type specification> is not implemented"}, want: `
-			ClosedGraphReferenceValueType @1:1`},
-		{name: "closed property not null", src: "PROPERTY GRAPH {NODE Person} NOT NULL", pending: []string{"1:17: ISO production <node type specification> is not implemented"}, want: `
+		{name: "closed", src: "GRAPH { NODE Person }", want: `
 			ClosedGraphReferenceValueType @1:1
-			  Property: true`},
+			  Spec: NestedGraphTypeSpecification @1:7
+			    Body: ElementTypeList @1:9
+			      Elements: [1]
+			        [0] NodeTypePhrase @1:9
+			          Synonym: NodeSynonym @1:9
+			          Filler: NodeTypePhraseFillerName @1:14
+			            Name: Identifier @1:14
+			              Name: "Person"
+			              Form: regular
+		`},
+		{name: "closed property not null", src: "PROPERTY GRAPH {NODE Person} NOT NULL", want: `
+			ClosedGraphReferenceValueType @1:1
+			  Property: true
+			  Spec: NestedGraphTypeSpecification @1:16
+			    Body: ElementTypeList @1:17
+			      Elements: [1]
+			        [0] NodeTypePhrase @1:17
+			          Synonym: NodeSynonym @1:17
+			          Filler: NodeTypePhraseFillerName @1:22
+			            Name: Identifier @1:22
+			              Name: "Person"
+			              Form: regular
+			  NotNull: NotNull @1:30
+		`},
 		{name: "ANY GRAPH is open", src: "ANY GRAPH {}", err: `1:11: syntax error: found "{", expected end of input`},
 		{name: "PROPERTY alone", src: "PROPERTY", err: `1:9: syntax error: found end of input, expected GRAPH`},
 	})
@@ -627,8 +860,16 @@ func TestGraphReferenceValueType(t *testing.T) {
 			  Any: true`},
 	})
 	testProduction(t, (*parser).parseClosedGraphReferenceValueType, []productionCase{
-		{name: "graph", src: "GRAPH {(a)}", pending: []string{"1:8: ISO production <node type specification> is not implemented"}, want: `
-			ClosedGraphReferenceValueType @1:1`},
+		{name: "graph", src: "GRAPH {(a)}", want: `
+			ClosedGraphReferenceValueType @1:1
+			  Spec: NestedGraphTypeSpecification @1:7
+			    Body: ElementTypeList @1:8
+			      Elements: [1]
+			        [0] NodeTypePattern @1:8
+			          Alias: Identifier @1:9
+			            Name: "a"
+			            Form: regular
+		`},
 	})
 }
 
@@ -659,36 +900,96 @@ func TestBindingTable(t *testing.T) {
 
 func TestNodeReferenceValueType(t *testing.T) {
 	testProduction(t, (*parser).parseNodeReferenceValueType, []productionCase{
-		{name: "open", src: "ANY VERTEX NOT NULL", pending: []string{"1:5: ISO production <node synonym> is not implemented"}, want: `
+		{name: "open", src: "ANY VERTEX NOT NULL", want: `
 			OpenNodeReferenceValueType @1:1
-			  Any: true`},
-		{name: "closed", src: "(n :Person) NOT NULL", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
+			  Any: true
+			  Synonym: NodeSynonym @1:5
+			    Vertex: true
+			  NotNull: NotNull @1:12
+		`},
+		{name: "closed", src: "(n :Person) NOT NULL", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePattern @1:1
+			    Alias: Identifier @1:2
+			      Name: "n"
+			      Form: regular
+			    Filler: NodeTypeLabelSet @1:4
+			      LabelSet: LabelSetPhraseIsOrColon @1:4
+			        IsOrColon: IsOrColon @1:4
+			        Labels: LabelSetSpecification @1:5
+			          Names: [1]
+			            [0] Identifier @1:5
+			              Name: "Person"
+			              Form: regular
+			  NotNull: NotNull @1:13
+		`},
 	})
 	testProduction(t, (*parser).parseOpenNodeReferenceValueType, []productionCase{
-		{name: "node", src: "NODE", pending: []string{"1:1: ISO production <node synonym> is not implemented"}, want: `
-			OpenNodeReferenceValueType @1:1`},
+		{name: "node", src: "NODE", want: `
+			OpenNodeReferenceValueType @1:1
+			  Synonym: NodeSynonym @1:1
+		`},
 	})
 	testProduction(t, (*parser).parseClosedNodeReferenceValueType, []productionCase{
-		{name: "pattern", src: "()", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
-			ClosedNodeReferenceValueType @1:1`},
+		{name: "pattern", src: "()", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePattern @1:1
+		`},
 	})
 }
 
 func TestEdgeReferenceValueType(t *testing.T) {
 	testProduction(t, (*parser).parseEdgeReferenceValueType, []productionCase{
-		{name: "open", src: "EDGE NOT NULL", pending: []string{"1:1: ISO production <edge synonym> is not implemented"}, want: `
-			OpenEdgeReferenceValueType @1:1`},
-		{name: "closed", src: "UNDIRECTED EDGE e CONNECTING (a ~ b) NOT NULL", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
+		{name: "open", src: "EDGE NOT NULL", want: `
+			OpenEdgeReferenceValueType @1:1
+			  Synonym: EdgeSynonym @1:1
+			  NotNull: NotNull @1:6
+		`},
+		{name: "closed", src: "UNDIRECTED EDGE e CONNECTING (a ~ b) NOT NULL", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePhrase @1:1
+			    Kind: EdgeKind @1:1
+			      Undirected: true
+			    Synonym: EdgeSynonym @1:12
+			    Filler: EdgeTypePhraseFillerName @1:17
+			      Name: Identifier @1:17
+			        Name: "e"
+			        Form: regular
+			    Endpoints: EndpointPairPhrase @1:19
+			      Pair: EndpointPairUndirected @1:30
+			        Source: Identifier @1:31
+			          Name: "a"
+			          Form: regular
+			        Connector: ConnectorUndirected @1:33
+			        Destination: Identifier @1:35
+			          Name: "b"
+			          Form: regular
+			  NotNull: NotNull @1:38
+		`},
 	})
 	testProduction(t, (*parser).parseOpenEdgeReferenceValueType, []productionCase{
-		{name: "any edge", src: "ANY EDGE", pending: []string{"1:5: ISO production <edge synonym> is not implemented"}, want: `
+		{name: "any edge", src: "ANY EDGE", want: `
 			OpenEdgeReferenceValueType @1:1
-			  Any: true`},
+			  Any: true
+			  Synonym: EdgeSynonym @1:5
+		`},
 	})
 	testProduction(t, (*parser).parseClosedEdgeReferenceValueType, []productionCase{
-		{name: "pattern", src: "()-[:E]->()", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
-			ClosedEdgeReferenceValueType @1:1`},
+		{name: "pattern", src: "()-[:E]->()", want: `
+			ClosedEdgeReferenceValueType @1:1
+			  Spec: EdgeTypePattern @1:1
+			    Endpoints: EdgeTypePatternPointingRight @1:1
+			      Source: NodeTypeReferenceFiller @1:1
+			      Arc: ArcTypePointingRight @1:3
+			        Filler: EdgeTypeLabelSet @1:5
+			          LabelSet: LabelSetPhraseIsOrColon @1:5
+			            IsOrColon: IsOrColon @1:5
+			            Labels: LabelSetSpecification @1:6
+			              Names: [1]
+			                [0] Identifier @1:6
+			                  Name: "E"
+			                  Form: regular
+			      Destination: NodeTypeReferenceFiller @1:10
+		`},
 	})
 }
