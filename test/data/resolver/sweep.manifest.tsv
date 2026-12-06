@@ -3,7 +3,7 @@
 # schema under test/data/resolver/{valid,invalid}/schemas/*.gql. Generated
 # file: edit internal/resolver/sweep_test.go, not this.
 #
-# corpus: 383 queries, 43 schemas. 16469 cells: 4761 accept, 11708 refuse.
+# corpus: 384 queries, 43 schemas. 16512 cells: 4783 accept, 11729 refuse.
 #
 # cell rows: query, schema, verdict, sentinel, detail. A refusing cell's
 # detail digests the error text and is expanded by the strconv.Quote'd msg
@@ -27,7 +27,6 @@ msg	054d70336fa3	"unknown label: Author is not declared on any node type"
 msg	06951febdcc9	"ambiguous label: n is satisfied by more than one declared node type: Contractor&Person, Employee&Person"
 msg	0714e2c7f541	"unknown label: cannot infer type of target endpoint of edge \"r\""
 msg	0928cf093593	"unknown edge: Contractor&Person-[FOUNDED]->Company, Company-[FOUNDED]->Contractor&Person, Employee&Person-[FOUNDED]->Company, Company-[FOUNDED]->Employee&Person, Person-[FOUNDED]->Company, Company-[FOUNDED]->Person"
-msg	09386cd19247	"union column mismatch: column \"x\" projects list (nullable) of edge Person-[KNOWS]->Person (not null) in branch 1 but list (not null) of edge Person-[KNOWS]->Person (not null) in branch 0"
 msg	098c7b93b40f	"unknown property: p.rank missing on plural-satisfying type Engineer&Person&Staff"
 msg	099ad44b4cde	"unknown property: p.meta missing on plural-satisfying type Engineer&Person&Staff"
 msg	0b375b3b8c1d	"unknown property: p.nosuch missing on plural-satisfying type Contractor&Person"
@@ -143,7 +142,6 @@ msg	5a4241bcc7d2	"query construct not supported at resolver stage R0: list-of-ed
 msg	5b7767c8f09c	"unknown edge: Person-[KNOWS]->Person"
 msg	5e3a6de9021a	"unknown property: ON MATCH SET a.notAProp"
 msg	5e967e07ea59	"unknown label: Tag is not declared on any node type"
-msg	5eb8891d3b98	"union column mismatch: column \"x\" projects list (nullable) of edgeUnion {Person-[KNOWS]->Employee&Person, Person-[KNOWS]->Person} (not null) in branch 1 but list (not null) of edgeUnion {Person-[KNOWS]->Employee&Person, Person-[KNOWS]->Person} (not null) in branch 0"
 msg	5f2655e9e2d3	"unknown label: no node type satisfies Contractor&Employee; declared types carrying these labels: Contractor&Person, Employee&Person"
 msg	5f6ac7ed60b0	"ambiguous edge orientation: edge \"r\" matches Person-[REVIEWED]->Employee&Person left-to-right and Employee&Person-[REVIEWED]->Person right-to-left"
 msg	60111750d1b9	"unknown edge: Company-[REVIEWED]->Contractor&Person, Company-[REVIEWED]->Employee&Person, Company-[REVIEWED]->Person"
@@ -6297,49 +6295,6 @@ cell	invalid/union_unknown_label_branch.cypher	valid/schemas/social_r5.gql	refus
 cell	invalid/union_unknown_label_branch.cypher	valid/schemas/social_r6.gql	refuse	ErrUnknownLabel	f81bb33a3ff0
 cell	invalid/union_unknown_label_branch.cypher	valid/schemas/social_r7.gql	refuse	ErrUnknownLabel	f81bb33a3ff0
 cell	invalid/union_unknown_label_branch.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownLabel	f81bb33a3ff0
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_ambiguous.gql	refuse	ErrUnknownEdge	de3c63991da1
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_chain.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_overlapping.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_reversed.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_three_types.gql	refuse	ErrUnknownEdge	57fc44a4696d
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_edges_two_swapped_pairs.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_plural_property_diverges.gql	refuse	ErrUnknownEdge	de3c63991da1
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/satisfy_singular.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_ambiguous.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_edgeunion.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r2.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r3.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r3_nulldiff.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r3_typediff.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r5.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r6.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	invalid/schemas/social_r7.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/certificate.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/multiround.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_implied_label_endpoint.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_plural_edges.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_plural_edges_mixed_symmetry.gql	refuse	ErrUnknownEdge	c504839fd900
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_plural_edges_symmetric.gql	refuse	ErrUnionColumnMismatch	5eb8891d3b98
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/satisfy_singular.gql	refuse	ErrUnknownEdge	6f457e5bb08a
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_edgeunion.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r1.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r2.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r3.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r3_unionnn.gql	refuse	ErrUnknownEdge	5b7767c8f09c
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r4.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r5.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r6.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_r7.gql	refuse	ErrUnionColumnMismatch	09386cd19247
-cell	invalid/union_var_length_binding_optionality_mismatch.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnionColumnMismatch	09386cd19247
 cell	invalid/union_writes_vs_returns_column_count.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	invalid/union_writes_vs_returns_column_count.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnionColumnMismatch	c06ea4ec3ccd
 cell	invalid/union_writes_vs_returns_column_count.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	1c867a6623eb
@@ -15757,6 +15712,49 @@ cell	valid/union_edge_union_same_arity.cypher	valid/schemas/social_r5.gql	accept
 cell	valid/union_edge_union_same_arity.cypher	valid/schemas/social_r6.gql	accept	-	9d67af330d93
 cell	valid/union_edge_union_same_arity.cypher	valid/schemas/social_r7.gql	accept	-	9d67af330d93
 cell	valid/union_edge_union_same_arity.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownLabel	4da3cbf622c1
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnknownProperty	05424bd2a75e
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_ambiguous.gql	refuse	ErrUnknownProperty	d37513aa9515
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_chain.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_overlapping.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_reversed.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_three_types.gql	refuse	ErrUnknownProperty	f9fd212515b1
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_edges_two_swapped_pairs.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_plural_property_diverges.gql	refuse	ErrUnknownProperty	f9fd212515b1
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/satisfy_singular.gql	refuse	ErrUnknownProperty	0fad26bace16
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_ambiguous.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_edgeunion.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r2.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r3.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r3_nulldiff.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r3_typediff.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r5.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r6.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	invalid/schemas/social_r7.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/certificate.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/multiround.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_implied_label_endpoint.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_plural_edges.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_plural_edges_mixed_symmetry.gql	refuse	ErrUnknownProperty	bb283f4c6ded
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_plural_edges_symmetric.gql	refuse	ErrUnknownProperty	161a56dc7471
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/satisfy_singular.gql	refuse	ErrUnknownProperty	0fad26bace16
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_edgeunion.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r1.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r2.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r3.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r3_unionnn.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r4.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r5.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r6.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_r7.gql	accept	-	483f4a2aacce
+cell	valid/union_list_element_nullability_widens.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
 cell	valid/union_matched_columns.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownLabel	225d6affd495
 cell	valid/union_matched_columns.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnknownProperty	05424bd2a75e
 cell	valid/union_matched_columns.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	1c867a6623eb
@@ -15929,6 +15927,49 @@ cell	valid/union_third_branch_nullability_widens.cypher	valid/schemas/social_r5.
 cell	valid/union_third_branch_nullability_widens.cypher	valid/schemas/social_r6.gql	accept	-	53e16ce0b7ea
 cell	valid/union_third_branch_nullability_widens.cypher	valid/schemas/social_r7.gql	accept	-	53e16ce0b7ea
 cell	valid/union_third_branch_nullability_widens.cypher	valid/schemas/social_selfloop.gql	refuse	ErrUnknownProperty	4671a9fe0b8c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/edge_union_keys.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_ambiguous.gql	refuse	ErrUnknownEdge	de3c63991da1
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_chain.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_overlapping.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_reversed.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_three_types.gql	refuse	ErrUnknownEdge	57fc44a4696d
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_edges_two_swapped_pairs.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_plural_property_diverges.gql	refuse	ErrUnknownEdge	de3c63991da1
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/satisfy_singular.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_ambiguous.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_edgeunion.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r2.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r3.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r3_nulldiff.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r3_typediff.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r5.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r6.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	invalid/schemas/social_r7.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/certificate.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/multiround.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_implied_label_endpoint.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_plural_edges.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_plural_edges_inline_subtype.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_plural_edges_mixed_symmetry.gql	refuse	ErrUnknownEdge	c504839fd900
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_plural_edges_reversed_subtype.gql	refuse	ErrUnknownLabel	1c867a6623eb
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_plural_edges_symmetric.gql	accept	-	fdb83078d789
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/satisfy_singular.gql	refuse	ErrUnknownEdge	6f457e5bb08a
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_edgeunion.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r1.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r2.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r3.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r3_unionnn.gql	refuse	ErrUnknownEdge	5b7767c8f09c
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r4.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r5.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r6.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_r7.gql	accept	-	f36cc3348c77
+cell	valid/union_var_length_binding_optionality_widens.cypher	valid/schemas/social_selfloop.gql	accept	-	f36cc3348c77
 cell	valid/unlabelled_binding_from_edge.cypher	invalid/schemas/certificate.gql	refuse	ErrUnknownLabel	4da3cbf622c1
 cell	valid/unlabelled_binding_from_edge.cypher	invalid/schemas/edge_union_keys.gql	accept	-	c1e8ffb9c1df
 cell	valid/unlabelled_binding_from_edge.cypher	invalid/schemas/narrowed_ends_disagree.gql	refuse	ErrUnknownLabel	4da3cbf622c1

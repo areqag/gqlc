@@ -444,10 +444,9 @@ const unionColumnTypeArm = " projects "
 
 // unionColumns runs the R5 UNION column compatibility check (§4.3) and
 // returns the result columns. Every branch's column list must equal branch
-// 0's index-wise on count, name, and type, with one widening: a node, edge,
-// edge-union or property column that differs across branches only in
-// nullability is nullable in the result (gqlc-jjot2.53, the R5 §4.3
-// amendment). Without it, every demotion that made one branch more precise
+// 0's index-wise on count, name, and type, with one widening: a column that
+// differs across branches only in nullability, its own or a list element's,
+// is nullable there in the result (gqlc-jjot2.53, the R5 §4.3 amendment). Without it, every demotion that made one branch more precise
 // could turn an accepted UNION into a refusal.
 //
 // All three arms name the failing side of the comparison before branch 0. The
@@ -490,10 +489,22 @@ func unionColumns(branchCols [][]Column) ([]Column, error) {
 }
 
 // widenNullability returns a with b's nullability ORed in, when a and b are
-// the same node, edge, edge-union or property type up to their own Nullable.
-// Any other difference, including a list's or a list element's nullability,
-// is a mismatch: the ruling widens those four variants only.
+// the same type up to Nullable: their own, and for a list, its element's at
+// every depth. Any other difference is a mismatch.
 func widenNullability(a, b ResolvedType) (ResolvedType, bool) {
+	if la, ok := a.(ResolvedList); ok {
+		lb, ok := b.(ResolvedList)
+		if !ok {
+			return a, false
+		}
+		el, ok := widenNullability(la.Element, lb.Element)
+		if !ok {
+			return a, false
+		}
+		la.Element = el
+		la.Nullable = la.Nullable || lb.Nullable
+		return la, true
+	}
 	an, aok := withNullable(a, false)
 	bn, bok := withNullable(b, false)
 	if !aok || !bok || !resolvedTypeEqual(an, bn) {
@@ -503,8 +514,8 @@ func widenNullability(a, b ResolvedType) (ResolvedType, bool) {
 	return widened, true
 }
 
-// withNullable returns t with its own Nullable set to n, for the four variants
-// a UNION widens; ok is false for every other variant.
+// withNullable returns t with its own Nullable set to n, for the non-list
+// variants that carry one; ok is false for every other variant.
 func withNullable(t ResolvedType, n bool) (ResolvedType, bool) {
 	switch tt := t.(type) {
 	case ResolvedNode:

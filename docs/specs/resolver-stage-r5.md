@@ -1031,11 +1031,10 @@ the branch-0-typed shape" contract without ambiguity, and mirrors the
 union demands `Nullable` agreement before emitting.
 
 **Amended 2026-12-06 (gqlc-jjot2.53, owner ruling): nullability widens.**
-A node, edge, edge-union or property column whose branches agree on
-everything except their own `Nullable` resolves, and is nullable if any
-branch has it nullable. A type or name mismatch is still
-`ErrUnionColumnMismatch`. So is a difference in a list's `Nullable` or in a
-list element's: the ruling widens those four variants only.
+A column whose branches agree on everything except nullability resolves,
+and is nullable if any branch has it nullable. For a list that covers the
+list's own `Nullable` and its element's, at every depth. A type or name
+mismatch is still `ErrUnionColumnMismatch`.
 
 The reason is monotonicity. Nullability is the axis the resolver keeps making
 more precise: every demotion that proves a column non-null in one branch
