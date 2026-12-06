@@ -436,6 +436,59 @@ func TestParseObjectExpressionPrimary(t *testing.T) {
 			  Expression: BinaryExpression @1:2
 		`, pending: []string{`1:1: ISO production <parenthesized value expression> is not implemented`}},
 		{name: "special case", src: "CAST(x AS INT)", pending: []string{`1:1: ISO production <non-parenthesized value expression primary special case> is not implemented`}},
+		// A property reference whose source is parenthesized opens with a left
+		// parenthesis too, and is the special case (bd gqlc-ie2fj.6.17).
+		{name: "property of a parenthesized source", src: "(a).b", want: `
+			PropertyReference @1:1
+			  Source: BindingVariableReference @1:2
+			    Variable: Identifier @1:2
+			      Name: "a"
+			      Form: regular
+			  Name: Identifier @1:5
+			    Name: "b"
+			    Form: regular
+		`},
+		{name: "property chain of a parenthesized source", src: "(a).b.c", want: `
+			PropertyReference @1:1
+			  Source: PropertyReference @1:1
+			    Source: BindingVariableReference @1:2
+			      Variable: Identifier @1:2
+			        Name: "a"
+			        Form: regular
+			    Name: Identifier @1:5
+			      Name: "b"
+			      Form: regular
+			  Name: Identifier @1:7
+			    Name: "c"
+			    Form: regular
+		`},
+		{name: "parenthesized, then no property name", src: "(a).", err: `1:5: syntax error: found end of input, expected <property name>`},
+		{name: "parenthesized, then an operator", src: "(a) + b", err: `1:5: syntax error: found "+", expected end of input`},
+	})
+	// The binding table expression and the graph expression read it alike.
+	testProduction(t, (*parser).parseBindingTableExpression, []productionCase{
+		{name: "binding table property of a parenthesized source", src: "(a).b", want: `
+			PropertyReference @1:1
+			  Source: BindingVariableReference @1:2
+			    Variable: Identifier @1:2
+			      Name: "a"
+			      Form: regular
+			  Name: Identifier @1:5
+			    Name: "b"
+			    Form: regular
+		`},
+	})
+	testProduction(t, (*parser).parseGraphExpression, []productionCase{
+		{name: "graph property of a parenthesized source", src: "(a).b", want: `
+			PropertyReference @1:1
+			  Source: BindingVariableReference @1:2
+			    Variable: Identifier @1:2
+			      Name: "a"
+			      Form: regular
+			  Name: Identifier @1:5
+			    Name: "b"
+			    Form: regular
+		`},
 	})
 }
 
