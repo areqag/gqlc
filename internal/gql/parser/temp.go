@@ -29,12 +29,6 @@ import (
 // parseDurationAbsoluteValueFunction serves a caller that wants the duration
 // reading by name (bd gqlc-ie2fj.6.14 notes).
 
-// setDatetimeValueExpression is <datetime value expression>: a <datetime
-// primary>, or a sum of one with a duration. A sign or a product is not one, so
-// it is not setNumericValueExpression. A <datetime subtraction> is built at
-// bpAdditive too, but is not one: parseDatetimeValueExpression refuses it.
-var setDatetimeValueExpression = setNumericPrimary | levels(bpAdditive)
-
 // setDurationAdditionAndSubtraction is <duration addition and subtraction>: a
 // sum, and only a sum.
 var setDurationAdditionAndSubtraction = levels(bpAdditive)
@@ -77,39 +71,61 @@ func init() {
 	registerPrimary(datetimeSubtractionRule)
 }
 
-// parseDatetimeValueExpression parses a <datetime value expression>. Area VEXP
+// parseDatetimeValueExpression parses a <datetime value expression>: a
+// <datetime primary>, a <datetime value expression> plus or minus a <duration
+// term>, or a <duration value expression> plus a <datetime primary>. Area VEXP
 // calls it.
 //
-// A <datetime subtraction> is built at the level of a sum, but it is a
-// <duration value expression>, never a <datetime primary>, so it is in a
-// datetime value expression only as the left operand of +: <duration value
-// expression> + <datetime primary>. Alone, or as the leftmost operand of a
-// chain of -, whose left operand must be a datetime value expression, it is
-// refused at the token after, where a + was wanted. Whether the right operand
-// of that + was a <datetime primary> or a parenthesized term is not checked:
-// the engine keeps no node for parentheses, so the tree cannot tell them apart.
+// It reads the chain of + and - itself, rather than as
+// expression(setNumericValueExpression), because whether a sum is a datetime
+// value expression depends on which operands are primaries, and the tree keeps
+// no node for parentheses: x + (a * b) and x + a * b build the same tree. The
+// engine reports the level each operand was built at, and that is what tells
+// them apart.
+//
+// An operand that is a <datetime primary> by its syntax (setNumericPrimary)
+// may be a datetime. One that is not, a signed or multiplied <duration term>
+// or a <datetime subtraction>, is a duration, and so is the sum or difference
+// of a duration and a term. A duration is in a datetime value expression only
+// as the left operand of a + whose right operand is a <datetime primary>. So
+// DURATION_BETWEEN(a, b) + c and DURATION_BETWEEN(a, b) + (x * y) are datetime
+// value expressions, and DURATION_BETWEEN(a, b) + x * y, DURATION_BETWEEN(a, b)
+// - c and a lone DURATION_BETWEEN(a, b) are refused at the token after them,
+// where a + was wanted.
 func (p *parser) parseDatetimeValueExpression() (ast.ValueExpression, error) {
-	e, err := p.expression(setDatetimeValueExpression)
+	left, datetime, err := p.datetimeOperand()
 	if err != nil {
 		return nil, err
 	}
-	if !datetimeShaped(e) {
+	for p.atSymbol("+") || p.atSymbol("-") {
+		op := p.next()
+		right, level, err := p.expressionAt(setTerm)
+		if err != nil {
+			return nil, err
+		}
+		// A datetime plus or minus a duration term is a datetime, and a
+		// duration plus a datetime primary is one. Anything else is a
+		// duration: a duration plus or minus a duration term.
+		datetime = datetime || (op.text == "+" && setNumericPrimary.has(level))
+		left = &ast.BinaryExpression{Pos: left.Position(), Operator: op.text, Left: left, Right: right}
+	}
+	if !datetime {
 		return nil, p.unexpected(quoteSymbol("+"))
 	}
-	return e, nil
+	return left, nil
 }
 
-// datetimeShaped reports whether e, read at setDatetimeValueExpression, can be
-// a <datetime value expression>: it is not a <datetime subtraction>, nor a
-// difference whose left operand cannot be one.
-func datetimeShaped(e ast.ValueExpression) bool {
-	switch e := e.(type) {
-	case *ast.DatetimeSubtraction:
-		return false
-	case *ast.BinaryExpression:
-		return e.Operator != "-" || datetimeShaped(e.Left)
+// datetimeOperand reads the first operand of a <datetime value expression>,
+// and reports whether it may be a datetime: whether it is a <datetime primary>
+// by its syntax, rather than a <duration term> that is not one or a <datetime
+// subtraction>.
+func (p *parser) datetimeOperand() (ast.ValueExpression, bool, error) {
+	if p.atKeyword("DURATION_BETWEEN") {
+		e, err := p.parseDatetimeSubtraction()
+		return e, false, err
 	}
-	return true
+	e, level, err := p.expressionAt(setTerm)
+	return e, setNumericPrimary.has(level), err
 }
 
 // parseDatetimeValueExpression1 parses a <datetime value expression 1>.
