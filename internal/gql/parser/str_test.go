@@ -604,7 +604,7 @@ func TestTrimByteString(t *testing.T) {
 func TestPrimaryRulesDoNotDependOnOrder(t *testing.T) {
 	sources := []string{
 		"TRIM(l, n)", "TRIM(l || m, a + b)", "TRIM(a)", "TRIM(BOTH 'x' FROM a)", "TRIM(CASE WHEN a THEN [b, c] END)",
-		"UPPER(a)", "a", "a.b", "(a).b", "1", "'s'", "TRUE", "NULL", "DATE '2024-01-01'", "[1, 2]", "{a: 1}",
+		"UPPER(a)", "a", "a.b", "(a).b", "1", `"x"`, "'s'", "TRUE", "NULL", "DATE '2024-01-01'", "[1, 2]", "{a: 1}",
 		"LIST [1]", "RECORD {a: 1}", "PATH [a]", "COUNT(*)", "ELEMENT_ID(a)", "ELEMENTS(p)", "$p", "SESSION_USER",
 		"CASE a WHEN 1 THEN 2 END", "CAST(a AS INT)", "GRAPH g", "TABLE t", "ABS(a)", "CARDINALITY(a)",
 		"CURRENT_DATE", "DURATION_BETWEEN(a, b)", "EXISTS {(a)}", "SAME(a, b)",

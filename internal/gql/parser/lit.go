@@ -24,14 +24,18 @@ import (
 // whether a date string names a date, or a number fits a type, is not syntax.
 //
 // In a value expression an unsigned literal is a primary, which this area adds
-// to the engine. Two of its alternatives are spelled as other areas' primaries
-// are, and the engine's rules must not overlap, so the primary leaves them to
-// those areas: a double-quoted sequence, which is a delimited identifier as
-// often as a character string literal, is area AGGL's binding variable
-// reference; and a list or record literal, spelled exactly as a list value
-// constructor by enumeration or a record constructor, is area AGGL's
+// to the engine. A list or record literal is spelled exactly as area AGGL's
+// list value constructor by enumeration or record constructor, and the
+// engine's rules must not overlap, so the primary leaves those to AGGL's
 // constructor. parseUnsignedLiteral and parseLiteral, which other areas call
 // where only a literal can stand, read every alternative.
+//
+// A double-quoted sequence is the primary's: a <character string literal>.
+// It is also a <delimited identifier>, but no primary takes an identifier
+// there: the one a value expression opens with is a <binding variable
+// reference>, and ISO makes a <binding variable> a <regular identifier>, so
+// a = "x" compares a with a string (bd gqlc-ie2fj.6.20's decision;
+// TestLiteralPrimary pins it).
 
 // Lexical errors of area LIT's. They classify a *SyntaxError for a reader, not
 // for errors.Is.
@@ -915,14 +919,16 @@ func (p *parser) parseRecordLiteral() (*ast.RecordLiteral, error) {
 
 // atLiteralPrimary reports whether the unsigned literal that opens at the
 // current token is one the engine takes as a primary: every alternative but a
-// double-quoted character string and a list or record literal, which are
-// other areas' primaries (the comment at the head of this file). A temporal or
+// list or record literal, which are area AGGL's primaries (the comment at the
+// head of this file). A temporal or
 // duration keyword opens one only before a character string, since before a
 // parenthesis it opens area TEMP's function.
 func (p *parser) atLiteralPrimary() bool {
 	t := p.tok()
 	switch {
 	case t.kind == tokInteger, t.kind == tokNumber, t.kind == tokString, t.kind == tokByteString:
+		return true
+	case t.kind == tokDelimited && t.form == ast.DoubleQuotedIdentifier:
 		return true
 	case p.atKeyword("TRUE"), p.atKeyword("FALSE"), p.atKeyword("UNKNOWN"), p.atKeyword("NULL"):
 		return true

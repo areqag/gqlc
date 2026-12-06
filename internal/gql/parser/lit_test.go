@@ -601,21 +601,38 @@ func TestParseListAndRecordLiterals(t *testing.T) {
 }
 
 // TestLiteralPrimary pins the unsigned literals the engine takes as a primary,
-// and the ones it leaves to other areas: a double-quoted sequence, and a list
-// or record literal (lit.go).
+// a double-quoted sequence among them, and the ones it leaves to area AGGL: a
+// list or record literal (lit.go).
 func TestLiteralPrimary(t *testing.T) {
 	for src, want := range map[string]bool{
 		"1": true, "1.5e3": true, "'a'": true, "@'a'": true, "X'00'": true,
 		"TRUE": true, "false": true, "Unknown": true, "NULL": true,
 		"DATE '2024-01-01'": true, "TIME \"12:00\"": true, "DATETIME 'x'": true, "TIMESTAMP 'x'": true,
 		"DURATION 'P1D'": true,
-		`"a"`:            false, "`a`": false, "[1]": false, "LIST [1]": false, "{a: 1}": false, "RECORD {}": false,
+		`"a"`:            true, "`a`": false, "[1]": false, "LIST [1]": false, "{a: 1}": false, "RECORD {}": false,
 		"DATE ('x')": false, "DURATION (x)": false, "DATE": false, "TIME `x`": false, "a": false, "-1": false,
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
 		mustEqual(t, want, p.atLiteralPrimary(), "%q", src)
 	}
+	// With every area's rules: a double-quoted sequence is a character string
+	// literal, since a <binding variable> is a <regular identifier>; an
+	// accent-quoted one is neither, so no primary (bd gqlc-ie2fj.6.20).
+	testProduction(t, parseExpression, []productionCase{
+		{name: "a double-quoted sequence is a string", src: `a = "x"`, want: `
+			BinaryExpression @1:1
+			  Operator: "="
+			  Left: BindingVariableReference @1:1
+			    Variable: Identifier @1:1
+			      Name: "a"
+			      Form: regular
+			  Right: CharacterStringLiteral @1:5
+			    Value: "x"
+			    Quote: double-quoted
+		`},
+		{name: "an accent-quoted sequence is no primary", src: "`x`", err: "1:1: syntax error: found \"`x`\", expected <value expression primary>"},
+	})
 	testProduction(t, (*parser).literalExpression, []productionCase{
 		{name: "a literal operand", src: "1 + 2.5", want: `
 			BinaryExpression @1:1
