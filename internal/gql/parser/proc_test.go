@@ -224,7 +224,8 @@ func TestParseBindingVariableDefinitions(t *testing.T) {
 			    Form: regular
 			  Initializer: OptTypedGraphInitializer @1:18
 			    Initializer: GraphInitializer @1:18
-		`, pending: []string{`1:20: ISO production <graph expression> is not implemented`}},
+			      Expression: CurrentGraph @1:20
+		`},
 		{name: "typed", src: "GRAPH g :: ANY GRAPH = h", want: `
 			GraphVariableDefinition @1:1
 			  Variable: Identifier @1:7
