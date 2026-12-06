@@ -397,7 +397,7 @@ func TestParseBindingTableExpression(t *testing.T) {
 		{name: "object names in a schema", src: "/s/a.b", pending: refStop("1:1")},
 		{name: "current schema", src: "CURRENT_SCHEMA/t", pending: refStop("1:1")},
 		{name: "home schema", src: "HOME_SCHEMA/t", pending: refStop("1:1")},
-		{name: "relative", src: "../s/t", pending: refStop("1:1")},
+		{name: "relative", src: "../../s/t", pending: refStop("1:1")},
 		{name: "period", src: "./t", pending: refStop("1:1")},
 		{name: "delimited", src: `"t"`, pending: refStop("1:1")},
 		{name: "substituted parameter", src: "$$t", pending: refStop("1:1")},

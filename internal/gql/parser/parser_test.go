@@ -211,11 +211,17 @@ func TestParseProgram(t *testing.T) {
 	prog, err := ParseProgram([]byte("ROLLBACK"))
 	mustNoError(t, err)
 	mustEqual(t, "GQLProgram @1:1\n  Activity: TransactionActivity @1:1\n    End: RollbackCommand @1:1\n", ast.Dump(prog))
+	// An ErrUnimplemented reaches the caller as it is. Area CAT parses CREATE
+	// SCHEMA up to the directory path, area REF's, so the row holds in either
+	// order the two land.
 	prog, err = ParseProgram([]byte("CREATE SCHEMA /s"))
-	mustNil(t, prog)
 	var u ErrUnimplemented
-	mustErrorAs(t, err, &u)
-	mustEqual(t, "create schema statement", u.Production)
+	if errors.As(err, &u) {
+		mustNil(t, prog)
+		mustEqual(t, "absolute directory path", u.Production)
+	} else {
+		mustNoError(t, err)
+	}
 }
 
 func TestWiden(t *testing.T) {
