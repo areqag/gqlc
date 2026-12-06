@@ -1,0 +1,9 @@
+-- A graph type, then a data-modifying statement after NEXT: valid GQL, and a
+-- statement gqlc refuses at its first token, INSERT. unsupported_statement.gql
+-- says the same through a query, which the ISO parser does not parse yet (area
+-- QLIN, bd gqlc-ie2fj.6.5); this one reaches ErrUnsupportedStatement on both
+-- pipelines.
+CREATE PROPERTY GRAPH TYPE T AS {
+    (:A { id :: INT })
+}
+NEXT INSERT (:A)

@@ -27,6 +27,7 @@ func recordSchema(depth int) string {
 // kind, and for a compound token that opens one, a source one past the limit
 // is refused with ErrNestingTooDeep and one at it is not.
 func TestNestingDepthBound(t *testing.T) {
+	antlrOnly(t, "the bracket-depth pre-scan over lexed tokens; TestNestingTooDeepOnTheTree is the bound on both")
 	t.Run("schema at the limit", func(t *testing.T) {
 		_, err := gql.New().Parse(strings.NewReader(recordSchema(nesting.MaxDepth)))
 		require.NoError(t, err)
@@ -105,6 +106,7 @@ func TestAngleNestingDepthBound(t *testing.T) {
 // TestNestingLeadingClosersBuyNoDepth pins the floor at depth 0: closers
 // before any opener must not let the openers after them nest deeper.
 func TestNestingLeadingClosersBuyNoDepth(t *testing.T) {
+	antlrOnly(t, "the bracket-depth pre-scan over lexed tokens; TestNestingTooDeepOnTheTree is the bound on both")
 	src := strings.Repeat("}", 10) + strings.Repeat("{", nesting.MaxDepth+1)
 	_, err := gql.New().Parse(strings.NewReader(src))
 	require.ErrorIs(t, err, gql.ErrNestingTooDeep)
@@ -113,7 +115,26 @@ func TestNestingLeadingClosersBuyNoDepth(t *testing.T) {
 // TestLoadRefusesNestingTooDeep pins the Loader's path through the same
 // check: it shares parse with Parse, but a Loader is what the pipeline calls.
 func TestLoadRefusesNestingTooDeep(t *testing.T) {
+	antlrOnly(t, "the bracket-depth pre-scan over lexed tokens; TestNestingTooDeepOnTheTree is the bound on both")
 	fsys := fstest.MapFS{"a.gql": file(strings.Repeat("{", nesting.MaxDepth+1))}
 	_, err := gql.NewLoader(fsys).Load("a.gql")
 	require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+}
+
+// TestNestingTooDeepOnTheTree pins the depth bound on both pipelines through
+// a real schema, the shape the bound exists for: records nested exactly to
+// nesting.MaxDepth resolve, and one level more is ErrNestingTooDeep, whether
+// the ANTLR pre-scan or the ISO parser's MaxDepth refuses it.
+func TestNestingTooDeepOnTheTree(t *testing.T) {
+	for _, iso := range []bool{false, true} {
+		t.Run(fmt.Sprintf("iso=%v", iso), func(t *testing.T) {
+			s, err := gql.ParseWith(iso, strings.NewReader(recordSchema(nesting.MaxDepth)))
+			require.NoError(t, err)
+			require.Len(t, s.Nodes, 1)
+
+			s, err = gql.ParseWith(iso, strings.NewReader(recordSchema(nesting.MaxDepth+1)))
+			require.ErrorIs(t, err, gql.ErrNestingTooDeep)
+			require.Equal(t, schema.Schema{}, s)
+		})
+	}
 }

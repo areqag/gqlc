@@ -1,6 +1,11 @@
-// Package gql implements schema.Parser for GQL graph types: an ANTLR
-// listener-driven walk collects raw element types, and a post-walk pass
-// resolves edge endpoints (forward references are legal in a graph type body).
+// Package gql implements schema.Parser for GQL graph types: a walk collects raw
+// element types, and a post-walk pass resolves edge endpoints (forward
+// references are legal in a graph type body).
+//
+// Two walks exist until the cutover of ADR 0052 (bd gqlc-ie2fj.4): the ANTLR
+// listener (listener.go), the default, and a lowering of the hand-written ISO
+// parser's tree (lower.go), selected by GQLC_GQL_PARSER=iso (pipeline.go).
+// Both build the same raw schema, so resolution and the Loader are shared.
 package gql
 
 import (

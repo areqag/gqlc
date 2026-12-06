@@ -20,6 +20,7 @@ import (
 // them all up front, or one token late, changes the first error on these
 // sources (bd gqlc-jjot2.38).
 func TestLexerErrorOrder(t *testing.T) {
+	antlrOnly(t, "lexonce's replay order and ANTLR's error wording")
 	for _, tc := range []struct {
 		name, src, want string
 	}{{
@@ -81,6 +82,7 @@ func TestLexerErrorOrder(t *testing.T) {
 // after it is never counted; a bound broken before it is refused as before (bd
 // gqlc-jjot2.44), and a parser error before the lexer error comes first.
 func TestLexerErrorBeforeABrokenBound(t *testing.T) {
+	antlrOnly(t, "the pre-scans over lexed tokens")
 	for _, b := range []struct {
 		name, src string
 		err       error

@@ -22,6 +22,7 @@ import (
 // builds (bd gqlc-jjot2.49; internal/grammar/dfacache pins the bound). Each row
 // starts from an empty cache, so no other row's parse can satisfy it.
 func TestEveryEntryPointPredictsThroughTheBoundedCache(t *testing.T) {
+	antlrOnly(t, "the bounded prediction cache")
 	src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: LIST<RECORD { a :: INT }> }) }"
 	for name, read := range map[string]func(t *testing.T){
 		"Parse": func(t *testing.T) {
@@ -50,6 +51,7 @@ func TestEveryEntryPointPredictsThroughTheBoundedCache(t *testing.T) {
 // about 475 states, so the first drop comes near the 9th; the cap of 100 keeps
 // a run without the bound short.
 func TestParseDropsThePredictionCacheAtItsBound(t *testing.T) {
+	antlrOnly(t, "the bounded prediction cache")
 	parts := []string{"RECORD { a :: ", "LIST<", "ANY<", "RECORD { b :: LIST<", "RECORD { c :: INT, d :: ", "ANY < INT | "}
 	gql.DropPrediction()
 	prev := 0

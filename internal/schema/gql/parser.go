@@ -48,9 +48,8 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 	return raw.resolve()
 }
 
-// parse runs the walk and returns the unresolved schema, so that Parse and the
-// Loader share one reading of a file and differ only in what they do with a
-// reference.
+// parseANTLR is parse on the ANTLR pipeline: it runs the walk and returns the
+// unresolved schema.
 //
 // It parses the part of a gqlProgram that reaches no expression or query rule,
 // statement by statement, not a whole gqlProgram: GQL.g4's queries,
@@ -69,7 +68,7 @@ func (parser) Parse(r io.Reader) (schema.Schema, error) {
 // stops at a lexer error (bd gqlc-jjot2.44), so none of them sees input after
 // one, and Parse reports an error from before it instead: that lexer error, a
 // parser error before it, or a bound broken before it.
-func parse(r io.Reader) (rawSchema, error) {
+func parseANTLR(r io.Reader) (rawSchema, error) {
 	lex := lexfold.NewGQLLexer(lexfold.NewStream(r, lexfold.GQL))
 	lexed := lexonce.Lex(lex)
 	if t := nesting.TooDeepWithAngles(lex.GetLiteralNames(), lexed.Tokens); t != nil {

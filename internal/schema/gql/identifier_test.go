@@ -310,6 +310,7 @@ func TestDelimitedIdentifierRefusals(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := parseSchema(t, tt.src)
+			skipPending(t, err)
 			require.ErrorIs(t, err, tt.want)
 		})
 	}

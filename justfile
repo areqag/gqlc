@@ -2352,6 +2352,12 @@ lint: ensure-golangci lint-hooks (lint-hooks ".github/scripts") lint-python lint
 test-race-dfacache:
     go test -race -count=1 -run '^(TestDropAndStatesDuringTheFirstParse|TestCacheUnderConcurrentParses)$' ./internal/grammar/dfacache/
 
+# The schema parser's suite on the hand-written ISO parser (ADR 0052 parity
+# phase, bd gqlc-ie2fj.3): `just test` runs it on the ANTLR pipeline, the
+# default until the cutover (bd gqlc-ie2fj.4), which deletes this recipe.
+test-gql-iso:
+    GQLC_GQL_PARSER=iso go test -count=1 ./internal/schema/gql/
+
 # Guard: the golangci-lint analysis cache must be non-empty after lint.
 # Fails if GOLANGCI_LINT_CACHE in the justfile diverges from the path: in ci.yml (gqlc-b63).
 lint-cache-check:

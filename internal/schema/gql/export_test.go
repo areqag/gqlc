@@ -28,6 +28,12 @@ var (
 	Property              = property
 	TruncateParenthetical = truncateParenthetical
 	TypeSpellings         = typeSpellings
+
+	// The pipeline switch (pipeline.go): UseISO says which pipeline Parse and
+	// Load run on in this process, and ParseWith and NewLoaderWith name one.
+	UseISO        = useISO
+	ParseWith     = parseWith
+	NewLoaderWith = newLoaderWith
 )
 
 // The listener's fields stay unexported: production code does not change shape

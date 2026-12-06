@@ -1,0 +1,5 @@
+-- A file whose only statement drops a graph type: GQL, a statement gqlc reads,
+-- and no graph type declared. no_graph_type.gql says the same through CREATE
+-- SCHEMA and DROP GRAPH, which the ISO parser does not parse yet (area CAT,
+-- bd gqlc-ie2fj.6.3); this one reaches ErrNoGraphType on both pipelines.
+DROP PROPERTY GRAPH TYPE /s/T
