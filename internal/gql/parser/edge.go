@@ -69,8 +69,14 @@ func (p *parser) parseEdgeTypeSpecification() (ast.EdgeTypeSpecification, error)
 // with an optional TYPE, its name, and the parenthesis of a node type
 // reference; a phrase never puts a parenthesis there, except in TYPE
 // CONNECTING (, a phrase named TYPE with no filler, which a pattern named
-// CONNECTING also opens with. The arc that follows a pattern's node type
-// reference tells the two apart.
+// CONNECTING also opens with. There the phrase's <endpoint pair> reads an
+// identifier, a connector (-> <- ~ or TO) and an identifier after the
+// parenthesis, which no node type reference spells: after an alias comes its
+// ), and a filler opens with IS, a colon, LABEL, LABELS, a brace or an
+// <implies>, and LABEL or LABELS then a label TO is followed by no second
+// name. So those three tokens decide, within a fixed window: finding the
+// reference's ) by lookahead would lex to the end of input when there is
+// none (bd gqlc-ie2fj.2.28).
 func (p *parser) edgeTypeIsPattern(n int) bool {
 	if isIdentifier(p.peek(n)) && p.peekSymbol(n+1, "(") {
 		return true
@@ -81,7 +87,16 @@ func (p *parser) edgeTypeIsPattern(n int) bool {
 	if !p.peekKeyword(n+1, "CONNECTING") {
 		return true
 	}
-	return p.peekArc(p.nodeTypeReferenceEnd(n + 2))
+	return !p.endpointPairAt(n + 2)
+}
+
+// endpointPairAt reports whether the left parenthesis n places ahead opens what
+// only an <endpoint pair> spells there: an identifier, a connector (-> <- ~ or
+// TO) and an identifier.
+func (p *parser) endpointPairAt(n int) bool {
+	c := p.peek(n + 2)
+	connector := isSymbol(c, "->") || isSymbol(c, "<-") || isSymbol(c, "~") || isKeyword(c, "TO")
+	return connector && isIdentifier(p.peek(n+1)) && isIdentifier(p.peek(n+3))
 }
 
 // peekArc reports whether the token n places ahead opens an arc type.
@@ -120,66 +135,94 @@ func (p *parser) parseEdgeTypePattern() (*ast.EdgeTypePattern, error) {
 
 // edgeTypePatternEndpoints parses the choice an <edge type pattern> ends with,
 // which ISO does not name: an <edge type pattern directed> or an <edge type
-// pattern undirected>. Both open with a node type reference, so the arc after
-// it decides.
+// pattern undirected>. Both open with a node type reference, so it is read
+// first and the arc after it decides (edgeTypePatternEndpointsAfter).
 func (p *parser) edgeTypePatternEndpoints() (ast.EdgeTypePatternEndpoints, error) {
-	if !p.atSymbol("(") {
-		return nil, p.unexpected(quoteSymbol("("))
-	}
-	switch arc := p.nodeTypeReferenceEnd(0); {
-	case p.peekSymbol(arc, "~["):
-		return widen[ast.EdgeTypePatternEndpoints](p.parseEdgeTypePatternUndirected())
-	case p.peekArc(arc):
-		return widen[ast.EdgeTypePatternEndpoints](p.parseEdgeTypePatternDirected())
-	}
-	// Not an arc: parse the reference, which either fails where it goes wrong
-	// or stops at the token that should have opened an arc.
-	if _, err := p.parseSourceNodeTypeReference(); err != nil {
+	pos := p.pos()
+	first, err := p.firstNodeTypeReference()
+	if err != nil {
 		return nil, err
 	}
-	return nil, p.unexpected(quoteSymbol("-["), quoteSymbol("<-["), quoteSymbol("~["))
+	return p.edgeTypePatternEndpointsAfter(pos, first)
 }
 
-// nodeTypeReferenceEnd returns how many tokens past the current one the node
-// type reference at offset n ends, without consuming anything. It skips to the
-// parenthesis that closes the one at n; if there is none it returns the offset
-// of end of input.
-func (p *parser) nodeTypeReferenceEnd(n int) int {
-	depth := 0
-	for i := n; ; i++ {
-		t := p.peek(i)
-		switch {
-		case t.kind == tokEOF || t.kind == tokError:
-			return i
-		case isSymbol(t, "("):
-			depth++
-		case isSymbol(t, ")"):
-			depth--
-			if depth == 0 {
-				return i + 1
-			}
-		}
+// firstNodeTypeReference reads the node type reference an edge type pattern's
+// endpoints open with, before the arc that says whether it is the source or
+// the destination. The two read the same; only an alias's production name,
+// which no error here can name, differs between them.
+func (p *parser) firstNodeTypeReference() (ast.Node, error) {
+	return p.nodeTypeReference(p.parseSourceNodeTypeAlias)
+}
+
+// nodeTypeReference is what an edge type pattern's first node type reference
+// is before its arc says which of the two it is: *ast.NodeTypeReferenceAlias
+// or *ast.NodeTypeReferenceFiller, each an alternative of both.
+type nodeTypeReference interface {
+	ast.SourceNodeTypeReference
+	ast.DestinationNodeTypeReference
+}
+
+// edgeTypePatternEndpointsAfter parses the rest of an edge type pattern's
+// endpoints, which open at pos, from the arc at the current token: first is
+// their first node type reference, a *ast.NodeTypeReferenceAlias or a
+// *ast.NodeTypeReferenceFiller, already read. Area NEST calls it for an
+// element whose parenthesis it read as a node type pattern before an arc
+// showed it to be an edge's (parenthesizedElementType, nest.go).
+//
+// Reading the reference before the arc, rather than finding the arc by
+// lookahead first, keeps the parse from lexing past where it fails (bd
+// gqlc-ie2fj.2.28, the edge-side twin of gqlc-ie2fj.2.22).
+func (p *parser) edgeTypePatternEndpointsAfter(pos ast.Pos, node ast.Node) (ast.EdgeTypePatternEndpoints, error) {
+	first, err := widen[nodeTypeReference](node, nil)
+	if err != nil {
+		return nil, err
 	}
+	switch {
+	case p.atSymbol("~["):
+		return widen[ast.EdgeTypePatternEndpoints](p.edgeTypePatternUndirectedAfter(pos, first))
+	case p.atSymbol("-["), p.atSymbol("<-["):
+		return widen[ast.EdgeTypePatternEndpoints](p.edgeTypePatternDirectedAfter(pos, first))
+	}
+	return nil, p.unexpected(quoteSymbol("-["), quoteSymbol("<-["), quoteSymbol("~["))
 }
 
 // parseEdgeTypePatternDirected parses an <edge type pattern directed>. Its two
 // alternatives both open with a node type reference; the arc after it says
 // which.
 func (p *parser) parseEdgeTypePatternDirected() (ast.EdgeTypePatternDirected, error) {
-	if p.atSymbol("(") && isSymbol(p.peek(p.nodeTypeReferenceEnd(0)), "<-[") {
-		return widen[ast.EdgeTypePatternDirected](p.parseEdgeTypePatternPointingLeft())
+	pos := p.pos()
+	first, err := widen[nodeTypeReference](p.firstNodeTypeReference())
+	if err != nil {
+		return nil, err
 	}
-	return widen[ast.EdgeTypePatternDirected](p.parseEdgeTypePatternPointingRight())
+	return p.edgeTypePatternDirectedAfter(pos, first)
+}
+
+// edgeTypePatternDirectedAfter parses the rest of an <edge type pattern
+// directed> at pos, whose first node type reference, first, has been read.
+func (p *parser) edgeTypePatternDirectedAfter(pos ast.Pos, first nodeTypeReference) (ast.EdgeTypePatternDirected, error) {
+	if p.atSymbol("<-[") {
+		return widen[ast.EdgeTypePatternDirected](p.edgeTypePatternPointingLeftAfter(pos, first))
+	}
+	return widen[ast.EdgeTypePatternDirected](p.edgeTypePatternPointingRightAfter(pos, first))
 }
 
 // parseEdgeTypePatternPointingRight parses an <edge type pattern pointing
 // right>.
 func (p *parser) parseEdgeTypePatternPointingRight() (*ast.EdgeTypePatternPointingRight, error) {
-	n := &ast.EdgeTypePatternPointingRight{Pos: p.pos()}
-	var err error
-	if n.Source, err = p.parseSourceNodeTypeReference(); err != nil {
+	pos := p.pos()
+	first, err := widen[nodeTypeReference](p.firstNodeTypeReference())
+	if err != nil {
 		return nil, err
 	}
+	return p.edgeTypePatternPointingRightAfter(pos, first)
+}
+
+// edgeTypePatternPointingRightAfter parses the rest of an <edge type pattern
+// pointing right> at pos, whose source, first, has been read.
+func (p *parser) edgeTypePatternPointingRightAfter(pos ast.Pos, first nodeTypeReference) (*ast.EdgeTypePatternPointingRight, error) {
+	n := &ast.EdgeTypePatternPointingRight{Pos: pos, Source: first}
+	var err error
 	if n.Arc, err = p.parseArcTypePointingRight(); err != nil {
 		return nil, err
 	}
@@ -191,11 +234,19 @@ func (p *parser) parseEdgeTypePatternPointingRight() (*ast.EdgeTypePatternPointi
 
 // parseEdgeTypePatternPointingLeft parses an <edge type pattern pointing left>.
 func (p *parser) parseEdgeTypePatternPointingLeft() (*ast.EdgeTypePatternPointingLeft, error) {
-	n := &ast.EdgeTypePatternPointingLeft{Pos: p.pos()}
-	var err error
-	if n.Destination, err = p.parseDestinationNodeTypeReference(); err != nil {
+	pos := p.pos()
+	first, err := widen[nodeTypeReference](p.nodeTypeReference(p.parseDestinationNodeTypeAlias))
+	if err != nil {
 		return nil, err
 	}
+	return p.edgeTypePatternPointingLeftAfter(pos, first)
+}
+
+// edgeTypePatternPointingLeftAfter parses the rest of an <edge type pattern
+// pointing left> at pos, whose destination, first, has been read.
+func (p *parser) edgeTypePatternPointingLeftAfter(pos ast.Pos, first nodeTypeReference) (*ast.EdgeTypePatternPointingLeft, error) {
+	n := &ast.EdgeTypePatternPointingLeft{Pos: pos, Destination: first}
+	var err error
 	if n.Arc, err = p.parseArcTypePointingLeft(); err != nil {
 		return nil, err
 	}
@@ -207,11 +258,19 @@ func (p *parser) parseEdgeTypePatternPointingLeft() (*ast.EdgeTypePatternPointin
 
 // parseEdgeTypePatternUndirected parses an <edge type pattern undirected>.
 func (p *parser) parseEdgeTypePatternUndirected() (*ast.EdgeTypePatternUndirected, error) {
-	n := &ast.EdgeTypePatternUndirected{Pos: p.pos()}
-	var err error
-	if n.Source, err = p.parseSourceNodeTypeReference(); err != nil {
+	pos := p.pos()
+	first, err := widen[nodeTypeReference](p.firstNodeTypeReference())
+	if err != nil {
 		return nil, err
 	}
+	return p.edgeTypePatternUndirectedAfter(pos, first)
+}
+
+// edgeTypePatternUndirectedAfter parses the rest of an <edge type pattern
+// undirected> at pos, whose source, first, has been read.
+func (p *parser) edgeTypePatternUndirectedAfter(pos ast.Pos, first nodeTypeReference) (*ast.EdgeTypePatternUndirected, error) {
+	n := &ast.EdgeTypePatternUndirected{Pos: pos, Source: first}
+	var err error
 	if n.Arc, err = p.parseArcTypeUndirected(); err != nil {
 		return nil, err
 	}
@@ -310,6 +369,19 @@ func (p *parser) nodeTypeReference(parseAlias func() (*ast.Identifier, error)) (
 		return nil, err
 	}
 	return n, nil
+}
+
+// nodeTypeReferenceOf returns the node type reference at pos that the node
+// type pattern n, which holds no more than an alias or a filler, spells: a
+// *ast.NodeTypeReferenceAlias or a *ast.NodeTypeReferenceFiller, as
+// nodeTypeReference would have read the same parenthesis. Area NEST calls it
+// when an arc shows that the parenthesis it read as a node type pattern
+// (parenthesizedElementType) opens an edge type pattern instead.
+func nodeTypeReferenceOf(pos ast.Pos, n *ast.NodeTypePattern) ast.Node {
+	if n.Alias != nil {
+		return &ast.NodeTypeReferenceAlias{Pos: pos, Alias: n.Alias}
+	}
+	return &ast.NodeTypeReferenceFiller{Pos: pos, Filler: n.Filler}
 }
 
 // parseEdgeTypePhrase parses an <edge type phrase>.

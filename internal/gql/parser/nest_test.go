@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
 // Area NEST's tests, and its registration with the ISO production gate
@@ -136,7 +138,7 @@ func TestParenthesizedElement(t *testing.T) {
 			                Form: regular`},
 		{
 			name: "an edge's reference holds an alias or a filler, not both", src: "(a :L)-[:E]->(b)",
-			err: `1:4: syntax error: found ":", expected ")"`,
+			err: `1:2: syntax error: found "a", expected <node type filler>`,
 		},
 		{
 			name: "an unclosed parenthesis is a node type pattern's to report", src: "(a",
@@ -152,8 +154,9 @@ func TestParenthesizedElement(t *testing.T) {
 	})
 }
 
-// TestElementReadsNoFurtherThanItsParse holds an element that opens with ( to
-// reading no token past where its parse stops: a graph type refused near its
+// TestElementReadsNoFurtherThanItsParse holds an element to reading no token
+// past where its parse stops, whether it opens with ( or with an edge's
+// synonym (bd gqlc-ie2fj.2.28): a graph type refused near its
 // start is not lexed to its end first. Each input is the shape of bd
 // gqlc-ie2fj.2.22's blow-up rows at about 256 KiB, which failed at a byte
 // under 800 after lexing and buffering the whole input (150 ms, ~260 B
@@ -165,6 +168,8 @@ func TestElementReadsNoFurtherThanItsParse(t *testing.T) {
 		{"bare union", "{ (:A {a :: ", "INT|", "INT}) }"},
 		{"nested list", "{ (:A {a :: ", "LIST<", "INT}) }"},
 		{"nested node reference", "{ (:A {a :: ", "(:B {b :: ", "INT}) }"},
+		{"edge after a synonym", "{ EDGE e (:A {a :: ", "INT|", "INT})-[:E]->(b) }"},
+		{"kinded edge named CONNECTING", "{ DIRECTED EDGE TYPE CONNECTING (:A {a :: ", "INT|", "INT})-[:E]->(b) }"},
 	} {
 		src := []byte(c.head + strings.Repeat(c.unit, (size-len(c.head)-len(c.tail))/len(c.unit)) + c.tail)
 		p, err := newParser(src, nil)
@@ -173,4 +178,50 @@ func TestElementReadsNoFurtherThanItsParse(t *testing.T) {
 		mustErrorIs(t, p.finish(err), ErrTooDeep, c.name)
 		mustTrue(t, p.lx.off < 4<<10, "%s: the lexer read %d of %d bytes for a parse that stopped near the start", c.name, p.lx.off, len(src))
 	}
+}
+
+// TestParenthesizedEdgeMatchesEdge holds an edge type pattern that opens with
+// a parenthesis to the same tree whichever way it is reached: through area
+// NEST's parenthesizedElementType, which reads the first parenthesis as a node
+// type pattern, or through area EDGE's parseEdgeTypeSpecification, which reads
+// it as a node type reference. Only the first reference is read differently;
+// everything after the arc is EDGE's edgeTypePatternEndpointsAfter on both.
+// An input both refuse is refused at the same position, in words that may
+// differ (parenthesizedElementType's decision).
+func TestParenthesizedEdgeMatchesEdge(t *testing.T) {
+	for _, src := range []string{
+		"()-[:E]->()",
+		"(a)-[:E]->(b)",
+		"(LABEL)-[:E]->(b)",
+		"(a)<-[:E]-(b)",
+		"(a)~[:E]~(b)",
+		"(:A)-[:E {p INT}]->(:B)",
+		"(IS A & B)<-[LABEL E]-(b)",
+		"(LABELS A & B {p STRING(3)})~[=> :E]~(b)",
+		"(=> :A {p :: (:B)-[:E]->(c)})-[:E]->(b)",
+		"(IMPLIES)-[=>]->()",
+		"({})-[{}]->({})",
+		"(`a`)-[:E]->(b)",
+		"(a :L)-[:E]->(b)",
+		"(a)-[:E]->",
+		"(a)-[:E]-(b)",
+	} {
+		got := dumpOrError(t, src, (*parser).parseElementTypeSpecification)
+		want := dumpOrError(t, src, (*parser).parseEdgeTypeSpecification)
+		mustEqual(t, want, got, "%q", src)
+	}
+}
+
+func dumpOrError[N ast.Node](t *testing.T, src string, parse func(*parser) (N, error)) string {
+	t.Helper()
+	p, err := newParser([]byte(src), nil)
+	mustNoError(t, err)
+	n, err := parse(p)
+	if err = p.finish(err); err != nil {
+		var se *SyntaxError
+		mustErrorAs(t, err, &se)
+		return "refused at " + se.Pos.String()
+	}
+	mustEqual(t, tokEOF, p.tok().kind, "%q: read whole", src)
+	return ast.Dump(n)
 }

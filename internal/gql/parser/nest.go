@@ -82,9 +82,10 @@ func (p *parser) parseElementTypeSpecification() (ast.ElementTypeSpecification, 
 // token to that ), or to the end of input when there is none, so a graph type
 // refused at its start still read all of its input first. The cost of the
 // decision is in the errors: a parenthesis that fails inside reports a node
-// type pattern's error, and one that holds an alias and a filler and is
-// followed by an arc fails at the filler, expecting the ) that would have
-// ended an alias-only reference (TestParenthesizedElement).
+// type pattern's error, at the position a node type reference's would have
+// but possibly in other words. One that holds an alias and a filler and is
+// followed by an arc fails at the alias, as nodeTypeReference fails it
+// (TestParenthesizedElement, TestParenthesizedEdgeMatchesEdge).
 func (p *parser) parenthesizedElementType() (ast.ElementTypeSpecification, error) {
 	pos := p.pos()
 	n, err := p.parseNodeTypePattern()
@@ -95,65 +96,14 @@ func (p *parser) parenthesizedElementType() (ast.ElementTypeSpecification, error
 		return n, nil
 	}
 	if n.Alias != nil && n.Filler != nil {
-		at := n.Filler.Position()
-		return nil, &SyntaxError{Pos: at, Found: p.tokenAt(at).describe(), Expected: []string{quoteSymbol(")")}}
+		at := n.Alias.Position()
+		return nil, &SyntaxError{Pos: at, Found: p.tokenAt(at).describe(), Expected: []string{production("node type filler")}}
 	}
-	endpoints, err := p.edgeEndpointsAfter(pos, n)
+	endpoints, err := p.edgeTypePatternEndpointsAfter(pos, nodeTypeReferenceOf(pos, n))
 	if err != nil {
 		return nil, err
 	}
 	return &ast.EdgeTypePattern{Pos: pos, Endpoints: endpoints}, nil
-}
-
-// edgeEndpointsAfter reads the rest of an edge type pattern's endpoints, at
-// pos, from the arc at the current token, after first, the node type pattern
-// that spells its first node type reference: the source of an edge pointing
-// right or undirected, and the destination of one pointing left.
-func (p *parser) edgeEndpointsAfter(pos ast.Pos, first *ast.NodeTypePattern) (ast.EdgeTypePatternEndpoints, error) {
-	var err error
-	switch {
-	case p.atSymbol("-["):
-		e := &ast.EdgeTypePatternPointingRight{Pos: pos}
-		if e.Source, err = nodeTypeReferenceOf[ast.SourceNodeTypeReference](pos, first); err != nil {
-			return nil, err
-		}
-		if e.Arc, err = p.parseArcTypePointingRight(); err != nil {
-			return nil, err
-		}
-		e.Destination, err = p.parseDestinationNodeTypeReference()
-		return e, err
-	case p.atSymbol("<-["):
-		e := &ast.EdgeTypePatternPointingLeft{Pos: pos}
-		if e.Destination, err = nodeTypeReferenceOf[ast.DestinationNodeTypeReference](pos, first); err != nil {
-			return nil, err
-		}
-		if e.Arc, err = p.parseArcTypePointingLeft(); err != nil {
-			return nil, err
-		}
-		e.Source, err = p.parseSourceNodeTypeReference()
-		return e, err
-	}
-	e := &ast.EdgeTypePatternUndirected{Pos: pos}
-	if e.Source, err = nodeTypeReferenceOf[ast.SourceNodeTypeReference](pos, first); err != nil {
-		return nil, err
-	}
-	if e.Arc, err = p.parseArcTypeUndirected(); err != nil {
-		return nil, err
-	}
-	e.Destination, err = p.parseDestinationNodeTypeReference()
-	return e, err
-}
-
-// nodeTypeReferenceOf returns, as R, the node type reference at pos that the
-// node type pattern n, which holds no more than an alias or a filler, spells:
-// a *ast.NodeTypeReferenceAlias or a *ast.NodeTypeReferenceFiller, which are
-// alternatives of both <source node type reference> and <destination node
-// type reference>.
-func nodeTypeReferenceOf[R ast.Node](pos ast.Pos, n *ast.NodeTypePattern) (R, error) {
-	if n.Alias != nil {
-		return widen[R](&ast.NodeTypeReferenceAlias{Pos: pos, Alias: n.Alias}, nil)
-	}
-	return widen[R](&ast.NodeTypeReferenceFiller{Pos: pos, Filler: n.Filler}, nil)
 }
 
 // tokenAt lexes again the token at pos, which the parse has consumed. It is a
