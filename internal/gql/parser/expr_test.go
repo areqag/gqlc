@@ -426,7 +426,9 @@ func TestEveryAreaRuleIsAnISOProduction(t *testing.T) {
 	owner := readPartition(t)
 	for _, r := range primaryRules {
 		mustContain(t, owner, r.production)
-		mustContain(t, []bindingPower{0, bpComparison, bpValueFunction, bpPrimary}, r.level, "<%s>", r.production)
+		// bpAdditive is <datetime subtraction>'s: a <duration value
+		// expression> and nothing tighter (area TEMP).
+		mustContain(t, []bindingPower{0, bpComparison, bpAdditive, bpValueFunction, bpPrimary}, r.level, "<%s>", r.production)
 	}
 	for _, r := range postfixRules {
 		mustContain(t, owner, r.production)
