@@ -558,11 +558,11 @@ func TestLengthAndCardinality(t *testing.T) {
 		`},
 		{name: "SIZE of a sum", src: "SIZE(a + b)", err: `1:11: syntax error: found ")"`},
 		{
-			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
+			name: "CARDINALITY of a binding table", src: "CARDINALITY(TABLE t)", want: "CardinalityExpression @1:1\n  Argument: BindingTableReferenceValueExpression @1:13",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
 		{
-			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
+			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument: BindingTableReferenceValueExpression @1:13",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
 		{name: "CHAR_LENGTH of a concatenation", src: "CHAR_LENGTH(a || b)", want: `

@@ -106,17 +106,18 @@ func (p *parser) parseGraphTypeSource() (*ast.GraphTypeSource, error) {
 // reference or an external object reference.
 //
 // The two are told apart by the token after OF: a <graph type reference> opens
-// with what opens a <catalog graph type parent and name>, or with the $$ of a
-// <reference parameter specification>, and atCatalogGraphTypeParentAndName
-// covers both. Anything else is taken as an <external object reference>, whose syntax
-// ISO leaves to its Syntax Rules and area REF reads.
+// where atGraphTypeReference (area REF) says, and anything else goes to
+// <external object reference>. Area REF reads that production as having no
+// syntax, so it opens with no token at all and the two cannot overlap: no
+// tie-break is needed here, and the else-branch always refuses, expecting the
+// production by name (bd gqlc-ie2fj.2.9, pinned by TestParseCopyOfGraphType).
 func (p *parser) parseCopyOfGraphType() (*ast.CopyOfGraphType, error) {
 	t, err := p.expectKeywords("COPY", "OF")
 	if err != nil {
 		return nil, err
 	}
 	cp := &ast.CopyOfGraphType{Pos: t.pos}
-	if p.atCatalogGraphTypeParentAndName() {
+	if p.atGraphTypeReference() {
 		cp.Reference, err = p.parseGraphTypeReference()
 	} else {
 		cp.External, err = p.parseExternalObjectReference()
@@ -142,51 +143,15 @@ func (p *parser) parseGraphTypeLikeGraph() (*ast.GraphTypeLikeGraph, error) {
 }
 
 // parseCatalogGraphTypeParentAndName parses a <catalog graph type parent and
-// name>: an optional catalog object parent reference, then a graph type name.
-// The parent is there when parentAhead says one opens at the current token.
-// Area REF calls it.
+// name>: an optional catalog object parent reference (area REF), then a graph
+// type name, as catalogParentAndName (area CAT) reads every <catalog ... parent
+// and name>. Area REF calls it.
 func (p *parser) parseCatalogGraphTypeParentAndName() (*ast.CatalogGraphTypeParentAndName, error) {
-	n := &ast.CatalogGraphTypeParentAndName{Pos: p.pos()}
-	if !p.atCatalogGraphTypeParentAndName() {
-		return nil, p.unexpected(production("catalog graph type parent and name"))
-	}
-	var err error
-	if p.parentAhead() {
-		if n.Parent, err = p.parseCatalogObjectParentReference(); err != nil {
-			return nil, err
-		}
-	}
-	if n.Name, err = p.parseGraphTypeName(); err != nil {
+	pos, parent, name, err := p.catalogParentAndName("catalog graph type parent and name", p.parseGraphTypeName)
+	if err != nil {
 		return nil, err
 	}
-	return n, nil
-}
-
-// atCatalogGraphTypeParentAndName reports whether a <catalog graph type parent
-// and name> can open at the current token: a catalog object parent reference
-// (parentAhead), or the <identifier> that is a graph type name.
-func (p *parser) atCatalogGraphTypeParentAndName() bool {
-	return p.parentAhead() || p.atIdentifier()
-}
-
-// parentAhead reports whether a <catalog object parent reference> opens at the
-// current token, before the name it qualifies.
-//
-// One opens with a <schema reference>, which opens with / .. . HOME_SCHEMA
-// CURRENT_SCHEMA or the $$ of a <reference parameter specification>, or with an
-// <object name> and a period. An identifier with no period after it is the name
-// itself.
-func (p *parser) parentAhead() bool {
-	t := p.tok()
-	switch {
-	case t.kind == tokSubstitutedParameter:
-		return true
-	case isSymbol(t, "/") || isSymbol(t, "..") || isSymbol(t, "."):
-		return true
-	case isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA"):
-		return true
-	}
-	return p.atIdentifier() && p.peekSymbol(1, ".")
+	return &ast.CatalogGraphTypeParentAndName{Pos: pos, Parent: parent, Name: name}, nil
 }
 
 // parseGraphExpression parses a <graph expression>, calling the parse function
@@ -210,7 +175,8 @@ func (p *parser) parseGraphExpression() (ast.GraphExpression, error) {
 //   - <current graph>: CURRENT_GRAPH or CURRENT_PROPERTY_GRAPH.
 //   - <graph reference>: HOME_GRAPH, HOME_PROPERTY_GRAPH, a <delimited graph
 //     name>, a $$ <reference parameter specification>, or a <catalog object
-//     parent reference> (parentAhead) before a graph name.
+//     parent reference> (atCatalogObjectParentReference, area REF) before a
+//     graph name.
 //   - <object name or binding variable>: any other regular identifier.
 //   - <object expression primary>: everything else, VARIABLE and ( among it;
 //     area PROC's parse function reports what cannot open one.
@@ -226,7 +192,7 @@ func (p *parser) graphExpressionAhead() string {
 		return "current graph"
 	case isKeyword(t, "HOME_GRAPH") || isKeyword(t, "HOME_PROPERTY_GRAPH"):
 		return "graph reference"
-	case t.kind == tokDelimited || p.parentAhead():
+	case t.kind == tokDelimited || t.kind == tokSubstitutedParameter || p.atCatalogObjectParentReference():
 		return "graph reference"
 	case t.kind == tokWord && !isReserved(t.text):
 		return "object name or binding variable"

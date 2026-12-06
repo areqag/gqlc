@@ -9,8 +9,8 @@ import "testing"
 //
 // A row that runs on into another area names that area's stub in pending
 // (productionCase). Which other area's parse function a token leads to is also
-// pinned on lookahead alone: TestParentAhead, TestGraphExpressionAhead and
-// TestCopyOfGraphTypeAhead.
+// pinned on lookahead alone: TestAtCatalogObjectParentReference (area REF),
+// TestGraphExpressionAhead and TestCopyOfGraphTypeAhead.
 
 func init() {
 	registerArea(gateArea{name: "STMT", bead: "gqlc-ie2fj.2.2", files: []string{"stmt.go"}, absentRatchet: 0})
@@ -182,6 +182,21 @@ func TestParseCopyOfGraphType(t *testing.T) {
 	testProduction(t, (*parser).parseCopyOfGraphType, []productionCase{
 		{name: "no copy", src: "OF g", err: `1:1: syntax error: found "OF", expected COPY`},
 		{name: "no of", src: "COPY g", err: `1:6: syntax error: found "g", expected OF`},
+		// The else-branch: what cannot open a graph type reference goes to
+		// <external object reference>, which area REF reads as having no
+		// syntax, so it refuses (bd gqlc-ie2fj.2.9).
+		{
+			name: "external object reference", src: "COPY OF 'http://example.com/t'",
+			err: `1:9: syntax error: found "'http://example.com/t'", expected <external object reference>`,
+		},
+		{name: "graph type reference", src: "COPY OF $$p", want: `
+			CopyOfGraphType @1:1
+			  Reference: ReferenceParameterSpecification @1:9
+			    Parameter: SubstitutedParameterReference @1:9
+			      Name: Identifier @1:11
+			        Name: "p"
+			        Form: extended
+		`},
 	})
 }
 
@@ -193,11 +208,12 @@ func TestCopyOfGraphTypeAhead(t *testing.T) {
 	for src, want := range map[string]bool{
 		"t": true, "`t`": true, `"t"`: true, "$$p": true, "/s/t": true, "../t": true, ".t": true,
 		"HOME_SCHEMA/t": true, "CURRENT_SCHEMA/t": true, "a.t": true,
-		"'http://example.com/t'": false, "LIKE": false, "": false,
+		"$$p(": true, "$$p.": true,
+		"'http://example.com/t'": false, "LIKE": false, "MATCH": false, "": false,
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
-		mustEqual(t, want, p.atCatalogGraphTypeParentAndName(), "%q", src)
+		mustEqual(t, want, p.atGraphTypeReference(), "%q", src)
 	}
 }
 
@@ -239,21 +255,6 @@ func TestParseCatalogGraphTypeParentAndName(t *testing.T) {
 		{name: "empty", src: "", err: `1:1: syntax error: found end of input, expected <catalog graph type parent and name>`},
 		{name: "one name only", src: "t u", err: `1:3: syntax error: found "u", expected end of input`},
 	})
-}
-
-// TestParentAhead pins where a <catalog graph type parent and name> has a
-// catalog object parent reference, area REF's, before its name.
-func TestParentAhead(t *testing.T) {
-	for src, want := range map[string]bool{
-		"/t": true, "/s/t": true, "../t": true, ".t": true, "./t": true, "HOME_SCHEMA/t": true,
-		"current_schema/t": true, "$$p/t": true, "a.t": true, "`a`.t": true, `"a".t`: true,
-		"t": false, "`t`": false, "t LIKE g": false, "t/u": false, "IF": false, "": false, "SELECT.t": false,
-	} {
-		p, err := newParser([]byte(src), nil)
-		mustNoError(t, err)
-		mustEqual(t, want, p.parentAhead(), "%q", src)
-		mustEqual(t, 1, p.pos().Column, "%q: parentAhead consumes nothing", src)
-	}
 }
 
 func TestParseGraphExpression(t *testing.T) {
