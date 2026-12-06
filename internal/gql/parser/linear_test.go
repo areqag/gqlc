@@ -74,10 +74,11 @@ func TestParseAllocationIsLinear(t *testing.T) {
 // on all sizes rather than on one size's block of repeats.
 //
 // It is a wall-clock assertion, so it runs only when GQLC_PARSER_TIMING=1 is
-// set: in the required test job, run beside every other package, an earlier
-// version that timed each size's repeats back to back failed 3 of 8 runs at
-// GOMAXPROCS=2 (review of PR #3257). Measured 2026-12-06 at e3c24a1f on a
-// shared 16-CPU host (load ~10-35), the shapes grew 15- to 41-fold over the
+// set, which `just test-parser-timing` does, run by the nightly fuzz workflow
+// (bd gqlc-ie2fj.5.5). In the required test job, beside every other package, an
+// earlier version that timed each size's repeats back to back failed 3 of 8
+// runs at GOMAXPROCS=2 (review of PR #3257). Measured 2026-12-06 at e3c24a1f on
+// a shared 16-CPU host (load ~10-35), the shapes grew 15- to 41-fold over the
 // range in three runs; a single step swung from 4- to 10-fold, so steps are not
 // bounded, only the range. A planted quadratic that rescans 1/64 of the input
 // read so far at every token grew 102- to 219-fold, red on the six shapes of
