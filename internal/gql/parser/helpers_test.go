@@ -28,10 +28,16 @@ import (
 // runs on into another area's production states instead its eventual result
 // and the stubs it may stop at on the way:
 //
-//   - pending lists each ErrUnimplemented the parse may stop with, as its whole
-//     text, so its line:col pins where this area hands over. A pending stop is
-//     accepted only while its production is absent (the gate's implemented):
-//     once that area lands, the row must reach its eventual result.
+//   - pending lists the hand-overs the row's author knows of: each the whole
+//     text of another area's ErrUnimplemented, so its line:col pins where this
+//     area hands over. The parse may stop at any stub that is still absent (the
+//     gate's implemented) and owned by another area than the row's. A stop at a
+//     production pending names must match its text, position included; a stop
+//     at one it does not name is a later hand-over, decided by the area the
+//     row handed over to: when area Y lands and calls area Z's stub, area X's
+//     row now stops at Z, which X could not have listed (review round 2,
+//     R2-1). Once a stop's production lands, the row must go on past it, so
+//     after the last area on its path lands it reaches its eventual result.
 //   - The eventual result is want, err or errAt, or none of them: then the
 //     parse must succeed and consume src. With pending set, want is a prefix of
 //     the dump, because the other area shapes the rest of the tree, and errAt
@@ -68,7 +74,7 @@ func testProduction[N ast.Node](t *testing.T, parse func(*parser) (N, error), ca
 				err = p.unexpected("end of input")
 			}
 			if len(c.pending) > 0 {
-				checkAcrossAreas(t, c, n, err)
+				checkAcrossAreas(t, area, c, n, err)
 				return
 			}
 			if c.err != "" {
@@ -110,36 +116,35 @@ func rowProblem(area string, owner map[string]string, c productionCase) string {
 		return "set at most one of want, err and errAt"
 	}
 	for _, stop := range c.pending {
-		if _, ok := unimplementedProduction(stop); !ok {
+		p, ok := unimplementedProduction(stop)
+		if !ok {
 			return fmt.Sprintf("pending %q is not an ErrUnimplemented's text", stop)
+		}
+		if owner[p] == area {
+			return fmt.Sprintf("pending names <%s>, area %s's own stub: expect it with err", p, area)
 		}
 	}
 	return ""
 }
 
-// checkAcrossAreas holds a row with pending stops to its pending stops, while
-// their productions are absent, and otherwise to its eventual result.
-func checkAcrossAreas(t *testing.T, c productionCase, n ast.Node, err error) {
+// checkAcrossAreas holds area's row c, which has pending stops, to stopping
+// only at other areas' absent stubs, and otherwise to its eventual result.
+func checkAcrossAreas(t *testing.T, area string, c productionCase, n ast.Node, err error) {
 	t.Helper()
 	in, loadErr := loadGate()
 	mustNoError(t, loadErr)
 	absent := func(p string) bool { return !implemented(in, p) }
-	if problem := acrossAreasProblem(c, n, err, absent); problem != "" {
+	if problem := acrossAreasProblem(area, in.owner, c, n, err, absent); problem != "" {
 		t.Fatal(problem)
 	}
 }
 
-// acrossAreasProblem says how the outcome n, err of a row with pending stops
-// fails the row, or "". absent reports whether a production is still absent.
-func acrossAreasProblem(c productionCase, n ast.Node, err error, absent func(string) bool) string {
+// acrossAreasProblem says how the outcome n, err of area's row c, which has
+// pending stops, fails the row, or "". owner maps each production to its
+// area; absent reports whether a production is still absent.
+func acrossAreasProblem(area string, owner map[string]string, c productionCase, n ast.Node, err error, absent func(string) bool) string {
 	if u := (ErrUnimplemented{}); errors.As(err, &u) {
-		if !slices.Contains(c.pending, err.Error()) {
-			return fmt.Sprintf("the parse stopped at %q, a stub the row does not name in pending", err)
-		}
-		if !absent(u.Production) {
-			return fmt.Sprintf("<%s> is implemented now, so the row must reach its eventual result, not %q", u.Production, err)
-		}
-		return ""
+		return stopProblem(area, owner, c, u, absent)
 	}
 	switch {
 	case c.err != "":
@@ -155,6 +160,25 @@ func acrossAreasProblem(c productionCase, n ast.Node, err error, absent func(str
 		return fmt.Sprintf("want the parse to succeed, got %v", err)
 	case c.want != "" && !strings.HasPrefix(ast.Dump(n), dedent(c.want)):
 		return fmt.Sprintf("dump:\n%s\nwant prefix:\n%s", ast.Dump(n), dedent(c.want))
+	}
+	return ""
+}
+
+// stopProblem says why area's row c may not stop at the stub u, or "".
+func stopProblem(area string, owner map[string]string, c productionCase, u ErrUnimplemented, absent func(string) bool) string {
+	switch {
+	case owner[u.Production] == area:
+		return fmt.Sprintf("the parse stopped at %q, area %s's own stub: the row's own area must not stop short", u.Error(), area)
+	case !absent(u.Production):
+		return fmt.Sprintf("<%s> is implemented now, so the row must go on past it, not stop with %q", u.Production, u.Error())
+	}
+	if slices.Contains(c.pending, u.Error()) {
+		return ""
+	}
+	for _, stop := range c.pending {
+		if p, _ := unimplementedProduction(stop); p == u.Production {
+			return fmt.Sprintf("the parse stopped at %q, but pending pins <%s> at %q", u.Error(), p, stop)
+		}
 	}
 	return ""
 }

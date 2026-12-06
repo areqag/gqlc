@@ -77,14 +77,24 @@
 // counts nothing: < is a comparison as often as a bracket, and / a division as
 // often as a separator (review findings 1 and 2, PR #3187).
 //
+// The gate holds every area to that: outside parser.go, a bracket passed to
+// expectSymbol or acceptSymbol, a symbol given to either that is not a
+// literal, or a function that tests for a bracket and consumes it with next
+// without openBracket, closeBracket or descend fails it (bd gqlc-ie2fj.2.15).
+// So a new recursive production cannot open a bracket MaxDepth does not see.
+//
 // Tests use testProduction (helpers_test.go): a table of source text and
 // either the golden tree, as ast.Dump prints it, or the exact error text, whose
 // line:col pins the position. A row may expect its own area's ErrUnimplemented
 // but not another area's, which would go red when that area lands. A row whose
-// parse runs on into another area names the stubs it may stop at in pending,
-// at their positions, and states its eventual result: testProduction accepts a
-// pending stop only while its production is absent (productionCase). So every
-// area's tests hold in any landing order.
+// parse runs on into another area sets pending, naming the hand-overs it knows
+// of at their positions, and states its eventual result. testProduction then
+// lets it stop at any stub of another area's that is still absent, the ones it
+// names at their pinned positions, since a hand-over further along a chain is
+// decided by the area in the middle; and never at a landed stub or one of its
+// own area's (productionCase). So every area's tests hold in any landing
+// order: a landing moves a row's stop further along its chain or to its
+// eventual result, and either is accepted with no edit to the row.
 //
 // # Value expressions
 //

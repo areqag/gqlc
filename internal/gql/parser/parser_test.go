@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -218,6 +219,7 @@ func TestRowProblem(t *testing.T) {
 		{productionCase{pending: []string{stub("other")}}, ""},
 		{productionCase{pending: []string{stub("other")}, want: "X", errAt: "1:1"}, "set at most one"},
 		{productionCase{pending: []string{"1:1: syntax error"}}, "is not an ErrUnimplemented's text"},
+		{productionCase{pending: []string{stub("own")}}, "area A's own stub: expect it with err"},
 	} {
 		got := rowProblem("A", owner, c.row)
 		if c.want == "" {
@@ -228,30 +230,46 @@ func TestRowProblem(t *testing.T) {
 	}
 }
 
-// TestAcrossAreasProblem is the negative control of the pending form: a stop
-// is accepted while its production is absent, and never once it lands.
+// TestAcrossAreasProblem is the negative control of the pending form: a row
+// of area X may stop at another area's stub while it is absent, wherever the
+// chain of hand-overs has got to, and never at a landed stub or its own.
 func TestAcrossAreasProblem(t *testing.T) {
+	owner := map[string]string{"x prod": "X", "value type": "Y", "z prod": "Z"}
 	stop := ErrUnimplemented{Production: "value type", Pos: ast.Pos{Line: 1, Column: 4}}
 	row := productionCase{pending: []string{stop.Error()}, err: `1:9: syntax error: found "x"`}
 	absent := func(string) bool { return true }
 	landed := func(string) bool { return false }
+	only := func(ps ...string) func(string) bool {
+		return func(p string) bool { return slices.Contains(ps, p) }
+	}
+	problem := func(c productionCase, n ast.Node, err error, absent func(string) bool) string {
+		return acrossAreasProblem("X", owner, c, n, err, absent)
+	}
 	n := &ast.Identifier{Pos: ast.Pos{Line: 1, Column: 1}, Name: "a", Form: ast.RegularIdentifier}
 	eventual := &SyntaxError{Pos: ast.Pos{Line: 1, Column: 9}, Found: `"x"`}
 
-	mustEqual(t, "", acrossAreasProblem(row, nil, stop, absent), "a named stop, still absent")
-	mustContain(t, acrossAreasProblem(row, nil, stop, landed), "is implemented now")
-	other := ErrUnimplemented{Production: "typed", Pos: ast.Pos{Line: 1, Column: 2}}
-	mustContain(t, acrossAreasProblem(row, nil, other, absent), "does not name in pending")
-	mustEqual(t, "", acrossAreasProblem(row, nil, eventual, landed), "the eventual error")
-	mustContain(t, acrossAreasProblem(row, nil, errors.New("other"), landed), "eventual error")
+	mustEqual(t, "", problem(row, nil, stop, absent), "a named stop, still absent")
+	mustContain(t, problem(row, nil, stop, landed), "is implemented now")
+	moved := ErrUnimplemented{Production: "value type", Pos: ast.Pos{Line: 1, Column: 5}}
+	mustContain(t, problem(row, nil, moved, absent), "pending pins <value type> at")
+
+	// R2-1: Y has landed and calls Z's stub, which X's row could not name.
+	chained := ErrUnimplemented{Production: "z prod", Pos: ast.Pos{Line: 1, Column: 7}}
+	mustEqual(t, "", problem(row, nil, chained, only("z prod")), "a later hand-over, still absent")
+	mustContain(t, problem(row, nil, chained, landed), "is implemented now")
+	own := ErrUnimplemented{Production: "x prod", Pos: ast.Pos{Line: 1, Column: 2}}
+	mustContain(t, problem(row, nil, own, absent), "area X's own stub")
+
+	mustEqual(t, "", problem(row, nil, eventual, landed), "the eventual error")
+	mustContain(t, problem(row, nil, errors.New("other"), landed), "eventual error")
 
 	at := productionCase{pending: row.pending, errAt: "1:9"}
-	mustEqual(t, "", acrossAreasProblem(at, nil, eventual, landed))
-	mustContain(t, acrossAreasProblem(at, nil, &SyntaxError{Pos: ast.Pos{Line: 1, Column: 8}}, landed), "want a syntax error at 1:9")
+	mustEqual(t, "", problem(at, nil, eventual, landed))
+	mustContain(t, problem(at, nil, &SyntaxError{Pos: ast.Pos{Line: 1, Column: 8}}, landed), "want a syntax error at 1:9")
 
 	ok := productionCase{pending: row.pending, want: "Identifier @1:1\n"}
-	mustEqual(t, "", acrossAreasProblem(ok, n, nil, landed), "want is a prefix")
-	mustContain(t, acrossAreasProblem(ok, n, eventual, landed), "want the parse to succeed")
-	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
-	mustEqual(t, "", acrossAreasProblem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
+	mustEqual(t, "", problem(ok, n, nil, landed), "want is a prefix")
+	mustContain(t, problem(ok, n, eventual, landed), "want the parse to succeed")
+	mustContain(t, problem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
+	mustEqual(t, "", problem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
 }

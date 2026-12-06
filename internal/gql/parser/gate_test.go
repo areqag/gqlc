@@ -138,6 +138,9 @@ type sourceFacts struct {
 	problems []string
 	// tests are the package's Test functions, from its test files.
 	tests map[string]bool
+	// rawBrackets are the places outside parser.go that consume a bracket
+	// without openBracket or closeBracket, so without MaxDepth's count.
+	rawBrackets []string
 }
 
 func newSourceFacts() sourceFacts {
@@ -166,7 +169,8 @@ func loadSource() (sourceFacts, error) {
 }
 
 // read records what file says: its Test functions if it is a test file, else
-// its functions and the productions it reports unimplemented.
+// its functions, the productions it reports unimplemented, and the brackets it
+// consumes raw.
 func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 	if strings.HasSuffix(file, "_test.go") {
 		for _, d := range f.Decls {
@@ -176,25 +180,105 @@ func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 		}
 		return
 	}
-	goast.Inspect(f, func(n goast.Node) bool {
-		switch n := n.(type) {
-		case *goast.FuncDecl:
-			if n.Recv != nil && strings.HasPrefix(n.Name.Name, "parse") {
-				s.parseFuncs[n.Name.Name] = file
+	for _, d := range f.Decls {
+		if fn, ok := d.(*goast.FuncDecl); ok {
+			if fn.Recv != nil && strings.HasPrefix(fn.Name.Name, "parse") {
+				s.parseFuncs[fn.Name.Name] = file
 			} else {
-				s.funcs[n.Name.Name] = file
+				s.funcs[fn.Name.Name] = file
 			}
-		case *goast.CallExpr:
-			if sel, ok := n.Fun.(*goast.SelectorExpr); ok && sel.Sel.Name == "unimplemented" && len(n.Args) == 1 {
-				s.name(fset, file, n.Args[0])
+			if file != "parser.go" {
+				s.brackets(fset, fn)
 			}
-		case *goast.CompositeLit:
-			if id, ok := n.Type.(*goast.Ident); ok && id.Name == "ErrUnimplemented" {
-				s.compositeName(fset, file, n)
+		}
+		goast.Inspect(d, func(n goast.Node) bool {
+			switch n := n.(type) {
+			case *goast.CallExpr:
+				if sel, ok := n.Fun.(*goast.SelectorExpr); ok && sel.Sel.Name == "unimplemented" && len(n.Args) == 1 {
+					s.name(fset, file, n.Args[0])
+				}
+			case *goast.CompositeLit:
+				if id, ok := n.Type.(*goast.Ident); ok && id.Name == "ErrUnimplemented" {
+					s.compositeName(fset, file, n)
+				}
 			}
+			return true
+		})
+	}
+}
+
+// bracketSymbols are the symbols MaxDepth counts when a production opens or
+// closes them as a bracket. < and > are among them: the expression engine
+// reads a comparison operator by its token, never through expectSymbol or
+// acceptSymbol, so a production that asks for one by name wants a bracket.
+var bracketSymbols = map[string]bool{
+	"(": true, "[": true, "{": true, "<": true, "-[": true, "~[": true, "<-[": true, "<~[": true,
+	")": true, "]": true, "}": true, ">": true, "]-": true, "]~": true, "]->": true, "]~>": true,
+}
+
+// brackets records where fn, outside parser.go, consumes a bracket without
+// openBracket or closeBracket (bd gqlc-ie2fj.2.15): expectSymbol or
+// acceptSymbol given a bracket, or a symbol that is not a literal, which could
+// be one; or a function that tests for a bracket with atSymbol, peekSymbol or
+// isSymbol and consumes with next, but never opens, closes or descends.
+func (s *sourceFacts) brackets(fset *gotoken.FileSet, fn *goast.FuncDecl) {
+	tests, consumes, counts := false, false, false
+	goast.Inspect(fn, func(n goast.Node) bool {
+		call, ok := n.(*goast.CallExpr)
+		if !ok || len(call.Args) == 0 && calleeName(call) != "next" {
+			return true
+		}
+		switch name := calleeName(call); name {
+		case "expectSymbol", "acceptSymbol":
+			s.rawSymbol(fset, call, name)
+		case "atSymbol", "peekSymbol", "isSymbol":
+			if sym, isLit := stringLiteral(call.Args[len(call.Args)-1]); isLit && bracketSymbols[sym] {
+				tests = true
+			}
+		case "next":
+			consumes = true
+		case "openBracket", "closeBracket", "descend":
+			counts = true
 		}
 		return true
 	})
+	if tests && consumes && !counts {
+		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(fn.Pos()), fn.Name.Name))
+	}
+}
+
+// rawSymbol records a call to expectSymbol or acceptSymbol that may consume a
+// bracket.
+func (s *sourceFacts) rawSymbol(fset *gotoken.FileSet, call *goast.CallExpr, name string) {
+	sym, isLit := stringLiteral(call.Args[len(call.Args)-1])
+	switch {
+	case !isLit:
+		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s with a symbol that is not a literal, which could be a bracket", fset.Position(call.Pos()), name))
+	case bracketSymbols[sym]:
+		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s(%q) consumes a bracket; use openBracket or closeBracket", fset.Position(call.Pos()), name, sym))
+	}
+}
+
+// calleeName is the name a call calls: f in f(...) or x.f(...).
+func calleeName(call *goast.CallExpr) string {
+	switch f := call.Fun.(type) {
+	case *goast.Ident:
+		return f.Name
+	case *goast.SelectorExpr:
+		return f.Sel.Name
+	default:
+		return ""
+	}
+}
+
+// stringLiteral returns the value of e when it is a string literal.
+func stringLiteral(e goast.Expr) (string, bool) {
+	lit, ok := e.(*goast.BasicLit)
+	if !ok || lit.Kind != gotoken.STRING {
+		return "", false
+	}
+	v, err := strconv.Unquote(lit.Value)
+	return v, err == nil
 }
 
 func (s *sourceFacts) compositeName(fset *gotoken.FileSet, file string, n *goast.CompositeLit) {
@@ -264,7 +348,8 @@ const (
 	ruleLexicalPin     = "a lexical function's pin is a Test function"
 	ruleFoundationLex  = "the lexer's own productions are area F's and not prose-only"
 	ruleAbsentRatchet  = "each area's absent count is its ratchet"
-	gateRuleCountTotal = 20 // the rules above; TestGateRules has a violator for each
+	ruleRawBracket     = "brackets are consumed through openBracket and closeBracket"
+	gateRuleCountTotal = 21 // the rules above; TestGateRules has a violator for each
 )
 
 type violation struct {
@@ -308,6 +393,9 @@ func checkPartition(in gateInput, add addFunc) {
 func checkParseFuncs(in gateInput, add addFunc) {
 	for _, p := range in.src.problems {
 		add(ruleLiteral, "%s", p)
+	}
+	for _, b := range in.src.rawBrackets {
+		add(ruleRawBracket, "%s: MaxDepth counts only brackets a production opens with openBracket (doc.go)", b)
 	}
 	byFunc := map[string]string{}
 	for name := range in.owner {
@@ -554,6 +642,10 @@ func TestGateRules(t *testing.T) {
 			[]string{ruleLiteral},
 		},
 		{
+			"bracket consumed raw", func(in *gateInput) { in.src.rawBrackets = []string{`b.go:4: expectSymbol("(") consumes a bracket`} },
+			[]string{ruleRawBracket},
+		},
+		{
 			"parse function naming no production", func(in *gateInput) { in.src.parseFuncs["parseNothing"] = "a.go" },
 			[]string{ruleFuncName},
 		},
@@ -682,6 +774,44 @@ func helper() {}
 	mustLen(t, s.problems, 1)
 	mustContain(t, s.problems[0], "x.go:3:")
 	mustEqual(t, map[string]bool{"TestX": true}, s.tests)
+	mustEmpty(t, s.rawBrackets)
+}
+
+// TestSourceFactsBrackets holds the raw-bracket reader (bd gqlc-ie2fj.2.15):
+// each way of consuming a bracket without counting it is caught, and the
+// counted ways and plain lookahead are not.
+func TestSourceFactsBrackets(t *testing.T) {
+	fset := gotoken.NewFileSet()
+	read := func(file, body string) []string {
+		f, err := goparser.ParseFile(fset, file, "package parser\n"+body, 0)
+		mustNoError(t, err)
+		s := newSourceFacts()
+		s.read(fset, file, f)
+		return s.rawBrackets
+	}
+	for body, want := range map[string]string{
+		`func (p *parser) parseA() { p.expectSymbol("(") }`:                                 `expectSymbol("(") consumes a bracket`,
+		`func (p *parser) parseA() { p.acceptSymbol("-[") }`:                                `acceptSymbol("-[") consumes a bracket`,
+		`func (p *parser) parseA() { p.expectSymbol(">") }`:                                 `expectSymbol(">") consumes a bracket`,
+		`func (p *parser) parseA() { p.expectSymbol("]->") }`:                               `expectSymbol("]->") consumes a bracket`,
+		`func (p *parser) parseA() { s := "("; p.expectSymbol(s) }`:                         "expectSymbol with a symbol that is not a literal",
+		`func (p *parser) parseA() { if p.atSymbol("[") { p.next() } }`:                     "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { if isSymbol(p.tok(), "{") { p.next() } }`:              "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { if p.peekSymbol(0, "<~[") { p.next() } }`:              "parseA tests for a bracket and consumes with next",
+		`func (p *parser) parseA() { p.expectSymbol(","); p.acceptSymbol("::") }`:           "",
+		`func (p *parser) parseA() { if p.atSymbol("(") { p.openBracket("(") } }`:           "",
+		`func (p *parser) parseA() { if p.atSymbol("(") { p.next(); p.descend(p.prev) } }`:  "",
+		`func (p *parser) aheadA() bool { return p.atSymbol("(") && p.peekSymbol(1, ")") }`: "",
+	} {
+		got := read("a.go", body)
+		if want == "" {
+			mustEmpty(t, got, "%s", body)
+			continue
+		}
+		mustLen(t, got, 1, "%s: %v", body, got)
+		mustContain(t, got[0], want, "%s", body)
+	}
+	mustEmpty(t, read("parser.go", `func (p *parser) openBracket(sym string) { p.expectSymbol(sym) }`), "parser.go defines the helpers")
 }
 
 // TestRegistrationsRecordTheirFile holds registerReadings and registerLexical
