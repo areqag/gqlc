@@ -224,6 +224,8 @@ type primaryRule struct {
 	// at reports whether the primary opens at the current token. The rules of
 	// all areas must not overlap, a fallback rule aside: the first registered
 	// that matches is taken, and registration runs in source file order.
+	// TestPrimaryRulesDoNotOverlap holds that over a corpus of token
+	// sequences, and lists the one rule sanctioned to overlap.
 	at func(p *parser) bool
 	// parse reads the primary and returns the level it built, or zero for the
 	// rule's level. Only a primary that encloses an expression returns another
@@ -262,7 +264,7 @@ type postfixRule struct {
 	// for a postfix primary. So a + b IS NULL and a IS NULL IS NULL are errors.
 	operands operandSet
 	// at reports whether the form opens at the current token. As for primaries,
-	// the rules must not overlap.
+	// the rules must not overlap (TestPostfixRulesDoNotOverlap).
 	at func(p *parser) bool
 	// parse reads the form, given the operand it follows.
 	parse func(p *parser, operand ast.ValueExpression) (ast.ValueExpression, error)

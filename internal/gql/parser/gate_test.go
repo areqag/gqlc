@@ -210,8 +210,11 @@ func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 // bracketSymbols are the symbols the lint holds to openBracket and
 // closeBracket: the bracket tokens next refuses, and < and >, which next lets
 // through for the expression engine's comparisons. A production that asks for
-// < or > by name wants a bracket, which the cursor cannot tell, so for those
-// two the lint is the only check (doc.go).
+// < or > by name through expectSymbol or acceptSymbol is taken to want a
+// bracket, which the cursor cannot tell, so for those two the lint is the only
+// check (doc.go). A < or > that nests nothing, as in a <simplified direction
+// override>, is consumed with acceptStandalone (parser.go), which the lint
+// accepts for < and > and refuses for a bracket token (bd gqlc-ie2fj.2.16).
 var bracketSymbols = func() map[string]bool {
 	m := map[string]bool{"<": true, ">": true}
 	for sym := range bracketTokens {
@@ -224,8 +227,10 @@ var bracketSymbols = func() map[string]bool {
 // openBracket or closeBracket: expectSymbol or acceptSymbol given a bracket,
 // or a symbol that is not a literal, which could be one; or a function that
 // tests for a bracket with atSymbol, peekSymbol or isSymbol and consumes with
-// next, but never opens, closes or descends. Each function literal is its own
-// scope, so two rules registered in one init are judged apart.
+// next, but never opens, closes or descends; or a call to consume, or a write
+// to the token buffer p.buf, either of which takes a token past next's refusal
+// (bd gqlc-ie2fj.2.17). Each function literal is its own scope, so two rules
+// registered in one init are judged apart.
 //
 // It is an early warning, not the guarantee: next refuses the bracket tokens
 // at run time. The lint finds the forms above as written, and misses a test
@@ -243,19 +248,42 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 		return
 	}
 	tests, consumes, counts := false, false, false
+	called := map[goast.Expr]bool{}
 	goast.Inspect(body, func(n goast.Node) bool {
-		if lit, ok := n.(*goast.FuncLit); ok {
-			s.bracketScope(fset, name+" (function literal)", lit.Pos(), lit.Body)
+		switch n := n.(type) {
+		case *goast.FuncLit:
+			s.bracketScope(fset, name+" (function literal)", n.Pos(), n.Body)
 			return false
+		case *goast.SelectorExpr:
+			if n.Sel.Name == "consume" && !called[n] {
+				s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s names consume, which only parser.go's next, openBracket and closeBracket may call", fset.Position(n.Pos()), name))
+			}
+			return true
+		case *goast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if writesBuf(lhs) {
+					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s writes the token buffer p.buf, which only parser.go's cursor may", fset.Position(lhs.Pos()), name))
+				}
+			}
+			return true
 		}
 		call, ok := n.(*goast.CallExpr)
 		if !ok {
 			return true
 		}
 		switch callee := calleeName(call); callee {
+		case "consume":
+			called[call.Fun] = true
+			s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s calls consume, which takes any token, a bracket too, past MaxDepth; only parser.go's next, openBracket and closeBracket may", fset.Position(call.Pos()), name))
 		case "expectSymbol", "acceptSymbol":
 			if len(call.Args) > 0 {
 				s.rawSymbol(fset, call, callee)
+			}
+		case "acceptStandalone":
+			if len(call.Args) > 0 {
+				if sym, isLit := stringLiteral(call.Args[0]); isLit && bracketTokens[sym] {
+					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: acceptStandalone(%q) consumes a bracket; use openBracket or closeBracket", fset.Position(call.Pos()), sym))
+				}
 			}
 		case "atSymbol", "peekSymbol", "isSymbol":
 			if len(call.Args) == 0 {
@@ -273,6 +301,25 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 	})
 	if tests && consumes && !counts {
 		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(pos), name))
+	}
+}
+
+// writesBuf reports whether the assignment target e is the token buffer, or an
+// element or slice of it: p.buf, p.buf[i], p.buf[i:].
+func writesBuf(e goast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *goast.ParenExpr:
+			e = x.X
+		case *goast.IndexExpr:
+			e = x.X
+		case *goast.SliceExpr:
+			e = x.X
+		case *goast.SelectorExpr:
+			return x.Sel.Name == "buf"
+		default:
+			return false
+		}
 	}
 }
 
@@ -359,6 +406,7 @@ type gateInput struct {
 const (
 	rulePartition      = "partition.tsv names every ISO production once"
 	ruleAreas          = "the registered areas are the partition's"
+	ruleAreaFiles      = "no source file is registered by two areas"
 	ruleLiteral        = "names passed to unimplemented are string literals"
 	ruleFuncName       = "parse functions are named after productions"
 	ruleFuncFile       = "a parse function lives in its production's area"
@@ -378,7 +426,7 @@ const (
 	ruleFoundationLex  = "the lexer's own productions are area F's and not prose-only"
 	ruleAbsentRatchet  = "each area's absent count is its ratchet"
 	ruleRawBracket     = "brackets are consumed through openBracket and closeBracket"
-	gateRuleCountTotal = 21 // the rules above; TestGateRules has a violator for each
+	gateRuleCountTotal = 22 // the rules above; TestGateRules has a violator for each
 )
 
 type violation struct {
@@ -416,6 +464,20 @@ func checkPartition(in gateInput, add addFunc) {
 	partitioned := slices.Compact(slices.Sorted(maps.Values(in.owner)))
 	if registered := slices.Sorted(maps.Keys(in.areas)); !slices.Equal(partitioned, registered) {
 		add(ruleAreas, "areas in partition.tsv: %v; registered from test files: %v", partitioned, registered)
+	}
+	// areaOfFile picks a file's area by map order, so a file two areas
+	// register would belong to either from run to run (bd gqlc-ie2fj.2.12).
+	byFile := map[string][]string{}
+	for _, a := range in.areas {
+		for _, f := range a.files {
+			byFile[f] = append(byFile[f], a.name)
+		}
+	}
+	for _, f := range slices.Sorted(maps.Keys(byFile)) {
+		if areas := byFile[f]; len(areas) > 1 {
+			slices.Sort(areas)
+			add(ruleAreaFiles, "%s is registered by areas %v; a source file belongs to one area", f, areas)
+		}
 	}
 }
 
@@ -541,6 +603,18 @@ func checkRatchets(in gateInput, add addFunc) map[string][]string {
 //
 // A stub reports itself unimplemented, so it is absent. The rules above hold
 // each registration to its owner and its pin.
+//
+// Decided (bd gqlc-ie2fj.2.12, part 3): a parse function counts without its
+// area's test file naming it. Measured 2026-12-06 at 8dd7451e, 33 of the 625
+// parse functions are named in no test file, and are tested all the same,
+// through a dispatch the area's rows go through: BNUM's numeric functions
+// through the keyword table the expression engine calls (the FLOOR row reaches
+// parseFloorFunction), PROG's session clauses through parseGQLProgram. A rule
+// on the name would measure how a test is spelled, not what it reaches, and
+// would be met by a reference that asserts nothing. What holds a parse
+// function to its production is its area's rows, golden trees and exact error
+// positions, which review reads. TestGateRules pins this: the synthetic
+// package's parse functions are named in no test, and it is compliant.
 func implemented(in gateInput, p string) bool {
 	if slices.Contains(in.proseOnly, p) {
 		return slices.ContainsFunc(in.readings, func(r reading) bool { return r.production == p })
@@ -650,6 +724,13 @@ func syntheticGate() gateInput {
 func TestGateRules(t *testing.T) {
 	report := checkGate(syntheticGate())
 	mustEmpty(t, report.violations, "the synthetic package is compliant: %v", report.violations)
+	// No test names parseAlpha, parseBetaStatement or parseGamma, and they
+	// count: a parse function needs no test reference (implemented, bd
+	// gqlc-ie2fj.2.12 part 3).
+	mustFalse(t, slices.ContainsFunc(slices.Collect(maps.Keys(syntheticGate().src.tests)), func(test string) bool {
+		return strings.Contains(test, "Alpha") || strings.Contains(test, "Beta")
+	}))
+	mustEqual(t, map[string][]string{"B": {"gamma"}}, report.absent, "alpha and beta statement count as implemented")
 	mustEqual(t, []string{"gamma"}, report.absent["B"])
 
 	covered := map[string]bool{}
@@ -665,6 +746,12 @@ func TestGateRules(t *testing.T) {
 		{
 			"area registered but not partitioned", func(in *gateInput) { in.areas["C"] = gateArea{name: "C", files: []string{"c.go"}} },
 			[]string{ruleAreas},
+		},
+		{
+			"source file registered by two areas", func(in *gateInput) {
+				in.areas["B"] = gateArea{name: "B", files: []string{"b.go", "a.go"}, absentRatchet: 1}
+			},
+			[]string{ruleAreaFiles},
 		},
 		{
 			"unimplemented with a non-literal", func(in *gateInput) { in.src.problems = []string{"b.go:9: the production must be a string literal"} },
@@ -834,6 +921,14 @@ func TestSourceFactsBrackets(t *testing.T) {
 		`func init() { f(func(p *parser) bool { return p.atSymbol("(") }, func(p *parser) { p.next() }) }`:                  "",
 		`func init() { f(func(p *parser) { if p.atSymbol("<") { p.next() } }); g(func(p *parser) { p.openBracket("{") }) }`: "init (function literal) tests for a bracket",
 		`func (p *parser) parseA() { if p.atSymbol("/->") { p.next() } }`:                                                   "parseA tests for a bracket",
+		`func (p *parser) parseA() { p.acceptStandalone("(") }`:                                                             `acceptStandalone("(") consumes a bracket`,
+		`func (p *parser) parseA() { if p.atSymbol("<") { p.acceptStandalone("<") } }`:                                      "",
+		`func (p *parser) parseA() { s := "<"; p.acceptStandalone(s) }`:                                                     "",
+		`func (p *parser) parseA() { p.consume() }`:                                                                         "parseA calls consume",
+		`func (p *parser) parseA() { f := p.consume; f() }`:                                                                 "parseA names consume",
+		`func (p *parser) parseA() { p.buf = p.buf[1:] }`:                                                                   "parseA writes the token buffer",
+		`func (p *parser) parseA() { p.buf[0] = token{} }`:                                                                  "parseA writes the token buffer",
+		`func (p *parser) parseA() { n := len(p.buf); _ = n }`:                                                              "",
 	} {
 		got := read("a.go", body)
 		if want == "" {
@@ -844,6 +939,7 @@ func TestSourceFactsBrackets(t *testing.T) {
 		mustContain(t, got[0], want, "%s", body)
 	}
 	mustEmpty(t, read("parser.go", `func (p *parser) openBracket(sym string) { p.expectSymbol(sym) }`), "parser.go defines the helpers")
+	mustEmpty(t, read("parser.go", `func (p *parser) next() token { p.buf = p.buf[1:]; return p.consume() }`), "parser.go owns the cursor")
 }
 
 // TestRegistrationsRecordTheirFile holds registerReadings and registerLexical

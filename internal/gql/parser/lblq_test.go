@@ -806,9 +806,9 @@ func TestParseSimplifiedSecondary(t *testing.T) {
 	})
 }
 
-// TestAcceptStandaloneRefusesBrackets pins acceptStandalone to the symbols of
-// a simplified direction override: it must never consume a bracket that
-// MaxDepth should count.
+// TestAcceptStandaloneRefusesBrackets holds the symbols of a simplified
+// direction override to acceptStandalone (parser.go): it consumes each of them,
+// and never a bracket that MaxDepth should count.
 func TestAcceptStandaloneRefusesBrackets(t *testing.T) {
 	for _, sym := range []string{"(", "{", "[", ")", "-/"} {
 		p, err := newParser([]byte(sym), nil)

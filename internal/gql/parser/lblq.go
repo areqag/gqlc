@@ -732,27 +732,6 @@ func (p *parser) simplifiedOverride(prefix string, right bool) (ast.Pos, ast.Sim
 	return pos, s, nil
 }
 
-// acceptStandalone consumes the current token if it is sym, one of the symbols
-// of a <simplified direction override>, and reports whether it did.
-//
-// There < and > are ISO's <left angle bracket> and <right angle bracket>, but
-// they stand alone: <simplified override left> has a < and no >, and
-// <simplified override right> a > and no <. They nest nothing, since a
-// <simplified secondary> nests only through parentheses, so they are not
-// brackets MaxDepth counts, and openBracket or closeBracket would unbalance the
-// depth. acceptStandalone refuses any other symbol, so it cannot consume a
-// bracket that should have been counted.
-func (p *parser) acceptStandalone(sym string) bool {
-	if !overridePrefixes[sym] && sym != ">" {
-		panic("parser: acceptStandalone(" + sym + "): not a symbol of a simplified direction override")
-	}
-	if t := p.tok(); t.kind != tokSymbol || t.text != sym {
-		return false
-	}
-	p.next()
-	return true
-}
-
 // parseSimplifiedOverrideLeft parses a <simplified override left>: < and a
 // <simplified secondary>.
 func (p *parser) parseSimplifiedOverrideLeft() (*ast.SimplifiedOverrideLeft, error) {

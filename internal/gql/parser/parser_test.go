@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -51,16 +52,26 @@ func TestCursorAcceptAndExpect(t *testing.T) {
 	mustErrorText(t, err, `1:15: syntax error: found end of input, expected A`)
 }
 
+// bracketOpeners and bracketClosers are ISO's bracket tokens, written out
+// here so that bracketTokens is pinned by content: a token dropped from the map
+// goes red in TestNextRefusesBrackets rather than passing over one row fewer
+// (bd gqlc-ie2fj.2.17).
+var (
+	bracketOpeners = []string{"(", "[", "{", "-[", "~[", "<-[", "<~[", "-/", "~/", "<-/", "<~/"}
+	bracketClosers = []string{")", "]", "}", "]-", "]~", "]->", "]~>", "/-", "/~", "/->", "/~>"}
+)
+
 // TestNextRefusesBrackets holds that a bracket is consumed only through
 // openBracket or closeBracket (bd gqlc-ie2fj.2.15): next, and so expectSymbol
 // and acceptSymbol, refuse every bracket token, whatever the lookahead that
-// led there; and < > stay consumable, as comparison operators.
+// led there; and < > / . stay consumable, as operators.
 func TestNextRefusesBrackets(t *testing.T) {
-	openers := map[string]bool{
-		"(": true, "[": true, "{": true, "-[": true, "~[": true, "<-[": true, "<~[": true,
-		"-/": true, "~/": true, "<-/": true, "<~/": true,
+	mustSameElements(t, slices.Concat(bracketOpeners, bracketClosers), slices.Collect(maps.Keys(bracketTokens)), "bracketTokens")
+	openers := map[string]bool{}
+	for _, sym := range bracketOpeners {
+		openers[sym] = true
 	}
-	for sym := range bracketTokens {
+	for _, sym := range slices.Concat(bracketOpeners, bracketClosers) {
 		mustContain(t, symbols, sym, "a bracket the lexer never produces")
 		for name, consume := range map[string]func(p *parser){
 			"next":         func(p *parser) { p.next() },
@@ -82,10 +93,46 @@ func TestNextRefusesBrackets(t *testing.T) {
 		}
 		mustTrue(t, p.atEOF(), "%q consumed", sym)
 	}
-	for _, sym := range []string{"<", ">", "<=", "<>", "/", "-", "~", ","} {
+	for _, sym := range []string{"<", ">", "<=", "<>", "/", ".", "-", "~", ","} {
 		p := mustParser(t, sym)
 		mustEqual(t, sym, p.next().text, "next consumes %q", sym)
 	}
+}
+
+// TestAcceptStandalone pins the decision of bd gqlc-ie2fj.2.16: a < or > that
+// nests nothing, as in a <simplified direction override>, is consumed by
+// parser.go's acceptStandalone, which refuses every bracket token whether or
+// not it is the current token, so the exception is the foundation's and cannot
+// take a bracket past MaxDepth.
+func TestAcceptStandalone(t *testing.T) {
+	for _, sym := range slices.Concat(bracketOpeners, bracketClosers) {
+		p := mustParser(t, sym)
+		mustPanic(t, func() { p.acceptStandalone(sym) }, "%q at itself", sym)
+		p = mustParser(t, "<")
+		mustPanic(t, func() { p.acceptStandalone(sym) }, "%q at another token", sym)
+		mustTrue(t, p.atSymbol("<"), "a refused call consumes nothing")
+	}
+	for _, sym := range []string{"<", ">", "~", "<~", "-"} {
+		p := mustParser(t, sym+" A")
+		mustTrue(t, p.acceptStandalone(sym), "%q", sym)
+		mustFalse(t, p.acceptStandalone(sym), "%q is consumed once", sym)
+		mustEqual(t, 0, p.depth, "%q counts no nesting", sym)
+	}
+}
+
+// TestAscendRefusesUnderflow holds the depth to a floor of 0 (bd
+// gqlc-ie2fj.2.17): giving back a level nothing counted is a programming error,
+// a production closing what it did not open, and would buy nesting past
+// MaxDepth. It panics, at ascend and so at closeBracket.
+func TestAscendRefusesUnderflow(t *testing.T) {
+	p := mustParser(t, ")")
+	mustPanic(t, func() { p.ascend() }, "ascend at depth 0")
+	mustEqual(t, 0, p.depth, "the refused ascend changed nothing")
+	mustPanic(t, func() { mustNoError(t, p.closeBracket(")")) }, "closeBracket at depth 0")
+	p = mustParser(t, "( )")
+	mustNoError(t, p.openBracket("("))
+	mustNoError(t, p.closeBracket(")"))
+	mustEqual(t, 0, p.depth)
 }
 
 func TestUnexpectedAhead(t *testing.T) {
@@ -319,4 +366,14 @@ func TestAcrossAreasProblem(t *testing.T) {
 	mustContain(t, acrossAreasProblem(ok, n, eventual, landed), "want the parse to succeed")
 	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending, want: "Other @1:1"}, n, nil, landed), "want prefix")
 	mustEqual(t, "", acrossAreasProblem(productionCase{pending: row.pending}, n, nil, landed), "no want: success is the result")
+
+	// bd gqlc-ie2fj.2.21: while nothing pending names has landed, the parse
+	// runs only through code that was there when the row was written, so it
+	// must stop at a named stop; reaching the eventual result instead means it
+	// never reached the stub it names, whatever the result.
+	mustContain(t, acrossAreasProblem(ok, n, nil, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(row, nil, eventual, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(at, nil, eventual, absent), "without stopping where pending says")
+	mustContain(t, acrossAreasProblem(productionCase{pending: row.pending}, n, nil, absent), "without stopping where pending says")
+	mustEqual(t, "", acrossAreasProblem(two, n, eventual, only("y prod")), "one of two pending productions landed")
 }

@@ -142,9 +142,18 @@ func checkAcrossAreas(t *testing.T, c productionCase, n ast.Node, err error) {
 // acrossAreasProblem says how the outcome n, err of row c, which has pending
 // stops, fails the row, or "". absent reports whether a production is still
 // absent.
+//
+// A stop is judged by stopProblem. Any other outcome is the row's eventual
+// result, which it may reach only once something pending names has landed:
+// before that, the parse runs only through code that was there when the row
+// was written, so a success or another error means it never reached the stub
+// pending names (bd gqlc-ie2fj.2.21).
 func acrossAreasProblem(c productionCase, n ast.Node, err error, absent func(string) bool) string {
 	if u := (ErrUnimplemented{}); errors.As(err, &u) {
 		return stopProblem(c, u, absent)
+	}
+	if !pendingLanded(c, absent) {
+		return fmt.Sprintf("the parse ended with %v without stopping where pending says, and nothing pending names has landed: it never reaches %q, so pending is wrong (bd gqlc-ie2fj.2.21)", outcome(err), c.pending)
 	}
 	switch {
 	case c.err != "":
@@ -176,15 +185,29 @@ func stopProblem(c productionCase, u ErrUnimplemented, absent func(string) bool)
 	if !absent(u.Production) {
 		return fmt.Sprintf("<%s> is implemented now, so the row must go on past it, not stop with %q", u.Production, u.Error())
 	}
-	if slices.Contains(c.pending, u.Error()) {
+	if slices.Contains(c.pending, u.Error()) || pendingLanded(c, absent) {
 		return ""
 	}
+	return fmt.Sprintf("the parse stopped at %q, which pending does not name, and nothing pending names has landed: name the stop the row reaches today", u.Error())
+}
+
+// pendingLanded reports whether any production row c's pending names has
+// landed.
+func pendingLanded(c productionCase, absent func(string) bool) bool {
 	for _, stop := range c.pending {
 		if p, _ := unimplementedProduction(stop); !absent(p) {
-			return ""
+			return true
 		}
 	}
-	return fmt.Sprintf("the parse stopped at %q, which pending does not name, and nothing pending names has landed: name the stop the row reaches today", u.Error())
+	return false
+}
+
+// outcome renders a parse's error for a message, or says that it succeeded.
+func outcome(err error) string {
+	if err == nil {
+		return "success"
+	}
+	return fmt.Sprintf("%q", err.Error())
 }
 
 // unimplementedProduction returns the production an ErrUnimplemented's text
