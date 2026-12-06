@@ -48,7 +48,14 @@
 // A sealed interface lives in the file of the area that owns its production.
 // An interface that is an alternative of another embeds it. An alternative's
 // marker method lives beside the alternative's type when the two belong to the
-// same area; where the alternative belongs to another area, the marker method
-// lives in the interface's file instead, below its types, so that neither area
-// edits the other's file.
+// same area. Where the alternative belongs to another area, the marker is
+// declared by whichever of the two areas lands first and needs it: the
+// alternative's area beside its own type, so that widen compiles before the
+// interface's area has landed, or the interface's area below the interface's
+// types. Either way neither area edits the other's file, and the marker is
+// declared once: the area that lands second finds it declared and does not
+// declare it again, since a second declaration does not compile (bd
+// gqlc-ie2fj.2.19). Area NEST's <element type specification> is one: NODE and
+// EDGE declare its markers on their own types. TestMarkerPlacement holds every
+// marker to one of the two files.
 package ast
