@@ -141,6 +141,23 @@ func TestBooleanValueExpression(t *testing.T) {
 		{name: "a truth test is not a truth test's operand", src: "a IS TRUE IS FALSE", err: `1:11: syntax error: found "IS", expected end of input`},
 		{name: "NOT does not repeat", src: "NOT NOT a", err: `1:5: syntax error: found "NOT", expected <value expression primary>`},
 		{name: "a truth value is required", src: "a IS MAYBE", err: `1:3: syntax error: found "IS", expected end of input`},
+		{name: "a numeric value function is not a boolean predicand", src: "ABS(a) AND b", err: `1:8: syntax error: found "AND"`},
+		{name: "NOT of a numeric value function", src: "NOT ABS(a)", err: `1:11: syntax error: found end of input`},
+		{name: "a truth test of a numeric value function", src: "ABS(a) IS TRUE", err: `1:8: syntax error: found "IS"`},
+		{name: "a null test of a numeric value function", src: "ABS(a) IS NULL", err: `1:8: syntax error: found "IS"`},
+		{name: "a numeric value function compared", src: "ABS(a) = b", want: `
+			BinaryExpression @1:1
+			  Operator: "="
+			  Left: AbsoluteValueExpression @1:1
+			    Operand: BindingVariableReference @1:5
+			  Right: BindingVariableReference @1:10
+		`},
+		{name: "a parenthesized numeric value function is a primary", src: "(ABS(a)) IS NULL", want: `
+			UnaryExpression @1:10
+			  Operator: "IS NULL"
+			  Operand: AbsoluteValueExpression @1:2
+			    Operand: BindingVariableReference @1:6
+		`},
 		{name: "OR needs a right operand", src: "a OR", err: `1:5: syntax error: found end of input, expected <value expression primary>`},
 	})
 }
@@ -329,6 +346,16 @@ func TestNumericValueExpression(t *testing.T) {
 			    Left: BindingVariableReference @1:2
 			    Right: BindingVariableReference @1:6
 			  Right: BindingVariableReference @1:11
+		`},
+		{name: "signed numeric value functions as factors", src: "-ABS(a) * SQRT(b)", want: `
+			BinaryExpression @1:1
+			  Operator: "*"
+			  Left: UnaryExpression @1:1
+			    Operator: "-"
+			    Operand: AbsoluteValueExpression @1:2
+			      Operand: BindingVariableReference @1:6
+			  Right: SquareRoot @1:11
+			    Operand: BindingVariableReference @1:16
 		`},
 		{name: "a sign does not repeat", src: "- - a", err: `1:3: syntax error: found "-", expected <value expression primary>`},
 		{name: "a comparison is not numeric", src: "a + b = c", err: `1:7: syntax error: found "=", expected end of input`},
@@ -520,6 +547,22 @@ func TestLengthAndCardinality(t *testing.T) {
 			name: "CARDINALITY of BINDING TABLE", src: "CARDINALITY(BINDING TABLE t)", want: "CardinalityExpression @1:1\n  Argument",
 			pending: []string{"1:13: ISO production <binding table reference value expression> is not implemented"},
 		},
+		{name: "CHAR_LENGTH of a concatenation", src: "CHAR_LENGTH(a || b)", want: `
+			CharLengthExpression @1:1
+			  Operand: BinaryExpression @1:13
+			    Operator: "||"
+			    Left: BindingVariableReference @1:13
+			    Right: BindingVariableReference @1:18
+		`},
+		{name: "CHAR_LENGTH of a sum", src: "CHAR_LENGTH(a + b)", err: `1:18: syntax error: found ")"`},
+		{name: "BYTE_LENGTH of a concatenation", src: "BYTE_LENGTH(a || b)", want: `
+			ByteLengthExpression @1:1
+			  Operand: BinaryExpression @1:13
+			    Operator: "||"
+			    Left: BindingVariableReference @1:13
+			    Right: BindingVariableReference @1:18
+		`},
+		{name: "BYTE_LENGTH of a sum", src: "BYTE_LENGTH(a + b)", err: `1:18: syntax error: found ")"`},
 		{name: "CHAR_LENGTH unclosed", src: "CHAR_LENGTH(a", err: `1:14: syntax error: found end of input, expected ")"`},
 	})
 }

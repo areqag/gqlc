@@ -27,15 +27,13 @@ import (
 // bnumPrimaryRules and bnumPostfixRules are the rules area BNUM adds to the
 // engine. Tests run the engine with them alone (withRules).
 var (
-	// The numeric value functions are registered at the default level,
-	// bpPrimary, which makes each a <value expression primary> and so a
-	// <boolean predicand>. ISO makes a <numeric value function> only a
-	// <numeric primary>, so this over-accepts: ABS(a) AND b, NOT ABS(a),
-	// ABS(a) IS TRUE, ABS(a) IS NULL and CARDINALITY(ABS(a)) all parse. The
-	// level that refuses them is area STR's bpValueFunction; registering at
-	// it is bd gqlc-ie2fj.6.22.
+	// The numeric value functions are registered at bpValueFunction: ISO
+	// makes a <numeric value function> a <numeric primary> but not a <value
+	// expression primary>, so not a <boolean predicand> either, and ABS(a)
+	// AND b, NOT ABS(a), ABS(a) IS TRUE and ABS(a) IS NULL are refused.
 	bnumPrimaryRules = []primaryRule{{
 		production: "numeric value function",
+		level:      bpValueFunction,
 		at:         (*parser).atNumericValueFunction,
 		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 			e, err := p.parseNumericValueFunction()
@@ -168,10 +166,10 @@ func (p *parser) parseFactor() (ast.ValueExpression, error) {
 }
 
 // parseNumericPrimary parses a <numeric primary>: a <value expression primary>
-// or a <numeric value function>, which the engine reads as one of the
-// primaries.
+// or a <numeric value function>, which the engine reads as a primary at
+// bpValueFunction.
 func (p *parser) parseNumericPrimary() (ast.ValueExpression, error) {
-	return p.expression(setPrimary)
+	return p.expression(setNumericPrimary)
 }
 
 // trigonometricFunctionNames are the <trigonometric function name>s.
