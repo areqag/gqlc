@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -109,10 +110,17 @@ var nestingSeeds = []string{
 	"CREATE GRAPH TYPE g COPY OF " + strings.Repeat("../", parser.DefaultMaxPathLength-1) + "b",
 }
 
-// outcome is one call's result, compared whole for determinism: the tree as
-// ast.Dump prints it, or the error's text.
+// outcome is one call's result, compared whole for determinism: the tree, by
+// reflect.DeepEqual, or the error's text.
+//
+// The tree is kept, not its ast.Dump. Dump indents every level of nesting, so
+// a left-nested chain of k operators dumps O(k²) bytes: 113 MB at k = 4000,
+// and about 13 GB for the chains that fit under fuzzkit.MaxInput, which hung
+// TestANTLRBlowUpRegressions once area QLIN let its rows parse to the end (bd
+// gqlc-ie2fj.5.6). DeepEqual is linear in the tree. A dump is made only for
+// a failure's message, and cut short there (shortDump).
 type outcome struct {
-	dump  string
+	prog  *gqlast.GQLProgram
 	err   error
 	alloc uint64
 }
@@ -122,17 +130,27 @@ func parse(src string, opts ...parser.Option) outcome {
 	runtime.ReadMemStats(&before)
 	prog, err := parser.ParseProgram([]byte(src), opts...)
 	runtime.ReadMemStats(&after)
-	o := outcome{err: err, alloc: after.TotalAlloc - before.TotalAlloc}
-	if err == nil {
-		if prog == nil {
-			o.dump = "<nil program with no error>"
-		} else {
-			o.dump = gqlast.Dump(prog)
-		}
-	} else if prog != nil {
-		o.dump = "<program with an error>"
+	return outcome{prog: prog, err: err, alloc: after.TotalAlloc - before.TotalAlloc}
+}
+
+// sameTree reports whether two outcomes hold the same tree, or none.
+func sameTree(a, b outcome) bool { return reflect.DeepEqual(a.prog, b.prog) }
+
+// shortDumpLimit is how much of a tree a failure message prints.
+const shortDumpLimit = 2048
+
+// shortDump returns the start of o's tree as ast.Dump prints it, for a
+// failure's message. It dumps the whole tree first, so a failure on a deep
+// chain is slow to report; a passing call never dumps.
+func shortDump(o outcome) string {
+	if o.prog == nil {
+		return "<no program>"
 	}
-	return o
+	d := gqlast.Dump(o.prog)
+	if len(d) > shortDumpLimit {
+		return d[:shortDumpLimit] + fmt.Sprintf("... (%d bytes in all)", len(d))
+	}
+	return d
 }
 
 // checkProgram parses src three times under Guard, twice with the default
@@ -140,7 +158,13 @@ func parse(src string, opts ...parser.Option) outcome {
 // results break, or "".
 func checkProgram(t *testing.T, src string) string {
 	t.Helper()
-	return programViolation(src, func(fn func()) { fuzzkit.Guard(t, fuzzLimit, fn) })
+	return checkProgramWithin(t, src, fuzzLimit)
+}
+
+// checkProgramWithin is checkProgram with limit in place of fuzzLimit.
+func checkProgramWithin(t *testing.T, src string, limit time.Duration) string {
+	t.Helper()
+	return programViolation(src, func(fn func()) { fuzzkit.Guard(t, limit, fn) })
 }
 
 // checkProgramUntimed is checkProgram without Guard: every property but the
@@ -161,9 +185,9 @@ func programViolation(src string, call func(func())) string {
 	if msg := resultViolation(src, first); msg != "" {
 		return msg
 	}
-	if first.dump != second.dump || errText(first.err) != errText(second.err) {
+	if !sameTree(first, second) || errText(first.err) != errText(second.err) {
 		return fmt.Sprintf("property determinism: two calls on one input disagreed: (%q, %q) then (%q, %q)",
-			errText(first.err), first.dump, errText(second.err), second.dump)
+			errText(first.err), shortDump(first), errText(second.err), shortDump(second))
 	}
 	call(func() {
 		wide = parse(src, parser.MaxDepth(2*parser.DefaultMaxDepth), parser.MaxPathLength(2*parser.DefaultMaxPathLength))
@@ -182,12 +206,12 @@ func resultViolation(src string, o outcome) string {
 			o.alloc, len(src), limit)
 	}
 	if o.err == nil {
-		if o.dump == "<nil program with no error>" {
+		if o.prog == nil {
 			return "property program: ParseProgram returned neither a program nor an error"
 		}
 		return ""
 	}
-	if o.dump != "" {
+	if o.prog != nil {
 		return fmt.Sprintf("property nil on error: the call failed with %q and returned a program", o.err)
 	}
 	pos, ok := errorPos(o.err)
@@ -208,9 +232,9 @@ func resultViolation(src string, o outcome) string {
 // recovered from a bound's error and parsed on differently would break this.
 func boundsViolation(def, wide outcome) string {
 	if def.err == nil {
-		if wide.err != nil || wide.dump != def.dump {
+		if wide.err != nil || !sameTree(def, wide) {
 			return fmt.Sprintf("property bounds monotone: the parse succeeded under the default bounds and gave (%q, %q) under wider ones",
-				errText(wide.err), wide.dump)
+				errText(wide.err), shortDump(wide))
 		}
 		return ""
 	}

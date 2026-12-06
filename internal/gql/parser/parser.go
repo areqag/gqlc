@@ -332,7 +332,7 @@ func (p *parser) unexpected(expected ...string) error {
 // alternative it does not parse yet. The production gate reads the names passed
 // here (gate_test.go), so name must be a string literal spelling the production
 // exactly as ISO does.
-func (p *parser) unimplemented(name string) error {
+func (p *parser) unimplemented(name string) error { //nolint:unused // the stub protocol (doc.go): no production is absent once area QLIN lands, and a new one is stubbed with this first
 	return ErrUnimplemented{Production: name, Pos: p.pos()}
 }
 

@@ -1,8 +1,12 @@
 package parser
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
 // Area PROC's tests, and its registration with the ISO production gate
@@ -485,5 +489,228 @@ func TestStatementStart(t *testing.T) {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
 		mustEqual(t, want, p.statementStart(), "%q", src)
+	}
+}
+
+// TestStatementDispatch pins how parseStatement settles the openers that stand
+// in more than one <statement> alternative (bd gqlc-ie2fj.6.18): CALL, a left
+// brace, and the openers a query and a data-modifying statement share. Each
+// row names the alternative read and, in brackets, the statements it read.
+func TestStatementDispatch(t *testing.T) {
+	for _, c := range []struct {
+		src, want string
+		past      int
+	}{
+		// The bead's three rows, as written. Each may stop at another area's
+		// absent stub, but only past column past, where a wrong dispatch fails
+		// (CALL p() read as catalog-modifying fails at RETURN, MATCH (n) read
+		// as a query fails at SET): a stop beyond it shows the dispatch was
+		// right. The whole row must parse once those areas land.
+		{"CALL p() RETURN x", "query[ambient[call]+result]", 10},
+		{"{ INSERT (n) }", "nested data", 0},
+		{"MATCH (n) SET n.x = 1", "data[query primitive]", 11},
+		// CALL: a query with a result, else catalog-modifying when only CALLs
+		// and catalog-modifying statements follow, else data-modifying.
+		{"CALL p() RETURN *", "query[ambient[call]+result]", 0},
+		{"OPTIONAL CALL p() FINISH", "query[ambient[call]+result]", 0},
+		{"CALL p()", "catalog[call]", 0},
+		{"CALL p() CALL q()", "catalog[call call]", 0},
+		{"CALL p() CREATE SCHEMA /s", "catalog[call primitive]", 0},
+		{"CALL p() INSERT (n)", "data[call primitive]", 0},
+		{"CALL p() MATCH (n)", "data[call query]", 0},
+		{"CALL p() RETURN * UNION CALL q() RETURN *", "query[ambient[call]+result union ambient[call]+result]", 0},
+		// A left brace: data-modifying when its body holds a data-modifying
+		// statement, else a query.
+		{"{ MATCH (n) INSERT (m) }", "nested data", 0},
+		{"{ RETURN * NEXT INSERT (n) }", "nested data", 0},
+		{"{ RETURN * }", "query[nested]", 0},
+		{"{ RETURN * } UNION { FINISH }", "query[nested union nested]", 0},
+		// The shared openers: data-modifying when a primitive data-modifying
+		// statement is among them, else a query.
+		{"MATCH (n) INSERT (m)", "data[query primitive]", 0},
+		{"MATCH (n) INSERT (m) RETURN *", "data[query primitive]+result", 0},
+		{"OPTIONAL MATCH (n) INSERT (m)", "data[query primitive]", 0},
+		{"MATCH (n) CALL p()", "data[query call]", 0},
+		{"MATCH (n) CALL p() RETURN *", "query[ambient[query call]+result]", 0},
+		{"MATCH (n) RETURN *", "query[ambient[query]+result]", 0},
+		{"MATCH (n) RETURN * UNION MATCH (m) RETURN *", "query[ambient[query]+result union ambient[query]+result]", 0},
+		// Every opener bd gqlc-ie2fj.6.19 lists, followed by a data-modifying
+		// statement. A past of -1 lets the row stop at any absent stub, where
+		// the parse has not reached INSERT yet; TestStatementDispatchOpeners
+		// shows today that those openers take the same path.
+		{"OPTIONAL MATCH (n) INSERT (m)", "data[query primitive]", 0},
+		{"LET x = 1 INSERT (n)", "data[query primitive]", -1},
+		{"FOR x IN [1] INSERT (n)", "data[query primitive]", -1},
+		{"FILTER true INSERT (n)", "data[query primitive]", -1},
+		{"ORDER BY x INSERT (n)", "data[query primitive]", -1},
+		{"LIMIT 1 INSERT (n)", "data[query primitive]", -1},
+		{"OFFSET 1 INSERT (n)", "data[query primitive]", -1},
+		{"SKIP 1 INSERT (n)", "data[query primitive]", -1},
+		// USE: the same, after the use graph clause.
+		{"USE g INSERT (n)", "focused data[primitive]", 0},
+		{"USE g MATCH (n) INSERT (m)", "focused data[query primitive]", 0},
+		{"USE g MATCH (n) INSERT (m) RETURN *", "focused data[query primitive]+result", 0},
+		{"USE g MATCH (n) CALL p()", "focused data[query call]", 0},
+		{"USE g { INSERT (n) }", "focused nested data", 0},
+		{"USE g MATCH (n) RETURN *", "query[focused parts[query]]", 0},
+		{"USE g CALL p() RETURN *", "query[focused parts[call]]", 0},
+		{"USE g MATCH (n) USE h MATCH (m) RETURN *", "query[focused parts[query][query]]", 0},
+		{"USE g CALL p() USE h MATCH (m) RETURN *", "query[focused parts[call][query]]", 0},
+		{"USE g RETURN *", "query[focused result]", 0},
+		{"USE g { RETURN * }", "query[focused nested]", 0},
+		{"USE g { RETURN * } UNION USE h RETURN *", "query[focused nested union focused result]", 0},
+		{"INSERT (n)", "data[primitive]", 0},
+		{"RETURN *", "query[ambient[]+result]", 0},
+	} {
+		p, err := newParser([]byte(c.src), nil)
+		mustNoError(t, err)
+		stmt, err := p.parseStatement()
+		err = p.finish(err)
+		if err == nil && !p.atEOF() {
+			err = p.unexpected("end of input")
+		}
+		if u := (ErrUnimplemented{}); c.past != 0 && errors.As(err, &u) {
+			mustTrue(t, c.past < 0 || u.Pos.Column > c.past, "%q stopped at <%s> at %s, not past column %d", c.src, u.Production, u.Pos, c.past)
+			in, loadErr := loadGate()
+			mustNoError(t, loadErr)
+			mustTrue(t, readPartition(t)[u.Production] != "PROC", "%q stopped at area PROC's own stub <%s>", c.src, u.Production)
+			mustFalse(t, implemented(in, u.Production), "<%s> has landed, so %q must parse whole, not %q", u.Production, c.src, err)
+			t.Logf("%q: the rest of the check waits for <%s>", c.src, u.Production)
+			continue
+		}
+		mustNoError(t, err, "%q", c.src)
+		mustEqual(t, c.want, describeStatement(stmt), "%q", c.src)
+	}
+	for src, want := range map[string]string{
+		"MATCH (n)":                `1:10: syntax error: found end of input, expected <simple query statement> or <primitive result statement>`,
+		"CALL p() UNION":           `1:10: syntax error: found "UNION", expected end of input`,
+		"MATCH (n) CALL p() UNION": `1:20: syntax error: found "UNION", expected end of input`,
+		"{ INSERT (n) } UNION":     `1:16: syntax error: found "UNION", expected end of input`,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		_, err = p.parseStatement()
+		err = p.finish(err)
+		if err == nil && !p.atEOF() {
+			err = p.unexpected("end of input")
+		}
+		if err == nil || err.Error() != want {
+			t.Errorf("%q: got error %v, want %s", src, err, want)
+		}
+	}
+}
+
+// describeStatement names a statement's alternative and the kinds of the
+// statements it read, for TestStatementDispatch.
+func describeStatement(stmt ast.Statement) string {
+	kinds := func(stmts []string) string { return "[" + strings.Join(stmts, " ") + "]" }
+	accessing := func(s ast.SimpleDataAccessingStatement) string {
+		switch s.(type) {
+		case *ast.CallDataModifyingProcedureStatement, *ast.CallQueryStatement:
+			return "call"
+		case ast.SimpleQueryStatement:
+			return "query"
+		}
+		return "primitive"
+	}
+	switch s := stmt.(type) {
+	case *ast.LinearCatalogModifyingStatement:
+		var got []string
+		for _, c := range s.Statements {
+			if _, ok := c.(*ast.CallCatalogModifyingProcedureStatement); ok {
+				got = append(got, "call")
+			} else {
+				got = append(got, "primitive")
+			}
+		}
+		return "catalog" + kinds(got)
+	case *ast.AmbientLinearDataModifyingStatementBody:
+		var got []string
+		for _, a := range s.Statements.Statements {
+			got = append(got, accessing(a))
+		}
+		if s.Result != nil {
+			return "data" + kinds(got) + "+result"
+		}
+		return "data" + kinds(got)
+	case *ast.NestedDataModifyingProcedureSpecification:
+		return "nested data"
+	case *ast.FocusedLinearDataModifyingStatementBody:
+		var got []string
+		for _, a := range s.Statements.Statements {
+			got = append(got, accessing(a))
+		}
+		if s.Result != nil {
+			return "focused data" + kinds(got) + "+result"
+		}
+		return "focused data" + kinds(got)
+	case *ast.FocusedNestedDataModifyingProcedureSpecification:
+		return "focused nested data"
+	case *ast.CompositeQueryStatement:
+		return "query" + kinds(queryParts(s.Expression, accessing, kinds))
+	}
+	return fmt.Sprintf("%T", stmt)
+}
+
+// queryParts names the primaries of a composite query expression in order,
+// with "union" between them, for describeStatement.
+func queryParts(e *ast.CompositeQueryExpression, accessing func(ast.SimpleDataAccessingStatement) string, kinds func([]string) string) []string {
+	var parts []string
+	if e.Left != nil {
+		parts = append(queryParts(e.Left, accessing, kinds), "union")
+	}
+	switch q := e.Primary.(type) {
+	case *ast.NestedQuerySpecification:
+		return append(parts, "nested")
+	case *ast.AmbientLinearQueryAndPrimitiveResult:
+		var got []string
+		if q.Statement != nil {
+			for _, a := range q.Statement.Statements {
+				got = append(got, accessing(a))
+			}
+		}
+		return append(parts, "ambient"+kinds(got)+"+result")
+	case *ast.FocusedNestedQuerySpecification:
+		return append(parts, "focused nested")
+	case *ast.FocusedPrimitiveResultStatement:
+		return append(parts, "focused result")
+	case *ast.FocusedLinearQueryStatementParts:
+		part := "focused parts"
+		for _, p := range q.Parts {
+			part += kinds(statementKinds(p.Statement, accessing))
+		}
+		return append(parts, part+kinds(statementKinds(q.Last.Statement, accessing)))
+	}
+	return append(parts, fmt.Sprintf("%T", e.Primary))
+}
+
+// statementKinds names the kinds of a simple linear query statement's
+// statements, for queryParts.
+func statementKinds(s *ast.SimpleLinearQueryStatement, accessing func(ast.SimpleDataAccessingStatement) string) []string {
+	var got []string
+	for _, a := range s.Statements {
+		got = append(got, accessing(a))
+	}
+	return got
+}
+
+// TestStatementDispatchOpeners pins that every opener of a simple
+// data-accessing statement, the ones bd gqlc-ie2fj.6.19 lists included, sends
+// a statement to dataAccessingStatement, which reads the shared prefix before
+// it decides, and that USE and a left brace are read once too.
+func TestStatementDispatchOpeners(t *testing.T) {
+	for _, src := range []string{
+		"MATCH", "OPTIONAL MATCH", "OPTIONAL {", "OPTIONAL (", "OPTIONAL CALL", "CALL",
+		"LET", "FOR", "FILTER", "ORDER", "LIMIT", "OFFSET", "SKIP",
+		"INSERT", "SET", "REMOVE", "DELETE", "DETACH", "NODETACH",
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustTrue(t, p.atSimpleDataAccessing(), "%q does not open a simple data-accessing statement", src)
+	}
+	for _, src := range []string{"USE", "{", "RETURN", "FINISH", "SELECT", "CREATE", "DROP"} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustFalse(t, p.atSimpleDataAccessing(), "%q opens a simple data-accessing statement", src)
 	}
 }

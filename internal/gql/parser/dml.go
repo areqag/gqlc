@@ -99,7 +99,19 @@ func (p *parser) parseFocusedLinearDataModifyingStatementBody() (*ast.FocusedLin
 // focusedBodyAfter reads the rest of a <focused linear data-modifying statement
 // body> that opened at pos with use.
 func (p *parser) focusedBodyAfter(pos ast.Pos, use *ast.UseGraphClause) (*ast.FocusedLinearDataModifyingStatementBody, error) {
-	stmts, result, err := p.statementsAndResult()
+	stmts, err := p.parseSimpleLinearDataAccessingStatement()
+	if err != nil {
+		return nil, err
+	}
+	return p.focusedBodyAfterStatements(pos, use, stmts)
+}
+
+// focusedBodyAfterStatements finishes a <focused linear data-modifying
+// statement body> at pos whose <use graph clause> and <simple linear
+// data-accessing statement> have been read. Area PROC calls it (bd
+// gqlc-ie2fj.6.18).
+func (p *parser) focusedBodyAfterStatements(pos ast.Pos, use *ast.UseGraphClause, stmts *ast.SimpleLinearDataAccessingStatement) (*ast.FocusedLinearDataModifyingStatementBody, error) {
+	result, err := p.primitiveResultIfAny()
 	if err != nil {
 		return nil, err
 	}
@@ -155,14 +167,31 @@ func (p *parser) statementsAndResult() (*ast.SimpleLinearDataAccessingStatement,
 	if err != nil {
 		return nil, nil, err
 	}
-	if !p.atKeyword("RETURN") && !p.atKeyword("FINISH") {
-		return stmts, nil, nil
-	}
-	result, err := p.parsePrimitiveResultStatement()
+	result, err := p.primitiveResultIfAny()
 	if err != nil {
 		return nil, nil, err
 	}
 	return stmts, result, nil
+}
+
+// primitiveResultIfAny reads a <primitive result statement> when RETURN or
+// FINISH opens one, and returns nil otherwise.
+func (p *parser) primitiveResultIfAny() (ast.PrimitiveResultStatement, error) {
+	if !p.atKeyword("RETURN") && !p.atKeyword("FINISH") {
+		return nil, nil
+	}
+	return p.parsePrimitiveResultStatement()
+}
+
+// ambientLinearDataModifyingBodyAfter finishes an <ambient linear
+// data-modifying statement body> whose <simple linear data-accessing
+// statement> has been read. Area PROC calls it (bd gqlc-ie2fj.6.18).
+func (p *parser) ambientLinearDataModifyingBodyAfter(stmts *ast.SimpleLinearDataAccessingStatement) (*ast.AmbientLinearDataModifyingStatementBody, error) {
+	result, err := p.primitiveResultIfAny()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.AmbientLinearDataModifyingStatementBody{Pos: stmts.Pos, Statements: stmts, Result: result}, nil
 }
 
 // parseSimpleLinearDataAccessingStatement parses a <simple linear

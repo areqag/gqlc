@@ -82,9 +82,19 @@ var blowUps = []blowUp{
 	{"gqlc-jjot2.43", "deep nesting (Cypher)", nest("RETURN ", "{a: [", "1", "]}", "")},
 }
 
+// blowUpLimit is how long one ParseProgram of a blow-up row may take. It is
+// fuzzLimit five times over because, measured 2026-12-06 once area QLIN let
+// six rows parse all 256 KiB, one such parse took 0.13 to 0.53 s alone and
+// over 2 s in the package's run at load ~23 (bd gqlc-ie2fj.5.6): a whole parse
+// at the cap cannot hold fuzzLimit without flaking (review of PR #3257, round
+// 2). The
+// blow-ups these rows pin were exponential, so they would pass any limit a
+// linear parse cannot reach; linear time itself is TestParseTimeIsLinear's.
+const blowUpLimit = 5 * fuzzLimit
+
 // TestANTLRBlowUpRegressions runs every blow-up shape at fuzzkit.MaxInput, the
 // largest input a fuzz target examines, against FuzzParseProgram's properties:
-// no panic, within fuzzLimit, within the memory bound, a nil program with an
+// no panic, within blowUpLimit, within the memory bound, a nil program with an
 // error of a declared class at a position in the source, determinism, and
 // bounds that only cut a parse short.
 func TestANTLRBlowUpRegressions(t *testing.T) {
@@ -94,7 +104,7 @@ func TestANTLRBlowUpRegressions(t *testing.T) {
 			if len(src) > fuzzkit.MaxInput || len(src) < fuzzkit.MaxInput*7/8 {
 				t.Fatalf("the shape built %d bytes, not just under the %d-byte cap", len(src), fuzzkit.MaxInput)
 			}
-			if msg := checkProgram(t, src); msg != "" {
+			if msg := checkProgramWithin(t, src, blowUpLimit); msg != "" {
 				t.Fatal(msg)
 			}
 		})
@@ -107,9 +117,11 @@ func TestANTLRBlowUpRegressions(t *testing.T) {
 // alone and over a second under load, too close to Guard's 2 s for a one-shot
 // test. Their time is TestParseTimeIsLinear's. They are the inputs
 // that parse to the end at the cap, so they are the ones the memory bound
-// reaches: a blow-up row stops at a stub, a lexical error or a bound within
-// its first KiB, and a seed file is swamped by allocSlack (review of PR #3257,
-// where 2 KiB more per token passed every other test). Each is checked to
+// reaches. Most blow-up rows stop at a lexical error or a bound within their
+// first KiB; measured 2026-12-06 once area QLIN landed, six parse to the end and
+// reach the bound under TestANTLRBlowUpRegressions (bd gqlc-ie2fj.5.6). A
+// seed file is swamped by allocSlack (review of PR #3257, where 2 KiB more
+// per token passed every other test). Each is checked to
 // parse first, or it would hold the properties over an early stop. Under
 // -short it is skipped: it parses about 6 MB.
 func TestLongProgramsHoldTheProperties(t *testing.T) {

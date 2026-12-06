@@ -61,7 +61,11 @@ func TestPathRunBound(t *testing.T) {
 			require.NotErrorIs(t, err, gql.ErrPathTooLong)
 		})
 		t.Run(c.name+"/past the limit", func(t *testing.T) {
-			if c.name == "divisions" || c.name == "climb" {
+			// A property chain's periods are separators to the pre-scan, but
+			// to the ISO parser the chain is a value expression, not a path:
+			// once area QLIN parses MATCH, it reads to the end, and the
+			// lowering refuses the query statement instead (bd gqlc-ie2fj.6.5).
+			if c.name == "divisions" || c.name == "climb" || c.name == "property chain" {
 				antlrOnly(t, "the path-run pre-scan, which counts separators no path production reads")
 			}
 			s, err := gql.New().Parse(strings.NewReader(c.src(gql.MaxPathRun + 1)))
