@@ -6,10 +6,13 @@
 # recorded run, with every row's diff, is
 # docs/mutation/fuzz-liveness-FuzzParseProgram.md.
 #
-# R2's condition, a regular identifier containing "qz", is one no committed
-# seed meets (no seed file holds the two letters together, read 2026-12-06;
-# the driver re-checks on the mutant before it fuzzes) and one a single changed
-# byte of a seed identifier does, such as tzu9r to qzu9r.
+# R2's condition, a regular identifier containing J, is one no seed meets (of
+# the 4979 regular identifiers the lexer reads in the seed files, read
+# 2026-12-06, none holds a J, and the seeds built in fuzz_test.go and
+# blowup_test.go hold none; the driver re-checks on the mutant before it
+# fuzzes) and one a single changed byte of any seed identifier does. A first
+# condition, "qz", needed one particular byte at one particular place and was
+# killed in 79 s once and survived 2m once (two runs, 2026-12-06).
 set -euo pipefail
 
 # SC1091: `just lint-hooks` runs shellcheck without -x, so it cannot follow the
@@ -24,7 +27,7 @@ seeds="go test -count=1 -run '^FuzzParseProgram\$' ./internal/gql/parser"
 # shellcheck disable=SC2016
 fuzz='just fuzz FuzzParseProgram "$LIVENESS_BUDGET"'
 # The site R2, R3 and R3b plant on: every regular identifier the parse reads.
-ident='s/^\treturn \&ast\.Identifier{Pos: t\.pos, Name: t\.text, Form: ast\.RegularIdentifier}, nil$/\tif strings.Contains(t.text, "qz") {\n\t\tPLANT\n\t}\n&/'
+ident='s/^\treturn \&ast\.Identifier{Pos: t\.pos, Name: t\.text, Form: ast\.RegularIdentifier}, nil$/\tif strings.Contains(t.text, "J") {\n\t\tPLANT\n\t}\n&/'
 strings='s/^\t"github\.com\/chibidi-io\/gqlc\/internal\/gql\/ast"$/\t"strings"\n\n&/'
 stringsTime='s/^\t"github\.com\/chibidi-io\/gqlc\/internal\/gql\/ast"$/\t"strings"\n\t"time"\n\n&/'
 
