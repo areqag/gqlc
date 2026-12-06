@@ -239,6 +239,12 @@ func TestParseSelectStatement(t *testing.T) {
 			pending: []string{qresStop("1:15", "graph expression"), qresStop("1:17", "match statement"), qresStop("1:27", "limit clause")},
 			err:     `1:35: syntax error: found "WHERE", expected end of input`,
 		},
+		{
+			// m is a yield item: WHERE follows it, which no graph expression
+			// does before its match statement.
+			name: "yield items go on", src: "SELECT * FROM g MATCH (n) YIELD n, m WHERE m.x = 1",
+			pending: []string{qresStop("1:17", "match statement")},
+		},
 		{name: "where needs from", src: "SELECT * WHERE a", err: `1:10: syntax error: found "WHERE", expected end of input`},
 		{name: "having needs from", src: "SELECT * HAVING a", err: `1:10: syntax error: found "HAVING", expected end of input`},
 		{name: "no items", src: "SELECT", pending: []string{qresStop("1:7", "aggregating value expression")}, errAt: "1:7"},
@@ -308,6 +314,60 @@ func TestParseSelectStatementBody(t *testing.T) {
 				  Matches: SelectGraphMatchList @1:6
 				    Matches: [2]
 				      [0] SelectGraphMatch @1:6`,
+		},
+		{
+			name: "three graph matches", src: "FROM g MATCH (n), h MATCH (m), k MATCH (o)",
+			pending: []string{qresStop("1:8", "match statement")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6
+				    Matches: [3]`,
+		},
+		{
+			// A record constructor opens with { and a field name and a colon,
+			// which no query specification does: the graph expression reads it.
+			name: "record graph", src: "FROM {a: 1} MATCH (n)",
+			pending: []string{qresStop("1:6", "object expression primary")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6
+				    Matches: [1]`,
+		},
+		{
+			name: "empty record graph", src: "FROM {} MATCH (n)",
+			pending: []string{qresStop("1:6", "object expression primary")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6`,
+		},
+		{
+			// The comma after the yield item n opens the next select graph
+			// match: h is a graph expression, since MATCH follows it.
+			name: "yield comma opens a match", src: "FROM g MATCH (n) YIELD n, h MATCH (m)",
+			pending: []string{qresStop("1:8", "match statement")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6
+				    Matches: [2]`,
+		},
+		{
+			name: "yield comma opens a match on a parent", src: "FROM g MATCH (n) YIELD n, s.h OPTIONAL MATCH (m)",
+			pending: []string{qresStop("1:8", "match statement")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6
+				    Matches: [2]`,
+		},
+		{
+			// (h) is a node pattern and a parenthesized graph expression: the
+			// second match is a select graph match, so PAT's path pattern list
+			// stops before it (bd gqlc-ie2fj.6.7.1).
+			name: "path comma opens a match", src: "FROM g MATCH (n), (h) MATCH (m)",
+			pending: []string{qresStop("1:8", "match statement")},
+			want: `
+				SelectStatementBody @1:1
+				  Matches: SelectGraphMatchList @1:6
+				    Matches: [2]`,
 		},
 		{
 			// A query specification is not a select graph match, so it takes
@@ -559,4 +619,62 @@ func TestQRESBrackets(t *testing.T) {
 	_, err = p.parseVariableScopeClause()
 	mustNoError(t, err)
 	mustEqual(t, 0, p.depth)
+}
+
+// TestQRESYieldItemAfterComma pins the third choice of qres.go's file comment:
+// directly inside a select graph match, a comma after a yield item opens the
+// next select graph match when what follows it is not a lone identifier.
+func TestQRESYieldItemAfterComma(t *testing.T) {
+	cases := []struct {
+		src           string
+		selectMatch   bool
+		bracketsAbove int
+		want          bool
+	}{
+		{src: ", m", selectMatch: true, want: true},
+		{src: ", m WHERE", selectMatch: true, want: true},
+		{src: ", `m`", selectMatch: true, want: true},
+		{src: ", h MATCH", selectMatch: true, want: false},
+		{src: ", h OPTIONAL", selectMatch: true, want: false},
+		{src: ", s.h MATCH", selectMatch: true, want: false},
+		{src: ", (h) MATCH", selectMatch: true, want: false},
+		{src: ", /g MATCH", selectMatch: true, want: false},
+		{src: ", CURRENT_GRAPH MATCH", selectMatch: true, want: false},
+		// Outside a select graph match, a match statement may follow a yield
+		// list with no comma, so the comma always goes on to an item.
+		{src: ", h MATCH", want: true},
+		// Inside a bracket the select graph match opened, as in an OPTIONAL
+		// { ... } block, the same holds.
+		{src: ", h MATCH", selectMatch: true, bracketsAbove: 1, want: true},
+	}
+	for _, c := range cases {
+		p, err := newParser([]byte(c.src), nil)
+		mustNoError(t, err)
+		if c.selectMatch {
+			p.selectMatchDepth = p.depth + 1
+		}
+		p.depth += c.bracketsAbove
+		mustEqual(t, c.want, p.yieldItemAfterComma(), "%q, select match %v, brackets above %d", c.src, c.selectMatch, c.bracketsAbove)
+	}
+}
+
+// TestQRESAtNestedQuerySpecification pins the second choice of qres.go's file
+// comment: after FROM, { opens a nested query specification unless } or a
+// field name and a colon follow it.
+func TestQRESAtNestedQuerySpecification(t *testing.T) {
+	for src, want := range map[string]bool{
+		"{ RETURN * }":   true,
+		"{ MATCH (n) }":  true,
+		"{ AT /s RETURN": true,
+		"{ x }":          true,
+		"{ }":            false,
+		"{a: 1}":         false,
+		"{ `a b` : 1 }":  false,
+		"RECORD {a: 1}":  false,
+		"g { RETURN * }": false,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.atNestedQuerySpecification(), "%q", src)
+	}
 }

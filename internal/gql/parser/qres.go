@@ -10,17 +10,31 @@ import (
 // and AT clauses, and the graph pattern binding table. Area QRES owns this file
 // (doc.go).
 //
-// Two of ISO's choices here cannot be made by syntax, and the parser decides
-// them as follows:
+// Three places where ISO's BNF allows two readings, and how the parser
+// chooses:
 //
 //   - A <graph pattern yield item> is an <element variable reference> or a
 //     <path variable reference>, and both are a <binding variable reference>.
-//     The parser reads every item as an element variable reference; which kind
-//     of variable it names is for whoever resolves the name.
-//   - After FROM, a { opens a <nested query specification>, the first
-//     alternative of <select query specification>. A <graph expression> that
-//     opens with {, a record constructor, is not a graph, so this refuses
-//     nothing a graph could be.
+//     Only the variable's declared type tells them apart, so the parser reads
+//     every item as an element variable reference; which kind of variable it
+//     names is for whoever resolves the name.
+//   - After FROM, a { may open a <nested query specification> or a <graph
+//     expression> that is a <record constructor>. A <query specification>
+//     never opens with } or with a <field name> and a colon, so { } and
+//     { name : open the graph expression, and any other { the nested query
+//     specification (atNestedQuerySpecification).
+//   - A <select graph match> may end in a <graph pattern yield clause>, whose
+//     item list and the <select graph match list> both continue on a comma.
+//     A yield item is one identifier, and a graph expression that opens with
+//     one goes on with a period, or ends where a <match statement> opens with
+//     MATCH or OPTIONAL. So at the depth of a select graph match, a comma
+//     continues the yield list only when an identifier follows it that none
+//     of those follows; elsewhere, a match statement may follow a yield list
+//     with no comma between, so a comma always continues the list
+//     (yieldItemAfterComma). The same comma is shared with PAT's <path pattern
+//     list>, as in FROM g MATCH (n), (h) MATCH (m): the second match is a
+//     select graph match, and PAT's list must stop before it (bd
+//     gqlc-ie2fj.6.7.1).
 
 // parseAtSchemaClause parses an <at schema clause>: AT and a schema reference.
 func (p *parser) parseAtSchemaClause() (*ast.AtSchemaClause, error) {
@@ -299,8 +313,8 @@ func (p *parser) parseHavingClause() (*ast.HavingClause, error) {
 // parseSelectStatementBody parses a <select statement body>: FROM and a select
 // graph match list or a select query specification.
 //
-// A { after FROM opens a nested query specification (the file comment says
-// why). Otherwise both alternatives open with a graph expression, and what
+// A { that atNestedQuerySpecification accepts opens a nested query
+// specification (the file comment says why). Otherwise both alternatives open with a graph expression, and what
 // follows it tells them apart: a { continues a select query specification,
 // anything else a select graph match. So the graph expression is read once,
 // here, and handed to the alternative it turns out to open.
@@ -310,7 +324,7 @@ func (p *parser) parseSelectStatementBody() (*ast.SelectStatementBody, error) {
 		return nil, err
 	}
 	body := &ast.SelectStatementBody{Pos: t.pos}
-	if p.atSymbol("{") {
+	if p.atNestedQuerySpecification() {
 		body.Query, err = p.parseSelectQuerySpecification()
 		if err != nil {
 			return nil, err
@@ -377,8 +391,15 @@ func (p *parser) parseSelectGraphMatch() (*ast.SelectGraphMatch, error) {
 
 // selectGraphMatchAfter parses the rest of a <select graph match> at pos whose
 // graph expression g has been read: its match statement.
+//
+// While it reads the match statement it records its depth, so that a graph
+// pattern yield list at that depth leaves a comma that opens the next select
+// graph match alone (yieldItemAfterComma).
 func (p *parser) selectGraphMatchAfter(pos ast.Pos, g ast.GraphExpression) (*ast.SelectGraphMatch, error) {
+	saved := p.selectMatchDepth
+	p.selectMatchDepth = p.depth + 1
 	m, err := p.parseMatchStatement()
+	p.selectMatchDepth = saved
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +409,7 @@ func (p *parser) selectGraphMatchAfter(pos ast.Pos, g ast.GraphExpression) (*ast
 // parseSelectQuerySpecification parses a <select query specification>: a
 // nested query specification, with or without a graph expression before it.
 func (p *parser) parseSelectQuerySpecification() (ast.SelectQuerySpecification, error) {
-	if p.atSymbol("{") {
+	if p.atNestedQuerySpecification() {
 		return widen[ast.SelectQuerySpecification](p.parseNestedQuerySpecification())
 	}
 	pos := p.pos()
@@ -401,6 +422,23 @@ func (p *parser) parseSelectQuerySpecification() (ast.SelectQuerySpecification, 
 		return nil, err
 	}
 	return &ast.GraphQuerySpecification{Pos: pos, Graph: g, Query: q}, nil
+}
+
+// atNestedQuerySpecification reports whether the current token opens a
+// <nested query specification> where a <graph expression> could also open: a
+// { that is not followed by } or by a field name and a colon, which open a
+// record constructor.
+func (p *parser) atNestedQuerySpecification() bool {
+	if !p.atSymbol("{") || p.peekSymbol(1, "}") {
+		return false
+	}
+	return !isIdentifierToken(p.peek(1)) || !p.peekSymbol(2, ":")
+}
+
+// isIdentifierToken reports whether t is an <identifier>, as atIdentifier does
+// for the current token.
+func isIdentifierToken(t token) bool {
+	return t.kind == tokDelimited || (t.kind == tokWord && !isReserved(t.text))
 }
 
 // parseCallProcedureStatement parses a <call procedure statement>: an optional
@@ -577,10 +615,26 @@ func (p *parser) parseGraphPatternYieldItemList() (*ast.GraphPatternYieldItemLis
 			return nil, err
 		}
 		list.Items = append(list.Items, item)
-		if !p.acceptSymbol(",") {
+		if !p.atSymbol(",") || !p.yieldItemAfterComma() {
 			return list, nil
 		}
+		p.next()
 	}
+}
+
+// yieldItemAfterComma reports whether the comma at the current token goes on
+// to another <graph pattern yield item>. Directly inside a <select graph
+// match> it may instead open the next one: there, it goes on to an item only
+// when an identifier follows it and no period, MATCH or OPTIONAL follows that
+// (the file comment says why).
+func (p *parser) yieldItemAfterComma() bool {
+	if p.selectMatchDepth != p.depth+1 {
+		return true
+	}
+	if !isIdentifierToken(p.peek(1)) {
+		return false
+	}
+	return !p.peekSymbol(2, ".") && !p.peekKeyword(2, "MATCH") && !p.peekKeyword(2, "OPTIONAL")
 }
 
 // parseGraphPatternYieldItem parses a <graph pattern yield item>. Its two
