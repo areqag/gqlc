@@ -3,18 +3,18 @@ package ast
 // Area EDGE, bead gqlc-ie2fj.2.5: <edge type specification> and the productions
 // under it (ISO/IEC 39075 18.3).
 //
-// Productions that only wrap another add no node: <edge type label set> is its
-// LabelSetPhrase, <edge type property types> its PropertyTypesSpecification,
-// and <source node type alias> and <destination node type alias> are the
-// Identifier they wrap.
+// <source node type alias> and <destination node type alias> are wrappers
+// around a <regular identifier>, so they have no node of their own: they are
+// the Identifier, as the name wrappers are (base.go).
 //
-// Choices are sealed interfaces, shaped as area NODE's mirror productions in
-// 18.2 are. <edge type filler> is an EdgeTypeKeyedFiller or an
-// EdgeTypeImpliedContent, as <node type filler> is. A node type reference is a
-// NodeTypeReferenceAlias or a NodeTypeReferenceFiller, so no tree holds both an
-// alias and a filler. <edge type implied content> and <edge type phrase
-// filler> are structs at least one of whose fields is set, as their 18.2
-// mirrors are: their alternatives are one sequence with each part optional.
+// Every choice is a sealed interface, and the filler productions are shaped as
+// their 18.2 mirrors in node.go are. An alternative ISO does not name is named
+// after its production and what it opens with, as area NODE names
+// NodeTypeFillerKeyLabelSet: EdgeTypePhraseFillerName,
+// EdgeTypeFillerKeyLabelSet, EdgeTypeImpliedContentLabelSet, and
+// NodeTypeReferenceAlias and NodeTypeReferenceFiller, the two alternatives
+// that <source node type reference> and <destination node type reference>
+// share.
 
 // EdgeSynonym is an <edge synonym>: EDGE, or RELATIONSHIP when Relationship is
 // set.
@@ -150,32 +150,40 @@ type EdgeTypePhrase struct {
 	Kind      *EdgeKind
 	Synonym   *EdgeSynonym
 	Type      bool
-	Filler    *EdgeTypePhraseFiller
+	Filler    EdgeTypePhraseFiller
 	Endpoints *EndpointPairPhrase
 }
 
-// EdgeTypePhraseFiller is an <edge type phrase filler>: an <edge type name>
-// with an optional filler, or a filler alone. At least one of Name and Filler
-// is set.
-type EdgeTypePhraseFiller struct {
+// EdgeTypePhraseFiller is an <edge type phrase filler>: an
+// EdgeTypePhraseFillerName, its first alternative, or an EdgeTypeFiller, its
+// second.
+type EdgeTypePhraseFiller interface {
+	Node
+	isEdgeTypePhraseFiller()
+}
+
+// EdgeTypePhraseFillerName is the first alternative of <edge type phrase
+// filler>: an edge type name and an optional filler.
+type EdgeTypePhraseFillerName struct {
 	Pos
 	Name   *Identifier
 	Filler EdgeTypeFiller
 }
 
-// EdgeTypeFiller is an <edge type filler>: an EdgeTypeKeyedFiller, its first
-// alternative, or an EdgeTypeImpliedContent, its second.
+// EdgeTypeFiller is an <edge type filler>: an EdgeTypeFillerKeyLabelSet, its
+// first alternative, or an EdgeTypeImpliedContent, its second. It is also the
+// second alternative of <edge type phrase filler>.
 type EdgeTypeFiller interface {
-	Node
+	EdgeTypePhraseFiller
 	isEdgeTypeFiller()
 }
 
-// EdgeTypeKeyedFiller is the first alternative of <edge type filler>, which ISO
-// does not name: an <edge type key label set> and optional implied content.
-type EdgeTypeKeyedFiller struct {
+// EdgeTypeFillerKeyLabelSet is the first alternative of <edge type filler>: an
+// edge type key label set and optional implied content.
+type EdgeTypeFillerKeyLabelSet struct {
 	Pos
 	Key            *EdgeTypeKeyLabelSet
-	ImpliedContent *EdgeTypeImpliedContent
+	ImpliedContent EdgeTypeImpliedContent
 }
 
 // EdgeTypeKeyLabelSet is an <edge type key label set>: an optional <label set
@@ -186,14 +194,34 @@ type EdgeTypeKeyLabelSet struct {
 	Implies  *Implies
 }
 
-// EdgeTypeImpliedContent is an <edge type implied content>: an <edge type label
-// set>, an <edge type property types>, or the label set and then the property
-// types. ISO spells those as three alternatives; the node is one struct, at
-// least one of whose fields is set.
-type EdgeTypeImpliedContent struct {
+// EdgeTypeImpliedContent is an <edge type implied content>: an
+// EdgeTypeLabelSet, an EdgeTypePropertyTypes, or an
+// EdgeTypeImpliedContentLabelSet, which is the first then the second. It is
+// also the second alternative of <edge type filler>.
+type EdgeTypeImpliedContent interface {
+	EdgeTypeFiller
+	isEdgeTypeImpliedContent()
+}
+
+// EdgeTypeLabelSet is an <edge type label set>: a label set phrase.
+type EdgeTypeLabelSet struct {
 	Pos
-	LabelSet      LabelSetPhrase
+	LabelSet LabelSetPhrase
+}
+
+// EdgeTypePropertyTypes is an <edge type property types>: a property types
+// specification.
+type EdgeTypePropertyTypes struct {
+	Pos
 	PropertyTypes *PropertyTypesSpecification
+}
+
+// EdgeTypeImpliedContentLabelSet is the third alternative of <edge type implied
+// content>: an edge type label set, then edge type property types.
+type EdgeTypeImpliedContentLabelSet struct {
+	Pos
+	LabelSet      *EdgeTypeLabelSet
+	PropertyTypes *EdgeTypePropertyTypes
 }
 
 // EndpointPairPhrase is an <endpoint pair phrase>: CONNECTING and an
@@ -277,8 +305,18 @@ func (*NodeTypeReferenceFiller) isSourceNodeTypeReference()      {}
 func (*NodeTypeReferenceAlias) isDestinationNodeTypeReference()  {}
 func (*NodeTypeReferenceFiller) isDestinationNodeTypeReference() {}
 
-func (*EdgeTypeKeyedFiller) isEdgeTypeFiller()    {}
-func (*EdgeTypeImpliedContent) isEdgeTypeFiller() {}
+func (*EdgeTypePhraseFillerName) isEdgeTypePhraseFiller()         {}
+func (*EdgeTypeFillerKeyLabelSet) isEdgeTypePhraseFiller()        {}
+func (*EdgeTypeFillerKeyLabelSet) isEdgeTypeFiller()              {}
+func (*EdgeTypeLabelSet) isEdgeTypePhraseFiller()                 {}
+func (*EdgeTypeLabelSet) isEdgeTypeFiller()                       {}
+func (*EdgeTypeLabelSet) isEdgeTypeImpliedContent()               {}
+func (*EdgeTypePropertyTypes) isEdgeTypePhraseFiller()            {}
+func (*EdgeTypePropertyTypes) isEdgeTypeFiller()                  {}
+func (*EdgeTypePropertyTypes) isEdgeTypeImpliedContent()          {}
+func (*EdgeTypeImpliedContentLabelSet) isEdgeTypePhraseFiller()   {}
+func (*EdgeTypeImpliedContentLabelSet) isEdgeTypeFiller()         {}
+func (*EdgeTypeImpliedContentLabelSet) isEdgeTypeImpliedContent() {}
 
 func (*EndpointPairPointingRight) isEndpointPair()         {}
 func (*EndpointPairPointingLeft) isEndpointPair()          {}

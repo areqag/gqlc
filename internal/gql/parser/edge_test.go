@@ -32,7 +32,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:4
-			      Filler: EdgeTypeKeyedFiller @1:6
+			      Filler: EdgeTypeFillerKeyLabelSet @1:6
 			        Key: EdgeTypeKeyLabelSet @1:6
 			          Implies: Implies @1:6
 			    Destination: NodeTypeReferenceAlias @1:11
@@ -54,7 +54,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:25
-			      Filler: EdgeTypeKeyedFiller @1:27
+			      Filler: EdgeTypeFillerKeyLabelSet @1:27
 			        Key: EdgeTypeKeyLabelSet @1:27
 			          Implies: Implies @1:27
 			    Destination: NodeTypeReferenceAlias @1:32
@@ -72,7 +72,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			  Endpoints: EdgeTypePatternUndirected @1:18
 			    Source: NodeTypeReferenceFiller @1:18
 			    Arc: ArcTypeUndirected @1:20
-			      Filler: EdgeTypeKeyedFiller @1:22
+			      Filler: EdgeTypeFillerKeyLabelSet @1:22
 			        Key: EdgeTypeKeyLabelSet @1:22
 			          Implies: Implies @1:22
 			    Destination: NodeTypeReferenceFiller @1:26
@@ -82,7 +82,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			  Kind: EdgeKind @1:1
 			    Undirected: true
 			  Synonym: EdgeSynonym @1:12
-			  Filler: EdgeTypePhraseFiller @1:17
+			  Filler: EdgeTypePhraseFillerName @1:17
 			    Name: Identifier @1:17
 			      Name: "e"
 			      Form: regular
@@ -110,7 +110,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:14
-			      Filler: EdgeTypeKeyedFiller @1:16
+			      Filler: EdgeTypeFillerKeyLabelSet @1:16
 			        Key: EdgeTypeKeyLabelSet @1:16
 			          Implies: Implies @1:16
 			    Destination: NodeTypeReferenceAlias @1:21
@@ -129,7 +129,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			  Endpoints: EdgeTypePatternPointingRight @1:25
 			    Source: NodeTypeReferenceFiller @1:25
 			    Arc: ArcTypePointingRight @1:27
-			      Filler: EdgeTypeKeyedFiller @1:29
+			      Filler: EdgeTypeFillerKeyLabelSet @1:29
 			        Key: EdgeTypeKeyLabelSet @1:29
 			          Implies: Implies @1:29
 			    Destination: NodeTypeReferenceFiller @1:34
@@ -138,7 +138,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "TYPE"
 			      Form: regular
@@ -157,7 +157,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
 			  Type: true
-			  Filler: EdgeTypePhraseFiller @1:20
+			  Filler: EdgeTypePhraseFillerName @1:20
 			    Name: Identifier @1:20
 			      Name: "CONNECTING"
 			      Form: regular
@@ -175,10 +175,9 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
 			  Type: true
-			  Filler: EdgeTypePhraseFiller @1:20
-			    Filler: EdgeTypeKeyedFiller @1:20
-			      Key: EdgeTypeKeyLabelSet @1:20
-			        Implies: Implies @1:20
+			  Filler: EdgeTypeFillerKeyLabelSet @1:20
+	      Key: EdgeTypeKeyLabelSet @1:20
+	        Implies: Implies @1:20
 			  Endpoints: EndpointPairPhrase @1:23
 			    Pair: EndpointPairPointingRight @1:34
 			      Source: Identifier @1:35
@@ -204,7 +203,7 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:25
-			      Filler: EdgeTypeKeyedFiller @1:27
+			      Filler: EdgeTypeFillerKeyLabelSet @1:27
 			        Key: EdgeTypeKeyLabelSet @1:27
 			          Implies: Implies @1:27
 			    Destination: NodeTypeReferenceAlias @1:32
@@ -229,11 +228,34 @@ func TestEdgeTypeSpecification(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:34
-			      Filler: EdgeTypeKeyedFiller @1:36
+			      Filler: EdgeTypeFillerKeyLabelSet @1:36
 			        Key: EdgeTypeKeyLabelSet @1:36
 			          Implies: Implies @1:36
 			    Destination: NodeTypeReferenceAlias @1:41
 			      Alias: Identifier @1:42
+			        Name: "b"
+			        Form: regular
+		`},
+		{name: "kinded undirected pattern named CONNECTING", src: `UNDIRECTED EDGE TYPE CONNECTING (a)~[=>]~(b)`, want: `
+			EdgeTypePattern @1:1
+			  Kind: EdgeKind @1:1
+			    Undirected: true
+			  Synonym: EdgeSynonym @1:12
+			  Type: true
+			  Name: Identifier @1:22
+			    Name: "CONNECTING"
+			    Form: regular
+			  Endpoints: EdgeTypePatternUndirected @1:33
+			    Source: NodeTypeReferenceAlias @1:33
+			      Alias: Identifier @1:34
+			        Name: "a"
+			        Form: regular
+			    Arc: ArcTypeUndirected @1:36
+			      Filler: EdgeTypeFillerKeyLabelSet @1:38
+			        Key: EdgeTypeKeyLabelSet @1:38
+			          Implies: Implies @1:38
+			    Destination: NodeTypeReferenceAlias @1:42
+			      Alias: Identifier @1:43
 			        Name: "b"
 			        Form: regular
 		`},
@@ -256,7 +278,7 @@ func TestEdgeTypePattern(t *testing.T) {
 			        Name: "b"
 			        Form: regular
 			    Arc: ArcTypePointingLeft @1:4
-			      Filler: EdgeTypeKeyedFiller @1:7
+			      Filler: EdgeTypeFillerKeyLabelSet @1:7
 			        Key: EdgeTypeKeyLabelSet @1:7
 			          Implies: Implies @1:7
 			    Source: NodeTypeReferenceAlias @1:11
@@ -269,7 +291,7 @@ func TestEdgeTypePattern(t *testing.T) {
 			  Endpoints: EdgeTypePatternUndirected @1:1
 			    Source: NodeTypeReferenceFiller @1:1
 			    Arc: ArcTypeUndirected @1:3
-			      Filler: EdgeTypeKeyedFiller @1:5
+			      Filler: EdgeTypeFillerKeyLabelSet @1:5
 			        Key: EdgeTypeKeyLabelSet @1:5
 			          Implies: Implies @1:5
 			            Keyword: true
@@ -294,7 +316,7 @@ func TestEdgeTypePattern(t *testing.T) {
 			        Name: "a"
 			        Form: regular
 			    Arc: ArcTypePointingRight @1:4
-			      Filler: EdgeTypeKeyedFiller @1:6
+			      Filler: EdgeTypeFillerKeyLabelSet @1:6
 			        Key: EdgeTypeKeyLabelSet @1:6
 			          Implies: Implies @1:6
 			    Destination: NodeTypeReferenceAlias @1:11
@@ -317,7 +339,7 @@ func TestEdgeTypePatternDirected(t *testing.T) {
 			EdgeTypePatternPointingRight @1:1
 			  Source: NodeTypeReferenceFiller @1:1
 			  Arc: ArcTypePointingRight @1:3
-			    Filler: EdgeTypeKeyedFiller @1:5
+			    Filler: EdgeTypeFillerKeyLabelSet @1:5
 			      Key: EdgeTypeKeyLabelSet @1:5
 			        Implies: Implies @1:5
 			  Destination: NodeTypeReferenceFiller @1:10
@@ -326,7 +348,7 @@ func TestEdgeTypePatternDirected(t *testing.T) {
 			EdgeTypePatternPointingLeft @1:1
 			  Destination: NodeTypeReferenceFiller @1:1
 			  Arc: ArcTypePointingLeft @1:3
-			    Filler: EdgeTypeKeyedFiller @1:6
+			    Filler: EdgeTypeFillerKeyLabelSet @1:6
 			      Key: EdgeTypeKeyLabelSet @1:6
 			        Implies: Implies @1:6
 			  Source: NodeTypeReferenceFiller @1:10
@@ -358,7 +380,7 @@ func TestArcTypes(t *testing.T) {
 	testProduction(t, (*parser).parseArcTypePointingRight, []productionCase{
 		{name: "right", src: `-[=>]->`, want: `
 			ArcTypePointingRight @1:1
-			  Filler: EdgeTypeKeyedFiller @1:3
+			  Filler: EdgeTypeFillerKeyLabelSet @1:3
 			    Key: EdgeTypeKeyLabelSet @1:3
 			      Implies: Implies @1:3
 		`},
@@ -368,7 +390,7 @@ func TestArcTypes(t *testing.T) {
 	testProduction(t, (*parser).parseArcTypePointingLeft, []productionCase{
 		{name: "left", src: `<-[=>]-`, want: `
 			ArcTypePointingLeft @1:1
-			  Filler: EdgeTypeKeyedFiller @1:4
+			  Filler: EdgeTypeFillerKeyLabelSet @1:4
 			    Key: EdgeTypeKeyLabelSet @1:4
 			      Implies: Implies @1:4
 		`},
@@ -377,7 +399,7 @@ func TestArcTypes(t *testing.T) {
 	testProduction(t, (*parser).parseArcTypeUndirected, []productionCase{
 		{name: "undirected", src: `~[=>]~`, want: `
 			ArcTypeUndirected @1:1
-			  Filler: EdgeTypeKeyedFiller @1:3
+			  Filler: EdgeTypeFillerKeyLabelSet @1:3
 			    Key: EdgeTypeKeyLabelSet @1:3
 			      Implies: Implies @1:3
 		`},
@@ -427,11 +449,11 @@ func TestEdgeTypePhrase(t *testing.T) {
 			  Synonym: EdgeSynonym @1:10
 			    Relationship: true
 			  Type: true
-			  Filler: EdgeTypePhraseFiller @1:28
+			  Filler: EdgeTypePhraseFillerName @1:28
 			    Name: Identifier @1:28
 			      Name: "r"
 			      Form: regular
-			    Filler: EdgeTypeKeyedFiller @1:30
+			    Filler: EdgeTypeFillerKeyLabelSet @1:30
 			      Key: EdgeTypeKeyLabelSet @1:30
 			        Implies: Implies @1:30
 			  Endpoints: EndpointPairPhrase @1:33
@@ -452,7 +474,7 @@ func TestEdgeTypePhrase(t *testing.T) {
 			  Kind: EdgeKind @1:1
 			    Undirected: true
 			  Synonym: EdgeSynonym @1:12
-			  Filler: EdgeTypePhraseFiller @1:17
+			  Filler: EdgeTypePhraseFillerName @1:17
 			    Name: Identifier @1:17
 			      Name: "e"
 			      Form: regular
@@ -474,7 +496,7 @@ func TestEdgeTypePhrase(t *testing.T) {
 			  Kind: EdgeKind @1:1
 			    Undirected: true
 			  Synonym: EdgeSynonym @1:12
-			  Filler: EdgeTypePhraseFiller @1:17
+			  Filler: EdgeTypePhraseFillerName @1:17
 			    Name: Identifier @1:17
 			      Name: "e"
 			      Form: regular
@@ -492,7 +514,7 @@ func TestEdgeTypePhrase(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "e"
 			      Form: regular
@@ -524,7 +546,7 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "LABEL"
 			      Form: regular
@@ -542,11 +564,11 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "LABELS"
 			      Form: regular
-			    Filler: EdgeTypeKeyedFiller @1:22
+			    Filler: EdgeTypeFillerKeyLabelSet @1:22
 			      Key: EdgeTypeKeyLabelSet @1:22
 			        Implies: Implies @1:22
 			  Endpoints: EndpointPairPhrase @1:25
@@ -565,21 +587,20 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeKeyedFiller @1:15
-			      Key: EdgeTypeKeyLabelSet @1:15
-			        LabelSet: LabelSetPhraseLabels @1:15
-			          Labels: LabelSetSpecification @1:22
-			            Names: [1]
-			              [0] Identifier @1:22
-			                Name: "a"
-			                Form: regular
-			        Implies: Implies @1:24
-			      ImpliedContent: EdgeTypeImpliedContent @1:27
-			        LabelSet: LabelSetPhraseLabel @1:27
-			          Name: Identifier @1:33
-			            Name: "b"
-			            Form: regular
+			  Filler: EdgeTypeFillerKeyLabelSet @1:15
+	      Key: EdgeTypeKeyLabelSet @1:15
+	        LabelSet: LabelSetPhraseLabels @1:15
+	          Labels: LabelSetSpecification @1:22
+	            Names: [1]
+	              [0] Identifier @1:22
+	                Name: "a"
+	                Form: regular
+	        Implies: Implies @1:24
+	      ImpliedContent: EdgeTypeLabelSet @1:27
+	        LabelSet: LabelSetPhraseLabel @1:27
+	          Name: Identifier @1:33
+	            Name: "b"
+	            Form: regular
 			  Endpoints: EndpointPairPhrase @1:35
 			    Pair: EndpointPairPointingRight @1:46
 			      Source: Identifier @1:47
@@ -594,21 +615,19 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeImpliedContent @1:15
+			  Filler: EdgeTypeLabelSet @1:15
 		`},
 		{name: "LABEL named CONNECTING is a filler", src: phrase(`LABEL CONNECTING`), pending: []string{"1:15: ISO production <label set phrase> is not implemented"}, want: `
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeImpliedContent @1:15
+			  Filler: EdgeTypeLabelSet @1:15
 		`},
 		{name: "LABEL then a label set is the name and a filler", src: phrase(`LABEL LABEL x`), pending: []string{"1:21: ISO production <label set phrase> is not implemented"}, want: `
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "LABEL"
 		`},
@@ -616,28 +635,25 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeImpliedContent @1:15
+			  Filler: EdgeTypeLabelSet @1:15
 		`},
 		{name: "LABELS and a conjunction is a filler", src: phrase(`LABELS x & y => {}`), pending: []string{"1:15: ISO production <label set phrase> is not implemented", "1:31: ISO production <property types specification> is not implemented"}, want: `
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeKeyedFiller @1:15
+			  Filler: EdgeTypeFillerKeyLabelSet @1:15
 		`},
 		{name: "a filler with properties", src: phrase(`LABEL x {}`), pending: []string{"1:15: ISO production <label set phrase> is not implemented", "1:23: ISO production <property types specification> is not implemented"}, want: `
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
-			    Filler: EdgeTypeImpliedContent @1:15
+			  Filler: EdgeTypeImpliedContentLabelSet @1:15
 		`},
 		{name: "a name then properties", src: phrase(`e {}`), pending: []string{"1:17: ISO production <property types specification> is not implemented"}, want: `
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "e"
 		`},
@@ -645,7 +661,7 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "e"
 		`},
@@ -653,7 +669,7 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 			EdgeTypePhrase @1:1
 			  Kind: EdgeKind @1:1
 			  Synonym: EdgeSynonym @1:10
-			  Filler: EdgeTypePhraseFiller @1:15
+			  Filler: EdgeTypePhraseFillerName @1:15
 			    Name: Identifier @1:15
 			      Name: "LABEL"
 		`},
@@ -663,18 +679,18 @@ func TestEdgeTypePhraseFillerName(t *testing.T) {
 func TestEdgeTypeFiller(t *testing.T) {
 	testProduction(t, (*parser).parseEdgeTypeFiller, []productionCase{
 		{name: "implies alone", src: `=>`, want: `
-			EdgeTypeKeyedFiller @1:1
+			EdgeTypeFillerKeyLabelSet @1:1
 			  Key: EdgeTypeKeyLabelSet @1:1
 			    Implies: Implies @1:1
 		`},
 		{name: "key label set with a label set", src: `:a => `, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}, want: `
-			EdgeTypeKeyedFiller @1:1
+			EdgeTypeFillerKeyLabelSet @1:1
 			  Key: EdgeTypeKeyLabelSet @1:1
 		`},
 		{name: "implies then implied content", src: `=> {}`, pending: []string{"1:4: ISO production <property types specification> is not implemented"}},
 		{name: "implies then implied label set", src: `=> IS a`, pending: []string{"1:4: ISO production <label set phrase> is not implemented"}},
 		{name: "implied content alone", src: `{}`, pending: []string{"1:1: ISO production <property types specification> is not implemented"}, want: `
-			EdgeTypeImpliedContent @1:1
+			EdgeTypePropertyTypes @1:1
 			  PropertyTypes: PropertyTypesSpecification @1:1
 		`},
 		{name: "nothing", src: `x`, err: `1:1: syntax error: found "x", expected <edge type filler>`},
@@ -683,6 +699,27 @@ func TestEdgeTypeFiller(t *testing.T) {
 
 func TestEdgeTypeImpliedContent(t *testing.T) {
 	testProduction(t, (*parser).parseEdgeTypeImpliedContent, []productionCase{
+		{name: "label set alone", src: `LABEL a`, want: `
+			EdgeTypeLabelSet @1:1
+			  LabelSet: LabelSetPhraseLabel @1:1
+			    Name: Identifier @1:7
+			      Name: "a"
+			      Form: regular
+		`},
+		{name: "property types alone", src: `{}`, want: `
+			EdgeTypePropertyTypes @1:1
+			  PropertyTypes: PropertyTypesSpecification @1:1
+		`},
+		{name: "label set then property types", src: `LABEL a {}`, want: `
+			EdgeTypeImpliedContentLabelSet @1:1
+			  LabelSet: EdgeTypeLabelSet @1:1
+			    LabelSet: LabelSetPhraseLabel @1:1
+			      Name: Identifier @1:7
+			        Name: "a"
+			        Form: regular
+			  PropertyTypes: EdgeTypePropertyTypes @1:9
+			    PropertyTypes: PropertyTypesSpecification @1:9
+		`},
 		{name: "label set", src: `LABELS a & b`, pending: []string{"1:1: ISO production <label set phrase> is not implemented"}},
 		{name: "property types", src: `{}`, pending: []string{"1:1: ISO production <property types specification> is not implemented"}},
 		{name: "nothing", src: `=>`, err: `1:1: syntax error: found "=>", expected <edge type implied content>`},

@@ -338,22 +338,28 @@ func (p *parser) parseEdgeTypePhrase() (*ast.EdgeTypePhrase, error) {
 // parseEdgeTypePhraseFiller parses an <edge type phrase filler>: an <edge type
 // name>, an <edge type filler>, or both. Whether it opens with a name is
 // phraseHasName's decision.
-func (p *parser) parseEdgeTypePhraseFiller() (*ast.EdgeTypePhraseFiller, error) {
-	n := &ast.EdgeTypePhraseFiller{Pos: p.pos()}
+func (p *parser) parseEdgeTypePhraseFiller() (ast.EdgeTypePhraseFiller, error) {
 	if !p.atIdentifier() && !p.atEdgeTypeFiller() {
 		return nil, p.unexpected(production("edge type name"), production("edge type filler"))
 	}
-	var err error
 	if p.phraseHasName() {
-		if n.Name, err = p.parseEdgeTypeName(); err != nil {
+		return widen[ast.EdgeTypePhraseFiller](p.edgeTypePhraseFillerName())
+	}
+	return widen[ast.EdgeTypePhraseFiller](p.parseEdgeTypeFiller())
+}
+
+// edgeTypePhraseFillerName parses the first alternative of <edge type phrase
+// filler>: an <edge type name> and an optional <edge type filler>.
+func (p *parser) edgeTypePhraseFillerName() (*ast.EdgeTypePhraseFillerName, error) {
+	name, err := p.parseEdgeTypeName()
+	if err != nil {
+		return nil, err
+	}
+	n := &ast.EdgeTypePhraseFillerName{Pos: name.Pos, Name: name}
+	if p.atEdgeTypeFiller() {
+		if n.Filler, err = p.parseEdgeTypeFiller(); err != nil {
 			return nil, err
 		}
-		if !p.atEdgeTypeFiller() {
-			return n, nil
-		}
-	}
-	if n.Filler, err = p.parseEdgeTypeFiller(); err != nil {
-		return nil, err
 	}
 	return n, nil
 }
@@ -369,7 +375,7 @@ func (p *parser) parseEdgeTypeFiller() (ast.EdgeTypeFiller, error) {
 	if e := labelSetPhraseEnd(p, 0); !p.atImplies() && (e < 0 || !p.peekImplies(e)) {
 		return widen[ast.EdgeTypeFiller](p.parseEdgeTypeImpliedContent())
 	}
-	n := &ast.EdgeTypeKeyedFiller{Pos: p.pos()}
+	n := &ast.EdgeTypeFillerKeyLabelSet{Pos: p.pos()}
 	var err error
 	if n.Key, err = p.parseEdgeTypeKeyLabelSet(); err != nil {
 		return nil, err
@@ -385,24 +391,25 @@ func (p *parser) parseEdgeTypeFiller() (ast.EdgeTypeFiller, error) {
 
 // parseEdgeTypeImpliedContent parses an <edge type implied content>: an <edge
 // type label set>, an <edge type property types>, or both in that order.
-func (p *parser) parseEdgeTypeImpliedContent() (*ast.EdgeTypeImpliedContent, error) {
-	n := &ast.EdgeTypeImpliedContent{Pos: p.pos()}
-	if !p.atLabelSetPhrase() && !p.atSymbol("{") {
-		return nil, p.unexpected(production("edge type implied content"))
-	}
-	var err error
-	if p.atLabelSetPhrase() {
-		if n.LabelSet, err = p.parseEdgeTypeLabelSet(); err != nil {
+func (p *parser) parseEdgeTypeImpliedContent() (ast.EdgeTypeImpliedContent, error) {
+	switch {
+	case p.atLabelSetPhrase():
+		set, err := p.parseEdgeTypeLabelSet()
+		if err != nil {
 			return nil, err
 		}
 		if !p.atSymbol("{") {
-			return n, nil
+			return set, nil
 		}
+		props, err := p.parseEdgeTypePropertyTypes()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.EdgeTypeImpliedContentLabelSet{Pos: set.Pos, LabelSet: set, PropertyTypes: props}, nil
+	case p.atSymbol("{"):
+		return widen[ast.EdgeTypeImpliedContent](p.parseEdgeTypePropertyTypes())
 	}
-	if n.PropertyTypes, err = p.parseEdgeTypePropertyTypes(); err != nil {
-		return nil, err
-	}
-	return n, nil
+	return nil, p.unexpected(production("edge type implied content"))
 }
 
 // parseEdgeTypeKeyLabelSet parses an <edge type key label set>: an optional
@@ -426,14 +433,24 @@ func (p *parser) parseEdgeTypeKeyLabelSet() (*ast.EdgeTypeKeyLabelSet, error) {
 
 // parseEdgeTypeLabelSet parses an <edge type label set>, which is a <label set
 // phrase>.
-func (p *parser) parseEdgeTypeLabelSet() (ast.LabelSetPhrase, error) {
-	return p.parseLabelSetPhrase()
+func (p *parser) parseEdgeTypeLabelSet() (*ast.EdgeTypeLabelSet, error) {
+	pos := p.pos()
+	set, err := p.parseLabelSetPhrase()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.EdgeTypeLabelSet{Pos: pos, LabelSet: set}, nil
 }
 
 // parseEdgeTypePropertyTypes parses an <edge type property types>, which is a
 // <property types specification>.
-func (p *parser) parseEdgeTypePropertyTypes() (*ast.PropertyTypesSpecification, error) {
-	return p.parsePropertyTypesSpecification()
+func (p *parser) parseEdgeTypePropertyTypes() (*ast.EdgeTypePropertyTypes, error) {
+	pos := p.pos()
+	props, err := p.parsePropertyTypesSpecification()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.EdgeTypePropertyTypes{Pos: pos, PropertyTypes: props}, nil
 }
 
 // parseEdgeKind parses an <edge kind>: DIRECTED or UNDIRECTED.
