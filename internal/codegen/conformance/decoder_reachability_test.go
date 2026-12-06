@@ -2935,8 +2935,7 @@ func (q queries) OnePost(relType string, computed string) (Post, error) {
 
 // recordingT collects what a require reported instead of failing the test,
 // so that a helper asserting on its caller's behalf can be tested rather
-// than only run. It is the same device internal/schema/gql's
-// TestMeasureCoverageRejects uses, for the same reason.
+// than only run.
 //
 // FailNow must not return. It panics rather than calling runtime.Goexit
 // because Goexit needs the call on a goroutine of its own, and an assertion
