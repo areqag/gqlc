@@ -60,6 +60,10 @@ type productionCase struct {
 //
 // The error is the one ParseProgram would return, so a lexical error the parse
 // met replaces the failure it caused.
+//
+// Every row that parses is also held to the printer's round trip: its tree,
+// printed by ast.Print and parsed again by parse, must come back equal,
+// positions aside (roundTripProblem).
 func testProduction[N ast.Node](t *testing.T, parse func(*parser) (N, error), cases []productionCase) {
 	t.Helper()
 	area := callerArea(t)
@@ -72,6 +76,11 @@ func testProduction[N ast.Node](t *testing.T, parse func(*parser) (N, error), ca
 			err = p.finish(err)
 			if err == nil && !p.atEOF() {
 				err = p.unexpected("end of input")
+			}
+			if err == nil {
+				if problem := roundTripProblem(parse, n); problem != "" {
+					t.Errorf("print, re-parse, compare (ADR 0052, Testing 5): %s", problem)
+				}
 			}
 			if len(c.pending) > 0 {
 				checkAcrossAreas(t, c, n, err)
