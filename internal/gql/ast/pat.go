@@ -269,7 +269,7 @@ type PathTerm struct {
 
 // PathFactor is a <path factor>: a path primary alone; a <quantified path
 // primary> when Quantifier is set; or a <questioned path primary> when
-// Questioned is, the primary followed by ?.
+// Questioned is, the primary followed by ?. The parser never sets both.
 type PathFactor struct {
 	Pos
 	Primary    PathPrimary

@@ -22,8 +22,33 @@ func TestPATAcrossAreas(t *testing.T) {
 		testProduction(t, (*parser).parseGraphPattern, []productionCase{
 			{name: "graph pattern where clause", src: "(a) WHERE x", pending: []string{"1:11: ISO production <search condition> is not implemented"}},
 			{name: "different edge", src: "DIFFERENT EDGE (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}},
-			{name: "different relationship bindings", src: "DIFFERENT RELATIONSHIP BINDINGS (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}},
-			{name: "keep any count", src: "(a) KEEP ANY 2 PATHS", pending: []string{"1:14: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "different relationship bindings", src: "DIFFERENT RELATIONSHIP BINDINGS (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}, want: `
+				GraphPattern @1:1
+				  MatchMode: DifferentEdgesMatchMode @1:1
+				    Edges: EdgeBindingsOrEdges @1:11
+				      Synonym: EdgeSynonym @1:11`},
+			{name: "BINDINGS as the path variable after an edge synonym", src: "DIFFERENT EDGE BINDINGS = (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}, want: `
+				GraphPattern @1:1
+				  MatchMode: DifferentEdgesMatchMode @1:1
+				    Edges: EdgeBindingsOrEdges @1:11
+				      Synonym: EdgeSynonym @1:11`},
+			{name: "keep any count", src: "(a) KEEP ANY 2 PATHS", pending: []string{"1:14: ISO production <non-negative integer specification> is not implemented"}, want: `
+				GraphPattern @1:1
+				  Paths: PathPatternList @1:1
+				    Patterns: [1]
+				      [0] PathPattern @1:1
+				        Expression: PathTerm @1:1
+				          Factors: [1]
+				            [0] PathFactor @1:1
+				              Primary: NodePattern @1:1
+				                Filler: ElementPatternFiller @1:2
+				                  Variable: ElementVariableDeclaration @1:2
+				                    Variable: Identifier @1:2
+				                      Name: "a"
+				                      Form: regular
+				  Keep: KeepClause @1:5
+				    Prefix: AnyPathSearch @1:10
+				      NumberOfPaths: NumberOfPaths @1:14`},
 		})
 	})
 	t.Run("MatchMode", func(t *testing.T) {
@@ -50,7 +75,10 @@ func TestPATAcrossAreas(t *testing.T) {
 		testProduction(t, (*parser).parsePathPattern, []productionCase{
 			{name: "any count", src: "ANY 3 PATHS (a)", pending: []string{"1:5: ISO production <non-negative integer specification> is not implemented"}},
 			{name: "counted shortest path", src: "p = SHORTEST 3 WALK (a)", pending: []string{"1:14: ISO production <non-negative integer specification> is not implemented"}},
-			{name: "counted shortest group", src: "SHORTEST $k GROUPS (a)", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "counted shortest group", src: "SHORTEST $k GROUPS (a)", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}, want: `
+				PathPattern @1:1
+				  Prefix: CountedShortestGroupSearch @1:1
+				    NumberOfGroups: NumberOfGroups @1:10`},
 		})
 	})
 	t.Run("AnyPathSearch", func(t *testing.T) {
@@ -271,6 +299,26 @@ func TestPATGraphPattern(t *testing.T) {
 			                  Variable: ElementVariableDeclaration @1:27
 			                    Variable: Identifier @1:27
 			                      Name: "b"
+			                      Form: regular`},
+		{name: "BINDINGS as the path variable", src: "REPEATABLE ELEMENT BINDINGS = (a)", want: `
+			GraphPattern @1:1
+			  MatchMode: RepeatableElementsMatchMode @1:1
+			    Elements: ElementBindingsOrElements @1:12
+			  Paths: PathPatternList @1:20
+			    Patterns: [1]
+			      [0] PathPattern @1:20
+			        Variable: PathVariableDeclaration @1:20
+			          Variable: Identifier @1:20
+			            Name: "BINDINGS"
+			            Form: regular
+			        Expression: PathTerm @1:31
+			          Factors: [1]
+			            [0] PathFactor @1:31
+			              Primary: NodePattern @1:31
+			                Filler: ElementPatternFiller @1:32
+			                  Variable: ElementVariableDeclaration @1:32
+			                    Variable: Identifier @1:32
+			                      Name: "a"
 			                      Form: regular`},
 		{name: "different edges", src: "DIFFERENT EDGES (a)", want: `
 			GraphPattern @1:1

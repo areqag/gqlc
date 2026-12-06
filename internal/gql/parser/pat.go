@@ -12,7 +12,9 @@ import (
 //
 //   - A word followed by = opens a path or subpath variable declaration, since
 //     no other production of the area puts = after a word. So in p = WALK (a),
-//     p is a variable, and WALK, which is non-reserved, is a path mode.
+//     p is a variable, and WALK, which is non-reserved, is a path mode; and
+//     in REPEATABLE ELEMENT BINDINGS = (a), BINDINGS is the path variable,
+//     not the optional keyword of the match mode.
 //   - A left paren opens either a node pattern or a parenthesized path pattern
 //     expression; atParenthesizedPathPatternExpression tells them apart by
 //     what follows it.
@@ -187,6 +189,18 @@ func (p *parser) parseDifferentEdgesMatchMode() (*ast.DifferentEdgesMatchMode, e
 	return &ast.DifferentEdgesMatchMode{Pos: t.pos, Edges: e}, nil
 }
 
+// acceptBindings consumes the optional BINDINGS after ELEMENT or an <edge
+// synonym>, and reports whether it did. BINDINGS is non-reserved, so it may be
+// the path variable of the path pattern that follows, as in REPEATABLE
+// ELEMENT BINDINGS = (a); followed by =, it is that variable and is left alone.
+func (p *parser) acceptBindings() bool {
+	if p.atKeyword("BINDINGS") && !p.peekSymbol(1, "=") {
+		p.next()
+		return true
+	}
+	return false
+}
+
 // parseElementBindingsOrElements parses an <element bindings or elements>.
 func (p *parser) parseElementBindingsOrElements() (*ast.ElementBindingsOrElements, error) {
 	n := &ast.ElementBindingsOrElements{Pos: p.pos()}
@@ -194,7 +208,7 @@ func (p *parser) parseElementBindingsOrElements() (*ast.ElementBindingsOrElement
 	case p.acceptKeyword("ELEMENTS"):
 		n.Elements = true
 	case p.acceptKeyword("ELEMENT"):
-		n.Bindings = p.acceptKeyword("BINDINGS")
+		n.Bindings = p.acceptBindings()
 	default:
 		return nil, p.unexpected("ELEMENT", "ELEMENTS")
 	}
@@ -215,7 +229,7 @@ func (p *parser) parseEdgeBindingsOrEdges() (*ast.EdgeBindingsOrEdges, error) {
 			return nil, err
 		}
 		n.Synonym = s
-		n.Bindings = p.acceptKeyword("BINDINGS")
+		n.Bindings = p.acceptBindings()
 	default:
 		return nil, p.unexpected(production("edge synonym"), production("edges synonym"))
 	}
