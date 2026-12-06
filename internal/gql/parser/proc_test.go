@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -10,42 +11,453 @@ import (
 // the count of its productions still absent, which the gate prints.
 
 func init() {
-	registerArea(gateArea{name: "PROC", bead: "gqlc-ie2fj.6.2", files: []string{"proc.go"}, absentRatchet: 21})
-}
-
-// TestPROCStubs pins the stubs the foundation laid down: each reports its
-// production as unimplemented, at the token it was called on. Area PROC deletes a
-// row as it writes the production.
-func TestPROCStubs(t *testing.T) {
-	testStubs(t, map[string]func(*parser) error{
-		"binding table expression":                      func(p *parser) error { _, err := p.parseBindingTableExpression(); return err },
-		"current graph":                                 func(p *parser) error { _, err := p.parseCurrentGraph(); return err },
-		"nested data-modifying procedure specification": func(p *parser) error { _, err := p.parseNestedDataModifyingProcedureSpecification(); return err },
-		"nested procedure specification":                func(p *parser) error { _, err := p.parseNestedProcedureSpecification(); return err },
-		"nested query specification":                    func(p *parser) error { _, err := p.parseNestedQuerySpecification(); return err },
-		"object expression primary":                     func(p *parser) error { _, err := p.parseObjectExpressionPrimary(); return err },
-		"opt typed binding table initializer":           func(p *parser) error { _, err := p.parseOptTypedBindingTableInitializer(); return err },
-		"opt typed graph initializer":                   func(p *parser) error { _, err := p.parseOptTypedGraphInitializer(); return err },
-		"opt typed value initializer":                   func(p *parser) error { _, err := p.parseOptTypedValueInitializer(); return err },
-		"value variable definition":                     func(p *parser) error { _, err := p.parseValueVariableDefinition(); return err },
-	})
+	registerArea(gateArea{name: "PROC", bead: "gqlc-ie2fj.6.2", files: []string{"proc.go"}, absentRatchet: 0})
 }
 
 func TestParseProcedureBody(t *testing.T) {
 	testProduction(t, (*parser).parseProcedureBody, []productionCase{
-		{name: "graph variable", src: "GRAPH g = h RETURN 1", err: `1:1: ISO production <binding variable definition block> is not implemented`},
-		{name: "binding table variable", src: "BINDING TABLE t = x", err: `1:1: ISO production <binding variable definition block> is not implemented`},
+		{name: "statement alone", src: "CREATE SCHEMA /s", want: `
+			ProcedureBody @1:1
+			  Statements: StatementBlock @1:1
+		`, pending: []string{`1:1: ISO production <create schema statement> is not implemented`}},
+		{name: "at schema", src: "AT /s CREATE SCHEMA /t", want: `
+			ProcedureBody @1:1
+			  AtSchema: AtSchemaClause @1:1
+		`, pending: []string{`1:4: ISO production <schema reference> is not implemented`, `1:7: ISO production <create schema statement> is not implemented`}},
+		{name: "binding table variable", src: "TABLE t = x CREATE SCHEMA /s", want: `
+			ProcedureBody @1:1
+			  Bindings: BindingVariableDefinitionBlock @1:1
+			    Definitions: [1]
+			      [0] BindingTableVariableDefinition @1:1
+			        Variable: Identifier @1:7
+			          Name: "t"
+			          Form: regular
+			        Initializer: OptTypedBindingTableInitializer @1:9
+			          Initializer: BindingTableInitializer @1:9
+			            Expression: Identifier @1:11
+			              Name: "x"
+			              Form: regular
+			  Statements: StatementBlock @1:13
+		`, pending: []string{`1:13: ISO production <create schema statement> is not implemented`}},
+		{name: "three definitions", src: "BINDING TABLE t = x\nPROPERTY GRAPH g = CURRENT_GRAPH\nVALUE v = 1\nRETURN v", want: `
+			ProcedureBody @1:1
+			  Bindings: BindingVariableDefinitionBlock @1:1
+			    Definitions: [3]
+			      [0] BindingTableVariableDefinition @1:1
+			        Binding: true
+		`, pending: []string{
+			`2:20: ISO production <graph expression> is not implemented`,
+			`3:11: ISO production <value expression> is not implemented`,
+			`4:1: ISO production <composite query statement> is not implemented`,
+		}},
+		{name: "definitions and no statement", src: "TABLE t = x", err: `1:12: syntax error: found end of input, expected <statement>`},
 		{name: "no statement", src: "COMMIT", err: `1:1: syntax error: found "COMMIT", expected <statement>`},
+		{name: "property without graph", src: "PROPERTY TABLE t = x RETURN 1", err: `1:10: syntax error: found "TABLE", expected GRAPH`},
+		{name: "binding without table", src: "BINDING GRAPH g = x RETURN 1", err: `1:9: syntax error: found "GRAPH", expected TABLE`},
 	})
 	testProduction(t, (*parser).parseProcedureSpecification, []productionCase{
-		{name: "value variable", src: "VALUE v = 1", err: `1:1: ISO production <binding variable definition block> is not implemented`},
+		{name: "value variable", src: "VALUE v = 1 RETURN v", want: `
+			ProcedureSpecification @1:1
+			  Body: ProcedureBody @1:1
+			    Bindings: BindingVariableDefinitionBlock @1:1
+			      Definitions: [1]
+			        [0] ValueVariableDefinition @1:1
+			          Variable: Identifier @1:7
+			            Name: "v"
+			            Form: regular
+			          Initializer: OptTypedValueInitializer @1:9
+			            Initializer: ValueInitializer @1:9
+		`, pending: []string{`1:11: ISO production <value expression> is not implemented`, `1:13: ISO production <composite query statement> is not implemented`}},
 	})
+}
+
+// TestParseProcedureSpecifications pins the three alternatives of <procedure
+// specification>, each a <procedure body>, and their nested forms.
+func TestParseProcedureSpecifications(t *testing.T) {
+	testProduction(t, (*parser).parseCatalogModifyingProcedureSpecification, []productionCase{
+		{name: "create schema", src: "CREATE SCHEMA /s", want: `
+			CatalogModifyingProcedureSpecification @1:1
+			  Body: ProcedureBody @1:1
+			    Statements: StatementBlock @1:1
+		`, pending: []string{`1:1: ISO production <create schema statement> is not implemented`}},
+		{name: "no statement", src: "", err: `1:1: syntax error: found end of input, expected <statement>`},
+	})
+	testProduction(t, (*parser).parseDataModifyingProcedureSpecification, []productionCase{
+		{name: "insert", src: "INSERT (n)", want: `
+			DataModifyingProcedureSpecification @1:1
+			  Body: ProcedureBody @1:1
+			    Statements: StatementBlock @1:1
+		`, pending: []string{`1:1: ISO production <linear data-modifying statement> is not implemented`}},
+	})
+	testProduction(t, (*parser).parseQuerySpecification, []productionCase{
+		{name: "return", src: "RETURN 1", want: `
+			QuerySpecification @1:1
+			  Body: ProcedureBody @1:1
+			    Statements: StatementBlock @1:1
+		`, pending: []string{`1:1: ISO production <composite query statement> is not implemented`}},
+	})
+	testProduction(t, (*parser).parseNestedProcedureSpecification, []productionCase{
+		{name: "create schema", src: "{ CREATE SCHEMA /s }", want: `
+			NestedProcedureSpecification @1:1
+			  Procedure: ProcedureSpecification @1:3
+			    Body: ProcedureBody @1:3
+			      Statements: StatementBlock @1:3
+		`, pending: []string{`1:3: ISO production <create schema statement> is not implemented`}},
+		{name: "no brace", src: "CREATE SCHEMA /s", err: `1:1: syntax error: found "CREATE", expected "{"`},
+		{name: "empty", src: "{}", err: `1:2: syntax error: found "}", expected <statement>`},
+		{name: "unclosed", src: "{ TABLE t = x", err: `1:14: syntax error: found end of input, expected <statement>`},
+		{name: "definitions only", src: "{ TABLE t = x }", err: `1:15: syntax error: found "}", expected <statement>`},
+	})
+	testProduction(t, (*parser).parseNestedDataModifyingProcedureSpecification, []productionCase{
+		{name: "insert", src: "{INSERT (n)}", want: `
+			NestedDataModifyingProcedureSpecification @1:1
+			  Procedure: DataModifyingProcedureSpecification @1:2
+			    Body: ProcedureBody @1:2
+			      Statements: StatementBlock @1:2
+		`, pending: []string{`1:2: ISO production <linear data-modifying statement> is not implemented`}},
+		{name: "no brace", src: "INSERT (n)", err: `1:1: syntax error: found "INSERT", expected "{"`},
+	})
+	testProduction(t, (*parser).parseNestedQuerySpecification, []productionCase{
+		{name: "return", src: "{\n  RETURN 1\n}", want: `
+			NestedQuerySpecification @1:1
+			  Query: QuerySpecification @2:3
+			    Body: ProcedureBody @2:3
+			      Statements: StatementBlock @2:3
+		`, pending: []string{`2:3: ISO production <composite query statement> is not implemented`}},
+		{name: "no brace", src: "RETURN 1", err: `1:1: syntax error: found "RETURN", expected "{"`},
+		{name: "unclosed", src: "{ RETURN 1", errAt: "1:11", pending: []string{`1:3: ISO production <composite query statement> is not implemented`}},
+	})
+	testProduction(t, (*parser).parseNestedBindingTableQuerySpecification, []productionCase{
+		{name: "match", src: "{ MATCH (n) RETURN n }", want: `
+			NestedQuerySpecification @1:1
+			  Query: QuerySpecification @1:3
+		`, pending: []string{`1:3: ISO production <composite query statement> is not implemented`}},
+	})
+}
+
+func TestParseStatementBlock(t *testing.T) {
+	testProduction(t, (*parser).parseStatementBlock, []productionCase{
+		{name: "one", src: "CREATE SCHEMA /s", want: `
+			StatementBlock @1:1
+			  First: LinearCatalogModifyingStatement @1:1
+		`, pending: []string{`1:1: ISO production <create schema statement> is not implemented`}},
+		{name: "next", src: "RETURN 1 NEXT RETURN 2", want: `
+			StatementBlock @1:1
+		`, pending: []string{`1:1: ISO production <composite query statement> is not implemented`}},
+		{name: "nothing", src: "", err: `1:1: syntax error: found end of input, expected <statement>`},
+	})
+	testProduction(t, (*parser).parseStatement, []productionCase{
+		{name: "catalog-modifying", src: "DROP SCHEMA /s", want: `
+			LinearCatalogModifyingStatement @1:1
+		`, pending: []string{`1:1: ISO production <drop schema statement> is not implemented`}},
+		{name: "data-modifying", src: "DETACH DELETE n", pending: []string{`1:1: ISO production <linear data-modifying statement> is not implemented`}},
+		{name: "query", src: "MATCH (n) RETURN n", pending: []string{`1:1: ISO production <composite query statement> is not implemented`}},
+		{name: "nested", src: "{ RETURN 1 }", pending: []string{`1:1: ISO production <composite query statement> is not implemented`}},
+		{name: "none", src: "TABLE t = x", err: `1:1: syntax error: found "TABLE", expected <statement>`},
+	})
+}
+
+// TestStatementBlockChain pins the repetition of <next statement> in a
+// <statement block>: every NEXT is read, in order, at its position. Its
+// statements are ones that parse in full today (areas STMT and DML), so it
+// does not wait on any other area to land, and a prefix of the dump could not
+// reach Next past the first statement's subtree anyway.
+func TestStatementBlockChain(t *testing.T) {
+	p, err := newParser([]byte("DROP GRAPH TYPE t\nNEXT INSERT ()\n  NEXT INSERT ()"), nil)
+	mustNoError(t, err)
+	block, err := p.parseStatementBlock()
+	mustNoError(t, p.finish(err))
+	mustTrue(t, p.atEOF(), "the block stops before %s", p.tok().describe())
+	mustEqual(t, "1:1", block.First.Position().String())
+	mustLen(t, block.Next, 2)
+	for i, want := range []struct{ next, statement string }{{"2:1", "2:6"}, {"3:3", "3:8"}} {
+		mustEqual(t, want.next, block.Next[i].String(), "NEXT %d", i)
+		mustEqual(t, want.statement, block.Next[i].Statement.Position().String(), "statement %d", i)
+	}
 }
 
 func TestParseNextStatement(t *testing.T) {
 	testProduction(t, (*parser).parseNextStatement, []productionCase{
+		{name: "statement", src: "NEXT CREATE SCHEMA /s", want: `
+			NextStatement @1:1
+			  Statement: LinearCatalogModifyingStatement @1:6
+		`, pending: []string{`1:6: ISO production <create schema statement> is not implemented`}},
+		{name: "yield", src: "NEXT YIELD a RETURN a", want: `
+			NextStatement @1:1
+			  Yield: YieldClause @1:6
+		`, pending: []string{`1:6: ISO production <yield clause> is not implemented`, `1:14: ISO production <composite query statement> is not implemented`}},
 		{name: "nothing", src: "NEXT", err: `1:5: syntax error: found end of input, expected <statement>`},
 		{name: "not next", src: "YIELD", err: `1:1: syntax error: found "YIELD", expected NEXT`},
+	})
+}
+
+func TestParseBindingVariableDefinitions(t *testing.T) {
+	testProduction(t, (*parser).parseBindingVariableDefinitionBlock, []productionCase{
+		{name: "two tables", src: "TABLE t = x BINDING TABLE u = y", want: `
+			BindingVariableDefinitionBlock @1:1
+			  Definitions: [2]
+			    [0] BindingTableVariableDefinition @1:1
+			      Variable: Identifier @1:7
+			        Name: "t"
+			        Form: regular
+			      Initializer: OptTypedBindingTableInitializer @1:9
+			        Initializer: BindingTableInitializer @1:9
+			          Expression: Identifier @1:11
+			            Name: "x"
+			            Form: regular
+			    [1] BindingTableVariableDefinition @1:13
+			      Binding: true
+			      Variable: Identifier @1:27
+			        Name: "u"
+			        Form: regular
+			      Initializer: OptTypedBindingTableInitializer @1:29
+			        Initializer: BindingTableInitializer @1:29
+			          Expression: Identifier @1:31
+			            Name: "y"
+			            Form: regular
+		`},
+		{name: "none", src: "RETURN 1", err: `1:1: syntax error: found "RETURN", expected <binding variable definition>`},
+	})
+	testProduction(t, (*parser).parseBindingVariableDefinition, []productionCase{
+		{name: "graph", src: "GRAPH g = h", want: `
+			GraphVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "g"
+			    Form: regular
+			  Initializer: OptTypedGraphInitializer @1:9
+			    Initializer: GraphInitializer @1:9
+		`, pending: []string{`1:11: ISO production <graph expression> is not implemented`}},
+		{name: "value", src: "value v = 1", want: `
+			ValueVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "v"
+			    Form: regular
+		`, pending: []string{`1:11: ISO production <value expression> is not implemented`}},
+	})
+	testProduction(t, (*parser).parseGraphVariableDefinition, []productionCase{
+		{name: "property graph", src: "PROPERTY GRAPH g = CURRENT_GRAPH", want: `
+			GraphVariableDefinition @1:1
+			  Property: true
+			  Variable: Identifier @1:16
+			    Name: "g"
+			    Form: regular
+			  Initializer: OptTypedGraphInitializer @1:18
+			    Initializer: GraphInitializer @1:18
+			      Expression: CurrentGraph @1:20
+		`},
+		{name: "typed", src: "GRAPH g :: ANY GRAPH = h", want: `
+			GraphVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "g"
+			    Form: regular
+			  Initializer: OptTypedGraphInitializer @1:9
+			    Typed: Typed @1:9
+		`, pending: []string{
+			`1:9: ISO production <typed> is not implemented`,
+			`1:12: ISO production <graph reference value type> is not implemented`,
+			`1:22: ISO production <graph expression> is not implemented`,
+		}},
+		{name: "typed keyword", src: "GRAPH g TYPED ANY GRAPH = h", pending: []string{
+			`1:9: ISO production <typed> is not implemented`,
+			`1:15: ISO production <graph reference value type> is not implemented`,
+			`1:25: ISO production <graph expression> is not implemented`,
+		}},
+		{name: "untyped type", src: "GRAPH g ANY GRAPH = h", want: `
+			GraphVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "g"
+			    Form: regular
+			  Initializer: OptTypedGraphInitializer @1:9
+		`, pending: []string{
+			`1:9: ISO production <graph reference value type> is not implemented`,
+			`1:19: ISO production <graph expression> is not implemented`,
+		}},
+		{name: "no type", src: "GRAPH g h", errAt: "1:9", pending: []string{`1:9: ISO production <graph reference value type> is not implemented`}},
+		{name: "no variable", src: "GRAPH = h", err: `1:7: syntax error: found "=", expected <binding variable>`},
+		{name: "reserved variable", src: "GRAPH CREATE = h", err: `1:7: syntax error: found "CREATE", expected <binding variable>`},
+		{name: "delimited variable", src: `GRAPH "g" = h`, err: `1:7: syntax error: found "\"g\"", expected <binding variable>`},
+		{name: "no graph", src: "PROPERTY g = h", err: `1:10: syntax error: found "g", expected GRAPH`},
+	})
+	testProduction(t, (*parser).parseBindingTableVariableDefinition, []productionCase{
+		{name: "typed", src: "TABLE t :: TABLE {a INT} = x", want: `
+			BindingTableVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "t"
+			    Form: regular
+			  Initializer: OptTypedBindingTableInitializer @1:9
+			    Typed: Typed @1:9
+		`, pending: []string{
+			`1:9: ISO production <typed> is not implemented`,
+			`1:12: ISO production <binding table reference value type> is not implemented`,
+		}},
+		{name: "no initializer", src: "TABLE t", errAt: "1:8", pending: []string{`1:8: ISO production <binding table reference value type> is not implemented`}},
+		{name: "no expression", src: "TABLE t =", errAt: "1:10", pending: []string{`1:10: ISO production <non-parenthesized value expression primary special case> is not implemented`}},
+		{name: "no table", src: "BINDING t = x", err: `1:9: syntax error: found "t", expected TABLE`},
+	})
+	testProduction(t, (*parser).parseValueVariableDefinition, []productionCase{
+		{name: "typed", src: "VALUE v :: INT = 1", want: `
+			ValueVariableDefinition @1:1
+			  Variable: Identifier @1:7
+			    Name: "v"
+			    Form: regular
+			  Initializer: OptTypedValueInitializer @1:9
+			    Typed: Typed @1:9
+		`, pending: []string{
+			`1:9: ISO production <typed> is not implemented`,
+			`1:12: ISO production <value type> is not implemented`,
+			`1:18: ISO production <value expression> is not implemented`,
+		}},
+		{name: "untyped type", src: "VALUE v INT = 1", pending: []string{
+			`1:9: ISO production <value type> is not implemented`,
+			`1:15: ISO production <value expression> is not implemented`,
+		}},
+		{name: "no value", src: "v = 1", err: `1:1: syntax error: found "v", expected VALUE`},
+		{name: "no variable", src: "VALUE = 1", err: `1:7: syntax error: found "=", expected <binding variable>`},
+	})
+	testProduction(t, (*parser).parseGraphInitializer, []productionCase{
+		{name: "no equals", src: "h", err: `1:1: syntax error: found "h", expected "="`},
+	})
+	testProduction(t, (*parser).parseBindingTableInitializer, []productionCase{
+		{name: "identifier", src: "= x", want: `
+			BindingTableInitializer @1:1
+			  Expression: Identifier @1:3
+			    Name: "x"
+			    Form: regular
+		`},
+		{name: "no equals", src: "x", err: `1:1: syntax error: found "x", expected "="`},
+	})
+	testProduction(t, (*parser).parseValueInitializer, []productionCase{
+		{name: "no equals", src: "1", err: `1:1: syntax error: found "1", expected "="`},
+	})
+	testProduction(t, (*parser).parseOptTypedGraphInitializer, []productionCase{
+		{name: "initializer alone", src: "= h", want: `
+			OptTypedGraphInitializer @1:1
+			  Initializer: GraphInitializer @1:1
+		`, pending: []string{`1:3: ISO production <graph expression> is not implemented`}},
+	})
+	testProduction(t, (*parser).parseOptTypedBindingTableInitializer, []productionCase{
+		{name: "initializer alone", src: "= x", want: `
+			OptTypedBindingTableInitializer @1:1
+			  Initializer: BindingTableInitializer @1:1
+			    Expression: Identifier @1:3
+			      Name: "x"
+			      Form: regular
+		`},
+	})
+	testProduction(t, (*parser).parseOptTypedValueInitializer, []productionCase{
+		{name: "initializer alone", src: "= 1", want: `
+			OptTypedValueInitializer @1:1
+			  Initializer: ValueInitializer @1:1
+		`, pending: []string{`1:3: ISO production <value expression> is not implemented`}},
+	})
+}
+
+func TestParseCurrentGraph(t *testing.T) {
+	testProduction(t, (*parser).parseCurrentGraph, []productionCase{
+		{name: "current graph", src: "CURRENT_GRAPH", want: `
+			CurrentGraph @1:1
+		`},
+		{name: "current property graph", src: " current_property_graph", want: `
+			CurrentGraph @1:2
+			  Property: true
+		`},
+		{name: "home graph", src: "HOME_GRAPH", err: `1:1: syntax error: found "HOME_GRAPH", expected CURRENT_PROPERTY_GRAPH or CURRENT_GRAPH`},
+	})
+}
+
+func TestParseBindingTableExpression(t *testing.T) {
+	refStop := func(at string) []string {
+		return []string{at + `: ISO production <binding table reference> is not implemented`}
+	}
+	specialStop := func(at string) []string {
+		return []string{at + `: ISO production <non-parenthesized value expression primary special case> is not implemented`}
+	}
+	testProduction(t, (*parser).parseBindingTableExpression, []productionCase{
+		{name: "binding variable", src: "x", want: `
+			Identifier @1:1
+			  Name: "x"
+			  Form: regular
+		`},
+		{name: "non-reserved word", src: "table", want: `
+			Identifier @1:1
+			  Name: "table"
+			  Form: regular
+		`},
+		{name: "nested query", src: "{ MATCH (n) RETURN n }", want: `
+			NestedQuerySpecification @1:1
+			  Query: QuerySpecification @1:3
+		`, pending: []string{`1:3: ISO production <composite query statement> is not implemented`}},
+		{name: "nested with a definition", src: "{ TABLE t = x RETURN t }", want: `
+			NestedQuerySpecification @1:1
+			  Query: QuerySpecification @1:3
+			    Body: ProcedureBody @1:3
+			      Bindings: BindingVariableDefinitionBlock @1:3
+		`, pending: []string{`1:15: ISO production <composite query statement> is not implemented`}},
+		{name: "object name in a catalog object", src: "a.b", pending: refStop("1:1")},
+		{name: "object names in a schema", src: "/s/a.b", pending: refStop("1:1")},
+		{name: "current schema", src: "CURRENT_SCHEMA/t", pending: refStop("1:1")},
+		{name: "home schema", src: "HOME_SCHEMA/t", pending: refStop("1:1")},
+		{name: "relative", src: "../s/t", pending: refStop("1:1")},
+		{name: "period", src: "./t", pending: refStop("1:1")},
+		{name: "delimited", src: `"t"`, pending: refStop("1:1")},
+		{name: "substituted parameter", src: "$$t", pending: refStop("1:1")},
+		{name: "empty record", src: "{}", pending: specialStop("1:1")},
+		{name: "record", src: "{a: 1}", pending: specialStop("1:1")},
+		{name: "record with a delimited field", src: `{"a": 1}`, pending: specialStop("1:1")},
+		{name: "record keyword", src: "RECORD {a: 1}", pending: specialStop("1:1")},
+		{name: "dynamic parameter", src: "$p", pending: specialStop("1:1")},
+		{name: "literal", src: "1", pending: specialStop("1:1")},
+		{name: "variable", src: "VARIABLE a.b", want: `
+			VariablePrimary @1:1
+			  Primary: PropertyReference @1:10
+		`, pending: []string{`1:10: ISO production <value expression primary> is not implemented`}},
+		{name: "parenthesized", src: "(a)", want: `
+			ParenthesizedObjectExpression @1:1
+			  Expression: BindingVariableReference @1:2
+		`, pending: []string{`1:1: ISO production <parenthesized value expression> is not implemented`}},
+		{name: "nothing", src: "", errAt: "1:1", pending: specialStop("1:1")},
+		{name: "reserved word", src: "CREATE", errAt: "1:1", pending: specialStop("1:1")},
+	})
+}
+
+func TestParseObjectExpressionPrimary(t *testing.T) {
+	testProduction(t, (*parser).parseObjectExpressionPrimary, []productionCase{
+		{name: "variable", src: "VARIABLE x", want: `
+			VariablePrimary @1:1
+			  Primary: BindingVariableReference @1:10
+		`, pending: []string{`1:10: ISO production <value expression primary> is not implemented`}},
+		{name: "variable alone", src: "VARIABLE", errAt: "1:9", pending: []string{`1:9: ISO production <value expression primary> is not implemented`}},
+		{name: "parenthesized", src: "(1 + 2)", want: `
+			ParenthesizedObjectExpression @1:1
+			  Expression: BinaryExpression @1:2
+		`, pending: []string{`1:1: ISO production <parenthesized value expression> is not implemented`}},
+		{name: "special case", src: "CAST(x AS INT)", pending: []string{`1:1: ISO production <non-parenthesized value expression primary special case> is not implemented`}},
+	})
+}
+
+// TestBindingTableNestingDepth pins that a <nested binding table query
+// specification> counts its brace towards MaxDepth, so a run of nested table
+// definitions, which recurse through area PROC alone, fails at the brace past
+// the bound rather than exhausting the stack.
+func TestBindingTableNestingDepth(t *testing.T) {
+	const opener = "{TABLE t = "
+	testProduction(t, (*parser).parseBindingTableExpression, []productionCase{
+		{
+			name: "past the bound",
+			src:  strings.Repeat(opener, 5000) + "x",
+			err:  `1:1409: syntax error: brackets nested too deep: found "{"`,
+		},
+		{
+			name:    "at the bound",
+			src:     strings.Repeat(opener, DefaultMaxDepth) + "x" + strings.Repeat(" RETURN 1}", DefaultMaxDepth),
+			pending: []string{`1:1411: ISO production <composite query statement> is not implemented`},
+		},
+		{
+			name: "a lower bound",
+			src:  strings.Repeat(opener, 3) + "x",
+			opts: []Option{MaxDepth(2)},
+			err:  `1:23: syntax error: brackets nested too deep: found "{"`,
+		},
 	})
 }
 
@@ -61,10 +473,12 @@ func TestStatementStart(t *testing.T) {
 		"USE g":          "composite query statement",
 		"RETURN":         "composite query statement",
 		"FINISH":         "composite query statement",
+		"{":              "composite query statement",
 		"INSERT":         "linear data-modifying statement",
 		"DETACH DELETE":  "linear data-modifying statement",
 		"SET":            "linear data-modifying statement",
 		"COMMIT":         "",
+		"TABLE":          "",
 		"x":              "",
 		"":               "",
 	} {

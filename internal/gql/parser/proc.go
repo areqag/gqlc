@@ -4,17 +4,9 @@ import (
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
-// Area PROC, bead gqlc-ie2fj.6.2.
-//
-// Laid down by the foundation (gqlc-ie2fj.2.1), generated from ISO's BNF and the
-// area partition. Area PROC owns this file. Each stub below is a production
-// another area calls, and returns ErrUnimplemented until area PROC writes it;
-// area PROC replaces the stubs and adds a parse function for each of its other
-// productions here (doc.go).
-
-// The foundation wrote the productions below so that ParseProgram reads the
-// statement sequence the schema parser reads today, in ISO's shape. Area PROC
-// owns them from here.
+// Area PROC, bead gqlc-ie2fj.6.2: procedure specifications, the procedure
+// body, binding variable definitions, statement blocks, and the binding table
+// and object expressions (doc.go).
 
 // atProcedureSpecification reports whether the current token opens a
 // <procedure specification>, which is a <procedure body>: an <at schema
@@ -37,7 +29,9 @@ func (p *parser) atBindingVariableDefinition() bool {
 
 // parseProcedureSpecification parses a <procedure specification>. Its three
 // alternatives are each a <procedure body>, told apart by what the body
-// contains (ast.ProcedureSpecification).
+// contains, not by syntax, so it reads the body without choosing one
+// (ast.ProcedureSpecification). Choosing is not the parser's job: it applies
+// no rule ISO states outside the BNF.
 func (p *parser) parseProcedureSpecification() (*ast.ProcedureSpecification, error) {
 	pos := p.pos()
 	body, err := p.parseProcedureBody()
@@ -48,8 +42,7 @@ func (p *parser) parseProcedureSpecification() (*ast.ProcedureSpecification, err
 }
 
 // parseProcedureBody parses a <procedure body>: an optional <at schema clause>,
-// then a <binding variable definition block>, which is not written, then a
-// statement block.
+// an optional <binding variable definition block>, then a <statement block>.
 func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 	body := &ast.ProcedureBody{Pos: p.pos()}
 	if p.atKeyword("AT") {
@@ -60,7 +53,11 @@ func (p *parser) parseProcedureBody() (*ast.ProcedureBody, error) {
 		body.AtSchema = at
 	}
 	if p.atBindingVariableDefinition() {
-		return nil, p.unimplemented("binding variable definition block")
+		bindings, err := p.parseBindingVariableDefinitionBlock()
+		if err != nil {
+			return nil, err
+		}
+		body.Bindings = bindings
 	}
 	block, err := p.parseStatementBlock()
 	if err != nil {
@@ -123,15 +120,29 @@ var (
 )
 
 // statementStart returns the alternative of <statement> that opens at the
-// current token, or "" when none does. CALL opens a <call procedure statement>
-// that may stand in any of the three alternatives, depending on what the
-// procedure does, not on how it is spelled; until area PROC settles that, it
-// goes to the catalog-modifying one.
+// current token, or "" when none does.
+//
+// Two openers stand in more than one alternative, and the token does not say
+// which:
+//
+//   - CALL opens a <call procedure statement>, which may stand in any of the
+//     three, depending on what the procedure does and on the statements that
+//     follow it, not on how it is spelled. It goes to the catalog-modifying
+//     one, as the foundation sent it.
+//   - A left brace opens a <nested query specification>, which is a <composite
+//     query statement>, or a <nested data-modifying procedure specification>,
+//     which is a <linear data-modifying statement>; the two bodies are spelled
+//     alike. It goes to the composite query statement, as every other opener a
+//     query and a data-modifying statement share does.
+//
+// Settling both from what follows is bd gqlc-ie2fj.6.18.
 func (p *parser) statementStart() string {
 	switch {
 	case p.atKeyword("CREATE"), p.atKeyword("DROP"), p.atKeyword("CALL"),
 		p.atKeyword("OPTIONAL") && p.peekKeyword(1, "CALL"):
 		return "linear catalog-modifying statement"
+	case p.atSymbol("{"):
+		return "composite query statement"
 	}
 	for _, kw := range dataModifyingOpeners {
 		if p.atKeyword(kw) {
@@ -160,61 +171,394 @@ func (p *parser) parseStatement() (ast.Statement, error) {
 	return nil, p.unexpected(production("statement"))
 }
 
-// parseBindingTableExpression parses a <binding table expression>. Area VEXP
-// calls it.
-func (p *parser) parseBindingTableExpression() (ast.BindingTableExpression, error) {
-	return nil, p.unimplemented("binding table expression")
+// parseCatalogModifyingProcedureSpecification parses a <catalog-modifying
+// procedure specification>, which is a <procedure body>.
+func (p *parser) parseCatalogModifyingProcedureSpecification() (*ast.CatalogModifyingProcedureSpecification, error) {
+	pos := p.pos()
+	body, err := p.parseProcedureBody()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogModifyingProcedureSpecification{Pos: pos, Body: body}, nil
 }
 
-// parseCurrentGraph parses a <current graph>. Area STMT calls it.
-func (p *parser) parseCurrentGraph() (*ast.CurrentGraph, error) {
-	return nil, p.unimplemented("current graph")
+// parseDataModifyingProcedureSpecification parses a <data-modifying procedure
+// specification>, which is a <procedure body>.
+func (p *parser) parseDataModifyingProcedureSpecification() (*ast.DataModifyingProcedureSpecification, error) {
+	pos := p.pos()
+	body, err := p.parseProcedureBody()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.DataModifyingProcedureSpecification{Pos: pos, Body: body}, nil
+}
+
+// parseQuerySpecification parses a <query specification>, which is a
+// <procedure body>.
+func (p *parser) parseQuerySpecification() (*ast.QuerySpecification, error) {
+	pos := p.pos()
+	body, err := p.parseProcedureBody()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.QuerySpecification{Pos: pos, Body: body}, nil
+}
+
+// parseNestedProcedureSpecification parses a <nested procedure
+// specification>: a <procedure specification> in braces.
+func (p *parser) parseNestedProcedureSpecification() (*ast.NestedProcedureSpecification, error) {
+	pos := p.pos()
+	if err := p.openBracket("{"); err != nil {
+		return nil, err
+	}
+	proc, err := p.parseProcedureSpecification()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.closeBracket("}"); err != nil {
+		return nil, err
+	}
+	return &ast.NestedProcedureSpecification{Pos: pos, Procedure: proc}, nil
 }
 
 // parseNestedDataModifyingProcedureSpecification parses a <nested
-// data-modifying procedure specification>. Area DML calls it.
+// data-modifying procedure specification>: a <data-modifying procedure
+// specification> in braces.
 func (p *parser) parseNestedDataModifyingProcedureSpecification() (*ast.NestedDataModifyingProcedureSpecification, error) {
-	return nil, p.unimplemented("nested data-modifying procedure specification")
+	pos := p.pos()
+	if err := p.openBracket("{"); err != nil {
+		return nil, err
+	}
+	proc, err := p.parseDataModifyingProcedureSpecification()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.closeBracket("}"); err != nil {
+		return nil, err
+	}
+	return &ast.NestedDataModifyingProcedureSpecification{Pos: pos, Procedure: proc}, nil
 }
 
-// parseNestedProcedureSpecification parses a <nested procedure specification>.
-// Area QRES calls it.
-func (p *parser) parseNestedProcedureSpecification() (*ast.NestedProcedureSpecification, error) {
-	return nil, p.unimplemented("nested procedure specification")
-}
-
-// parseNestedQuerySpecification parses a <nested query specification>. Areas
-// PRED, QLIN, QRES and VEXP call it.
+// parseNestedQuerySpecification parses a <nested query specification>: a
+// <query specification> in braces.
 func (p *parser) parseNestedQuerySpecification() (*ast.NestedQuerySpecification, error) {
-	return nil, p.unimplemented("nested query specification")
+	pos := p.pos()
+	if err := p.openBracket("{"); err != nil {
+		return nil, err
+	}
+	query, err := p.parseQuerySpecification()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.closeBracket("}"); err != nil {
+		return nil, err
+	}
+	return &ast.NestedQuerySpecification{Pos: pos, Query: query}, nil
 }
 
-// parseObjectExpressionPrimary parses an <object expression primary>. Area STMT
-// calls it.
-func (p *parser) parseObjectExpressionPrimary() (ast.ObjectExpressionPrimary, error) {
-	return nil, p.unimplemented("object expression primary")
+// parseNestedBindingTableQuerySpecification parses a <nested binding table
+// query specification>, which is a <nested query specification> and has its
+// node.
+func (p *parser) parseNestedBindingTableQuerySpecification() (*ast.NestedQuerySpecification, error) {
+	return p.parseNestedQuerySpecification()
+}
+
+// parseBindingVariableDefinitionBlock parses a <binding variable definition
+// block>: one or more <binding variable definition>s.
+func (p *parser) parseBindingVariableDefinitionBlock() (*ast.BindingVariableDefinitionBlock, error) {
+	block := &ast.BindingVariableDefinitionBlock{Pos: p.pos()}
+	for {
+		def, err := p.parseBindingVariableDefinition()
+		if err != nil {
+			return nil, err
+		}
+		block.Definitions = append(block.Definitions, def)
+		if !p.atBindingVariableDefinition() {
+			return block, nil
+		}
+	}
+}
+
+// parseBindingVariableDefinition parses a <binding variable definition>, told
+// apart by its first keyword.
+func (p *parser) parseBindingVariableDefinition() (ast.BindingVariableDefinition, error) {
+	switch {
+	case p.atKeyword("GRAPH"), p.atKeyword("PROPERTY"):
+		return widen[ast.BindingVariableDefinition](p.parseGraphVariableDefinition())
+	case p.atKeyword("TABLE"), p.atKeyword("BINDING"):
+		return widen[ast.BindingVariableDefinition](p.parseBindingTableVariableDefinition())
+	case p.atKeyword("VALUE"):
+		return widen[ast.BindingVariableDefinition](p.parseValueVariableDefinition())
+	}
+	return nil, p.unexpected(production("binding variable definition"))
+}
+
+// parseGraphVariableDefinition parses a <graph variable definition>: [
+// PROPERTY ] GRAPH, a <binding variable>, and an <opt typed graph
+// initializer>.
+func (p *parser) parseGraphVariableDefinition() (*ast.GraphVariableDefinition, error) {
+	def := &ast.GraphVariableDefinition{Pos: p.pos(), Property: p.acceptKeyword("PROPERTY")}
+	var err error
+	if _, err = p.expectKeyword("GRAPH"); err != nil {
+		return nil, err
+	}
+	if def.Variable, err = p.parseBindingVariable(); err != nil {
+		return nil, err
+	}
+	if def.Initializer, err = p.parseOptTypedGraphInitializer(); err != nil {
+		return nil, err
+	}
+	return def, nil
+}
+
+// parseOptTypedGraphInitializer parses an <opt typed graph initializer>: a
+// <graph initializer>, after a <graph reference value type> when the current
+// token is not =, which a <typed> may introduce.
+func (p *parser) parseOptTypedGraphInitializer() (*ast.OptTypedGraphInitializer, error) {
+	init := &ast.OptTypedGraphInitializer{Pos: p.pos()}
+	var err error
+	if !p.atSymbol("=") {
+		if init.Typed, err = p.optTyped(); err != nil {
+			return nil, err
+		}
+		if init.Type, err = p.parseGraphReferenceValueType(); err != nil {
+			return nil, err
+		}
+	}
+	if init.Initializer, err = p.parseGraphInitializer(); err != nil {
+		return nil, err
+	}
+	return init, nil
+}
+
+// parseGraphInitializer parses a <graph initializer>: = and a <graph
+// expression>.
+func (p *parser) parseGraphInitializer() (*ast.GraphInitializer, error) {
+	t, err := p.expectSymbol("=")
+	if err != nil {
+		return nil, err
+	}
+	init := &ast.GraphInitializer{Pos: t.pos}
+	if init.Expression, err = p.parseGraphExpression(); err != nil {
+		return nil, err
+	}
+	return init, nil
+}
+
+// parseBindingTableVariableDefinition parses a <binding table variable
+// definition>: [ BINDING ] TABLE, a <binding variable>, and an <opt typed
+// binding table initializer>.
+func (p *parser) parseBindingTableVariableDefinition() (*ast.BindingTableVariableDefinition, error) {
+	def := &ast.BindingTableVariableDefinition{Pos: p.pos(), Binding: p.acceptKeyword("BINDING")}
+	var err error
+	if _, err = p.expectKeyword("TABLE"); err != nil {
+		return nil, err
+	}
+	if def.Variable, err = p.parseBindingVariable(); err != nil {
+		return nil, err
+	}
+	if def.Initializer, err = p.parseOptTypedBindingTableInitializer(); err != nil {
+		return nil, err
+	}
+	return def, nil
 }
 
 // parseOptTypedBindingTableInitializer parses an <opt typed binding table
-// initializer>. Area PROG calls it.
+// initializer>, as parseOptTypedGraphInitializer does with a <binding table
+// reference value type>.
 func (p *parser) parseOptTypedBindingTableInitializer() (*ast.OptTypedBindingTableInitializer, error) {
-	return nil, p.unimplemented("opt typed binding table initializer")
+	init := &ast.OptTypedBindingTableInitializer{Pos: p.pos()}
+	var err error
+	if !p.atSymbol("=") {
+		if init.Typed, err = p.optTyped(); err != nil {
+			return nil, err
+		}
+		if init.Type, err = p.parseBindingTableReferenceValueType(); err != nil {
+			return nil, err
+		}
+	}
+	if init.Initializer, err = p.parseBindingTableInitializer(); err != nil {
+		return nil, err
+	}
+	return init, nil
 }
 
-// parseOptTypedGraphInitializer parses an <opt typed graph initializer>. Area
-// PROG calls it.
-func (p *parser) parseOptTypedGraphInitializer() (*ast.OptTypedGraphInitializer, error) {
-	return nil, p.unimplemented("opt typed graph initializer")
+// parseBindingTableInitializer parses a <binding table initializer>: = and a
+// <binding table expression>.
+func (p *parser) parseBindingTableInitializer() (*ast.BindingTableInitializer, error) {
+	t, err := p.expectSymbol("=")
+	if err != nil {
+		return nil, err
+	}
+	init := &ast.BindingTableInitializer{Pos: t.pos}
+	if init.Expression, err = p.parseBindingTableExpression(); err != nil {
+		return nil, err
+	}
+	return init, nil
 }
 
-// parseOptTypedValueInitializer parses an <opt typed value initializer>. Area
-// PROG calls it.
-func (p *parser) parseOptTypedValueInitializer() (*ast.OptTypedValueInitializer, error) {
-	return nil, p.unimplemented("opt typed value initializer")
-}
-
-// parseValueVariableDefinition parses a <value variable definition>. Area QLIN
-// calls it.
+// parseValueVariableDefinition parses a <value variable definition>: VALUE, a
+// <binding variable>, and an <opt typed value initializer>.
 func (p *parser) parseValueVariableDefinition() (*ast.ValueVariableDefinition, error) {
-	return nil, p.unimplemented("value variable definition")
+	t, err := p.expectKeyword("VALUE")
+	if err != nil {
+		return nil, err
+	}
+	def := &ast.ValueVariableDefinition{Pos: t.pos}
+	if def.Variable, err = p.parseBindingVariable(); err != nil {
+		return nil, err
+	}
+	if def.Initializer, err = p.parseOptTypedValueInitializer(); err != nil {
+		return nil, err
+	}
+	return def, nil
+}
+
+// parseOptTypedValueInitializer parses an <opt typed value initializer>, as
+// parseOptTypedGraphInitializer does with a <value type>.
+func (p *parser) parseOptTypedValueInitializer() (*ast.OptTypedValueInitializer, error) {
+	init := &ast.OptTypedValueInitializer{Pos: p.pos()}
+	var err error
+	if !p.atSymbol("=") {
+		if init.Typed, err = p.optTyped(); err != nil {
+			return nil, err
+		}
+		if init.Type, err = p.parseValueType(); err != nil {
+			return nil, err
+		}
+	}
+	if init.Initializer, err = p.parseValueInitializer(); err != nil {
+		return nil, err
+	}
+	return init, nil
+}
+
+// parseValueInitializer parses a <value initializer>: = and a <value
+// expression>.
+func (p *parser) parseValueInitializer() (*ast.ValueInitializer, error) {
+	t, err := p.expectSymbol("=")
+	if err != nil {
+		return nil, err
+	}
+	init := &ast.ValueInitializer{Pos: t.pos}
+	if init.Expression, err = p.parseValueExpression(); err != nil {
+		return nil, err
+	}
+	return init, nil
+}
+
+// optTyped parses the optional <typed> before the type of an opt typed
+// initializer, returning nil when there is none: a <typed> is :: or TYPED.
+func (p *parser) optTyped() (*ast.Typed, error) {
+	if !p.atSymbol("::") && !p.atKeyword("TYPED") {
+		return nil, nil
+	}
+	return p.parseTyped()
+}
+
+// parseCurrentGraph parses a <current graph>: CURRENT_PROPERTY_GRAPH or
+// CURRENT_GRAPH.
+func (p *parser) parseCurrentGraph() (*ast.CurrentGraph, error) {
+	t := p.tok()
+	switch {
+	case p.acceptKeyword("CURRENT_GRAPH"):
+		return &ast.CurrentGraph{Pos: t.pos}, nil
+	case p.acceptKeyword("CURRENT_PROPERTY_GRAPH"):
+		return &ast.CurrentGraph{Pos: t.pos, Property: true}, nil
+	}
+	return nil, p.unexpected("CURRENT_PROPERTY_GRAPH", "CURRENT_GRAPH")
+}
+
+// parseBindingTableExpression parses a <binding table expression>. Its
+// alternatives are told apart by their first tokens:
+//
+//   - A left brace opens a <nested binding table query specification>, unless
+//     a right brace, or a field name and a colon, follows it: then it opens a
+//     <record constructor>, which is an <object expression primary>.
+//   - VARIABLE and a left parenthesis open an <object expression primary>.
+//   - A substituted parameter, a delimited identifier, /, ., .., HOME_SCHEMA and
+//     CURRENT_SCHEMA open a <binding table reference>, and so does a regular
+//     identifier followed by a period: <object name> <period> opens its
+//     <catalog object parent reference>.
+//   - Any other regular identifier is an <object name or binding variable>.
+//   - Anything else is left to the <object expression primary>.
+//
+// ISO's BNF is ambiguous at a.b: a <binding table reference> to b under the
+// catalog object a, or a <property reference> to the property b of the
+// binding variable a, which is an <object expression primary> too. gqlc reads
+// the bare form as the binding table reference, and VARIABLE a.b as the
+// property reference: ISO's VARIABLE is the explicit way to the value reading.
+// This is a decision, not a forced one: "a".b and ./a.b reach the catalog
+// object either way. Area STMT decides <graph expression>'s identical overlap
+// the same way (graphExpressionAhead).
+func (p *parser) parseBindingTableExpression() (ast.BindingTableExpression, error) {
+	t := p.tok()
+	switch {
+	case isSymbol(t, "{") && !p.recordAhead():
+		return widen[ast.BindingTableExpression](p.parseNestedBindingTableQuerySpecification())
+	case isKeyword(t, "VARIABLE"), isSymbol(t, "("):
+		return widen[ast.BindingTableExpression](p.parseObjectExpressionPrimary())
+	case p.atCatalogReference():
+		return widen[ast.BindingTableExpression](p.parseBindingTableReference())
+	case t.kind == tokWord && !isReserved(t.text):
+		return widen[ast.BindingTableExpression](p.parseObjectNameOrBindingVariable())
+	}
+	return widen[ast.BindingTableExpression](p.parseObjectExpressionPrimary())
+}
+
+// recordAhead reports whether the left brace at the current token opens a
+// <fields specification>, whose field list is empty or opens with a <field
+// name> and a colon, rather than a procedure body, which never opens with
+// either.
+func (p *parser) recordAhead() bool {
+	if p.peekSymbol(1, "}") {
+		return true
+	}
+	t := p.peek(1)
+	return (t.kind == tokDelimited || t.kind == tokWord && !isReserved(t.text)) && p.peekSymbol(2, ":")
+}
+
+// atCatalogReference reports whether the current token opens a <binding table
+// reference> rather than an <object name or binding variable>
+// (parseBindingTableExpression).
+func (p *parser) atCatalogReference() bool {
+	t := p.tok()
+	switch t.kind {
+	case tokSubstitutedParameter, tokDelimited:
+		return true
+	case tokWord:
+		if isKeyword(t, "HOME_SCHEMA") || isKeyword(t, "CURRENT_SCHEMA") {
+			return true
+		}
+		return !isReserved(t.text) && p.peekSymbol(1, ".")
+	default:
+	}
+	return isSymbol(t, "/") || isSymbol(t, ".") || isSymbol(t, "..")
+}
+
+// parseObjectExpressionPrimary parses an <object expression primary>: VARIABLE
+// and a <value expression primary>, a <parenthesized value expression>, or a
+// <non-parenthesized value expression primary special case>, which takes
+// whatever opens with neither VARIABLE nor a left parenthesis.
+//
+// A <property reference> whose source is parenthesized, as in (a).b, is a
+// special case that opens with a left parenthesis; this reads its
+// parenthesized source alone (bd gqlc-ie2fj.6.17).
+func (p *parser) parseObjectExpressionPrimary() (ast.ObjectExpressionPrimary, error) {
+	pos := p.pos()
+	switch {
+	case p.acceptKeyword("VARIABLE"):
+		primary, err := p.parseValueExpressionPrimary()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.VariablePrimary{Pos: pos, Primary: primary}, nil
+	case p.atSymbol("("):
+		expr, err := p.parseParenthesizedValueExpression()
+		if err != nil {
+			return nil, err
+		}
+		return &ast.ParenthesizedObjectExpression{Pos: pos, Expression: expr}, nil
+	}
+	return widen[ast.ObjectExpressionPrimary](p.parseNonParenthesizedValueExpressionPrimarySpecialCase())
 }
