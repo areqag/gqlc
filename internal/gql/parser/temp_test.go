@@ -12,12 +12,13 @@ func init() {
 }
 
 // tempRules runs the test with area TEMP's rules and the engine's test
-// primaries: a word, and a parenthesised expression (expr_test.go). Rows that
+// primaries and postfix forms: a word, a parenthesised expression, IS NULL and
+// . name (expr_test.go). Rows that
 // read operands use it, so that they do not wait on the areas that own
 // identifiers and parentheses.
 func tempRules(t *testing.T) {
 	t.Helper()
-	withRules(t, []primaryRule{wordPrimary, parenPrimary, datetimeValueFunctionRule, durationFunctionRule, datetimeSubtractionRule}, nil)
+	withRules(t, []primaryRule{wordPrimary, parenPrimary, datetimeValueFunctionRule, durationFunctionRule, datetimeSubtractionRule}, []postfixRule{isNull, dotName})
 }
 
 // TestTEMPOperandSets holds the engine to ISO's operands for the datetime and
@@ -46,6 +47,15 @@ func TestTEMPOperandSets(t *testing.T) {
 		// string it is area LIT's <date literal>, which these rules leave out.
 		{src: "DATE 'x'", err: `1:1: syntax error: found "DATE", expected <value expression primary>`},
 		{src: "DURATION 'P1D'", err: `1:1: syntax error: found "DURATION", expected <value expression primary>`},
+		// A datetime or duration value function is a primary of its type but
+		// not a <value expression primary>, unless parenthesised.
+		{src: "(CURRENT_DATE) IS NULL"},
+		{src: "(LOCAL_TIME).x"},
+		{src: "NOT (CURRENT_DATE = d)"},
+		{src: "CURRENT_DATE IS NULL", err: `1:14: syntax error: found "IS", expected end of input`},
+		{src: "LOCAL_TIME IS NULL", err: `1:12: syntax error: found "IS", expected end of input`},
+		{src: "CURRENT_DATE.x", err: `1:13: syntax error: found ".", expected end of input`},
+		{src: "NOT CURRENT_DATE", err: `1:17: syntax error: found end of input`},
 		{src: "d + DURATION_BETWEEN(a, b)", err: `1:5: syntax error: found "DURATION_BETWEEN", expected <value expression primary>`},
 		{src: "d * DURATION_BETWEEN(a, b)", err: `1:5: syntax error: found "DURATION_BETWEEN", expected <value expression primary>`},
 		{src: "DURATION_BETWEEN(a, b) * x", err: `1:24: syntax error: found "*"`},
@@ -57,6 +67,14 @@ func TestTEMPOperandSets(t *testing.T) {
 		{src: "DURATION_BETWEEN(-a, b)", err: `1:20: syntax error: found ","`},
 		{src: "DURATION_BETWEEN(a * x, b)", err: `1:23: syntax error: found ","`},
 		{src: "DURATION_BETWEEN(a, b / x)", err: `1:26: syntax error: found ")"`},
+		// A <datetime subtraction> is no <datetime value expression>, though
+		// one plus a <datetime primary> is.
+		{src: "DURATION_BETWEEN(DURATION_BETWEEN(a, b) + c, d)"},
+		{src: "DURATION_BETWEEN(a, DURATION_BETWEEN(b, c) + d - e)"},
+		{src: "DURATION_BETWEEN(DURATION_BETWEEN(a, b), c)", err: `1:40: syntax error: found ",", expected "+"`},
+		{src: "DURATION_BETWEEN(a, DURATION_BETWEEN(b, c))", err: `1:43: syntax error: found ")", expected "+"`},
+		{src: "DURATION_BETWEEN(DURATION_BETWEEN(a, b) - c, d)", err: `1:44: syntax error: found ",", expected "+"`},
+		{src: "DURATION_BETWEEN(DURATION_BETWEEN(a, b) - c - e, d)", err: `1:48: syntax error: found ",", expected "+"`},
 		{src: "DURATION_BETWEEN(a, DURATION_BETWEEN(b, c) * x)", err: `1:44: syntax error: found "*"`},
 	} {
 		t.Run(c.src, func(t *testing.T) {
@@ -148,6 +166,23 @@ func TestParseDatetimeValueExpression(t *testing.T) {
 		`},
 		{name: "a sign is not one", src: "- CURRENT_DATE", err: `1:15: syntax error: found end of input`},
 		{name: "a product is not one", src: "a * x", err: `1:6: syntax error: found end of input`},
+		{name: "a subtraction is not one", src: "DURATION_BETWEEN(a, b)", err: `1:23: syntax error: found end of input, expected "+"`},
+		{name: "nor is a subtraction minus a term", src: "DURATION_BETWEEN(a, b) - d", err: `1:27: syntax error: found end of input, expected "+"`},
+		{name: "a subtraction plus a primary is", src: "DURATION_BETWEEN(a, b) + c", want: `
+			BinaryExpression @1:1
+			  Operator: "+"
+			  Left: DatetimeSubtraction @1:1
+			    Parameters: DatetimeSubtractionParameters @1:18
+			      First: testPrimary @1:18
+			        UnaryExpression: UnaryExpression @1:18
+			          Operator: "a"
+			      Second: testPrimary @1:21
+			        UnaryExpression: UnaryExpression @1:21
+			          Operator: "b"
+			  Right: testPrimary @1:26
+			    UnaryExpression: UnaryExpression @1:26
+			      Operator: "c"
+		`},
 		{name: "a comparison ends it", src: "a + d = b", err: `1:7: syntax error: found "=", expected end of input`},
 	})
 	testProduction(t, (*parser).parseDatetimeValueExpression1, []productionCase{
@@ -182,6 +217,9 @@ func TestParseDatetimePrimary(t *testing.T) {
 		`},
 		{name: "a sum is not one", src: "a + d", err: `1:3: syntax error: found "+", expected end of input`},
 		{name: "a subtraction is not one", src: "DURATION_BETWEEN(a, b)", err: `1:1: syntax error: found "DURATION_BETWEEN", expected <value expression primary>`},
+		{name: "a sign is not one", src: "- a", err: `1:1: syntax error: found "-", expected <value expression primary>`},
+		{name: "a product is not one", src: "a * x", err: `1:3: syntax error: found "*", expected end of input`},
+		{name: "a property of a function is not one", src: "CURRENT_DATE.x", err: `1:13: syntax error: found ".", expected end of input`},
 	})
 }
 

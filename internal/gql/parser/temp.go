@@ -10,8 +10,10 @@ import (
 // The operators are the engine's (expr.go). Each of this area's operator
 // levels is read as expression of its ISO production's operand set, and the
 // functions are primaries the engine offers wherever their level may stand:
-// the datetime value functions and <duration function> as primaries, since
-// they are alternatives of <datetime primary> and <duration primary>, and
+// the datetime value functions and <duration function> at bpValueFunction,
+// since they are alternatives of <datetime primary> and <duration primary> but
+// not of <value expression primary>, so CURRENT_DATE IS NULL, NOT CURRENT_DATE
+// and CURRENT_DATE.x are refused while (CURRENT_DATE) IS NULL is not; and
 // <datetime subtraction> at bpAdditive, since ISO makes it an alternative of
 // <duration value expression> and nothing tighter. So DURATION_BETWEEN(a, b)
 // + d and DURATION_BETWEEN(a, b) = d are valid, while d + DURATION_BETWEEN(a,
@@ -29,8 +31,9 @@ import (
 
 // setDatetimeValueExpression is <datetime value expression>: a <datetime
 // primary>, or a sum of one with a duration. A sign or a product is not one, so
-// it is not setNumericValueExpression.
-var setDatetimeValueExpression = setPrimary | levels(bpAdditive)
+// it is not setNumericValueExpression. A <datetime subtraction> is built at
+// bpAdditive too, but is not one: parseDatetimeValueExpression refuses it.
+var setDatetimeValueExpression = setNumericPrimary | levels(bpAdditive)
 
 // setDurationAdditionAndSubtraction is <duration addition and subtraction>: a
 // sum, and only a sum.
@@ -41,6 +44,7 @@ var setDurationAdditionAndSubtraction = levels(bpAdditive)
 var (
 	datetimeValueFunctionRule = primaryRule{
 		production: "datetime value function",
+		level:      bpValueFunction,
 		at:         (*parser).atDatetimeValueFunction,
 		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 			e, err := widen[ast.ValueExpression](p.parseDatetimeValueFunction())
@@ -49,6 +53,7 @@ var (
 	}
 	durationFunctionRule = primaryRule{
 		production: "duration function",
+		level:      bpValueFunction,
 		at:         func(p *parser) bool { return p.atKeyword("DURATION") && p.peekSymbol(1, "(") },
 		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 			e, err := widen[ast.ValueExpression](p.parseDurationFunction())
@@ -74,8 +79,37 @@ func init() {
 
 // parseDatetimeValueExpression parses a <datetime value expression>. Area VEXP
 // calls it.
+//
+// A <datetime subtraction> is built at the level of a sum, but it is a
+// <duration value expression>, never a <datetime primary>, so it is in a
+// datetime value expression only as the left operand of +: <duration value
+// expression> + <datetime primary>. Alone, or as the leftmost operand of a
+// chain of -, whose left operand must be a datetime value expression, it is
+// refused at the token after, where a + was wanted. Whether the right operand
+// of that + was a <datetime primary> or a parenthesized term is not checked:
+// the engine keeps no node for parentheses, so the tree cannot tell them apart.
 func (p *parser) parseDatetimeValueExpression() (ast.ValueExpression, error) {
-	return p.expression(setDatetimeValueExpression)
+	e, err := p.expression(setDatetimeValueExpression)
+	if err != nil {
+		return nil, err
+	}
+	if !datetimeShaped(e) {
+		return nil, p.unexpected(quoteSymbol("+"))
+	}
+	return e, nil
+}
+
+// datetimeShaped reports whether e, read at setDatetimeValueExpression, can be
+// a <datetime value expression>: it is not a <datetime subtraction>, nor a
+// difference whose left operand cannot be one.
+func datetimeShaped(e ast.ValueExpression) bool {
+	switch e := e.(type) {
+	case *ast.DatetimeSubtraction:
+		return false
+	case *ast.BinaryExpression:
+		return e.Operator != "-" || datetimeShaped(e.Left)
+	}
+	return true
 }
 
 // parseDatetimeValueExpression1 parses a <datetime value expression 1>.
@@ -92,7 +126,7 @@ func (p *parser) parseDatetimeValueExpression2() (ast.ValueExpression, error) {
 // primary> or a <datetime value function>, which the engine reads as one of
 // its primaries.
 func (p *parser) parseDatetimePrimary() (ast.ValueExpression, error) {
-	return p.expression(setPrimary)
+	return p.expression(setNumericPrimary)
 }
 
 // atDatetimeValueFunction reports whether a <datetime value function> opens at
@@ -356,7 +390,7 @@ func (p *parser) parseDurationFactor() (ast.ValueExpression, error) {
 // parseDurationPrimary parses a <duration primary>: a <value expression
 // primary> or a <duration value function>.
 func (p *parser) parseDurationPrimary() (ast.ValueExpression, error) {
-	return p.expression(setPrimary)
+	return p.expression(setNumericPrimary)
 }
 
 // parseDurationValueFunction parses a <duration value function>.
