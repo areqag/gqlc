@@ -945,6 +945,7 @@ func TestListPropertyResolves(t *testing.T) {
 // distinguishes "depth > 1" from "depth == 2": both variants of the guard reject
 // the once-nested case, only "depth > 1" rejects a node three levels deep.
 func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
+	antlrOnly(t, "the listener's nested-body guard; the lowering refuses a graph-typed property before any nested element")
 	cases := []struct {
 		name string
 		src  string
@@ -1020,6 +1021,7 @@ func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
 // below, mutating Err, RawNodes and RawEdges each to `return nil` SURVIVES the
 // whole package (bd gqlc-m5rc).
 func TestListenerAccessorsReportWhatTheyName(t *testing.T) {
+	antlrOnly(t, "the listener's accessors")
 	walk := func(t *testing.T, src string) (*gql.Listener, error) {
 		t.Helper()
 		lex := gen.NewGQLLexer(antlr.NewInputStream(src))

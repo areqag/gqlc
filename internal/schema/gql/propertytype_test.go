@@ -20,6 +20,9 @@ import (
 func parseFirstProperty(t *testing.T, valueType string) (schema.Property, error) {
 	t.Helper()
 	src := "CREATE PROPERTY GRAPH TYPE T AS { (:A { p :: " + valueType + " }) }"
+	if gql.UseISO {
+		return isoFirstProperty(t, src, valueType)
+	}
 
 	errs := gql.NewListener(nil)
 	lex := gen.NewGQLLexer(antlr.NewInputStream(src))
@@ -36,6 +39,27 @@ func parseFirstProperty(t *testing.T, valueType string) (schema.Property, error)
 	antlr.NewParseTreeWalker().Walk(c, tree)
 	require.NotNil(t, c.ctx, "no propertyType context found")
 	return gql.Property(c.ctx, ts)
+}
+
+// isoFirstProperty is parseFirstProperty on the ISO parser, which has no
+// parse tree to stop in: the source goes through Parse, the lowering's own
+// door, and the property is read off the one node type of the Schema. A
+// syntax error fails the fixture, as the ANTLR helper's does.
+func isoFirstProperty(t *testing.T, src, valueType string) (schema.Property, error) {
+	t.Helper()
+	s, err := gql.New().Parse(strings.NewReader(src))
+	skipPending(t, err)
+	if err != nil {
+		require.False(t, isSyntaxError(err), "fixture must parse; %q is not grammar-valid: %v", valueType, err)
+		return schema.Property{}, err
+	}
+	require.Len(t, s.Nodes, 1)
+	for _, n := range s.Nodes {
+		p, ok := n.Properties["p"]
+		require.True(t, ok, "no property p in %+v", n)
+		return p, nil
+	}
+	return schema.Property{}, nil
 }
 
 type propertyCollector struct {
