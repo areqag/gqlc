@@ -100,6 +100,8 @@ var symbols = []string{
 var (
 	errUnterminatedIdentifier = errors.New("delimited identifier is not closed on its line")
 	errBadEscape              = errors.New("unrecognised escape in a delimited identifier")
+	errUnterminatedQuoted     = errors.New("double-quoted sequence is not closed on its line")
+	errBadQuotedEscape        = errors.New("unrecognised escape in a double-quoted sequence")
 	errUnterminatedComment    = errors.New("bracketed comment is not closed")
 	errBadCharacter           = errors.New("character cannot begin a token")
 	errBadNumber              = errors.New("malformed numeric literal")
@@ -461,7 +463,7 @@ func (lx *lexer) delimited(start, quote ast.Pos, escapes bool) token {
 			lx.advanceBytes(1)
 			return token{kind: tokDelimited, pos: start, text: string(lx.src[start.Offset:lx.off]), value: name.String(), form: form, noEscape: !escapes}
 		case r == '\\' && escapes:
-			if t, failed := lx.escape(&name); failed {
+			if t, failed := lx.escape(&name, delim); failed {
 				return t
 			}
 		default:
@@ -477,24 +479,64 @@ func (lx *lexer) delimited(start, quote ast.Pos, escapes bool) token {
 func (lx *lexer) delimitedBreak(quote ast.Pos, delim byte, r rune, w int) (token, bool) {
 	switch {
 	case w == 0 || r == '\n' || r == '\r':
-		return lx.fail(quote, strconv.Quote(string(delim)), errUnterminatedIdentifier), true
+		return lx.fail(quote, strconv.Quote(string(delim)), quotedError(delim, errUnterminatedIdentifier)), true
 	case r == utf8.RuneError && w == 1:
 		return lx.fail(lx.pos(), strconv.Quote(string(lx.src[lx.off:lx.off+1])), errBadUTF8), true
 	}
 	return token{}, false
 }
 
-// escape decodes the escape at the cursor into name, or fails at it.
-func (lx *lexer) escape(name *strings.Builder) (token, bool) {
+// escape decodes the escape at the cursor, inside a sequence that delim
+// quotes, into name, or fails at it.
+func (lx *lexer) escape(name *strings.Builder, delim byte) (token, bool) {
 	at := lx.pos()
 	c, n, err := unescape(lx.src[lx.off:])
 	if err != nil {
-		return lx.fail(at, strconv.Quote(string(lx.src[lx.off:min(lx.off+max(n, 2), len(lx.src))])), err), true
+		return lx.fail(at, strconv.Quote(string(lx.src[lx.off:min(lx.off+max(n, 2), len(lx.src))])), quotedError(delim, err)), true
 	}
 	name.WriteRune(c)
 	lx.advanceBytes(n)
 	return token{}, false
 }
+
+// quotedError words err, an error of a delimited identifier's, for the
+// sequence delim quotes. An accent-quoted sequence is only ever a <delimited
+// identifier>, so its errors say so. A double-quoted one may as well be a
+// <character string literal>, as in DATE "2024-01-01", and the lexer cannot
+// tell which: the grammar decides once the parser reaches it, and the lexer
+// decodes it before then. So its errors name neither and say "double-quoted
+// sequence" (bd gqlc-ie2fj.2.18, decision (a): word the error neutrally rather
+// than defer decoding to the parse function). ErrIdentifierEscape stays
+// reachable through errors.Is either way, so a caller that tests for it
+// still finds it.
+func quotedError(delim byte, err error) error {
+	if delim != '"' {
+		return err
+	}
+	switch {
+	case errors.Is(err, errUnterminatedIdentifier):
+		return errUnterminatedQuoted
+	case errors.Is(err, errBadEscape):
+		return errBadQuotedEscape
+	case errors.Is(err, ErrIdentifierEscape):
+		return errQuotedEscapeValue
+	}
+	return err
+}
+
+// errQuotedEscapeValue is ErrIdentifierEscape, worded for a double-quoted
+// sequence (quotedError).
+var errQuotedEscapeValue error = rewordedError{"escape in a double-quoted sequence denotes no character", ErrIdentifierEscape}
+
+// rewordedError is a sentinel with the text of its own and the identity, for
+// errors.Is, of another.
+type rewordedError struct {
+	text string
+	is   error
+}
+
+func (e rewordedError) Error() string { return e.text }
+func (e rewordedError) Unwrap() error { return e.is }
 
 // unescape decodes the escape at the head of s, which starts with a reverse
 // solidus. It returns the character, the bytes the escape spans, and an error:

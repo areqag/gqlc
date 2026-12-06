@@ -41,7 +41,7 @@ func TestParseIdentifier(t *testing.T) {
 		{name: "symbol", src: "(", err: `1:1: syntax error: found "(", expected <identifier>`},
 		{name: "end of input", src: " ", err: `1:2: syntax error: found end of input, expected <identifier>`},
 		{name: "integer", src: "12", err: `1:1: syntax error: found "12", expected <identifier>`},
-		{name: "lexical error reached", src: `"\q"`, err: `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\q"`},
+		{name: "lexical error reached", src: `"\q"`, err: `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\q"`},
 		{name: "stops after one", src: "a b", err: `1:3: syntax error: found "b", expected end of input`},
 	})
 }
