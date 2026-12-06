@@ -406,12 +406,64 @@ func TestEveryAreaRuleIsAnISOProduction(t *testing.T) {
 	owner := readPartition(t)
 	for _, r := range primaryRules {
 		mustContain(t, owner, r.production)
-		mustContain(t, []bindingPower{0, bpComparison, bpPrimary}, r.level, "<%s>", r.production)
+		mustContain(t, []bindingPower{0, bpComparison, bpValueFunction, bpPrimary}, r.level, "<%s>", r.production)
 	}
 	for _, r := range postfixRules {
 		mustContain(t, owner, r.production)
 		mustContain(t, []bindingPower{bpTest, bpComparison, bpPostfix}, r.bp, "<%s>", r.production)
 		mustTrue(t, r.admits().loosest() >= r.bp, "<%s>: operands %b looser than the form", r.production, r.admits())
 		mustTrue(t, r.admits()&^setValueExpression == 0, "<%s>: operands %b are not levels", r.production, r.admits())
+	}
+}
+
+// TestValueFunctionLevel holds that a primary at bpValueFunction, as an area
+// registers <fold> or <absolute value expression>, is an operand of the
+// numeric and string operators and of a comparison, and not a <value
+// expression primary>: no predicate's second part, no postfix primary and no
+// boolean operand takes it unless it is parenthesized.
+func TestValueFunctionLevel(t *testing.T) {
+	// fn is F ( a ), a value function.
+	fn := primaryRule{
+		production: "fold",
+		level:      bpValueFunction,
+		at:         func(p *parser) bool { return p.atKeyword("F") && p.peekSymbol(1, "(") },
+		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+			t := p.next()
+			if err := p.openBracket("("); err != nil {
+				return nil, 0, err
+			}
+			e, err := p.expression(setNumericValueExpression)
+			if err != nil {
+				return nil, 0, err
+			}
+			return &ast.UnaryExpression{Pos: t.pos, Operator: "F", Operand: e}, 0, p.closeBracket(")")
+		},
+	}
+	withRules(t, append([]primaryRule{fn}, testPrimaries...), testPostfixes)
+	for src, want := range map[string]string{
+		"F(a) + b":       "((F a) + b)",
+		"-F(a) * b":      "((- (F a)) * b)",
+		"a || F(b)":      "(a || (F b))",
+		"F(a) || b":      "((F a) || b)",
+		"F(a) = b":       "((F a) = b)",
+		"(F(a)) IS NULL": "((F a) IS NULL)",
+		"F(a) IS NULL":   "error",
+		"F(a) IS TRUE":   "error",
+		"F(a).b":         "error",
+		"NOT F(a)":       "error",
+		"F(a) AND b":     "error",
+		"NOT (F(a))":     "error",
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		e, err := parseExpression(p)
+		err = p.finish(err)
+		if want == "error" {
+			mustTrue(t, err != nil || !p.atEOF(), "%q parsed", src)
+			continue
+		}
+		mustNoError(t, err, "%q", src)
+		mustTrue(t, p.atEOF(), "%q stopped at %v", src, p.tok())
+		mustEqual(t, want, render(e), "%q", src)
 	}
 }
