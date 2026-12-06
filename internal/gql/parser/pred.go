@@ -675,6 +675,10 @@ func (p *parser) referenceList(keyword string) (ast.Pos, []*ast.ElementVariableR
 		}
 		refs = append(refs, ref)
 	}
+	if !p.atSymbol(")") {
+		// Past two references a comma may follow as well as the bracket.
+		return ast.Pos{}, nil, p.unexpected(quoteSymbol(","), quoteSymbol(")"))
+	}
 	if err := p.closeBracket(")"); err != nil {
 		return ast.Pos{}, nil, err
 	}

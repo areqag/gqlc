@@ -627,6 +627,17 @@ func (p *parser) parseClosedGraphReferenceValueType() (*ast.ClosedGraphReference
 // type>.
 func (p *parser) parseOpenGraphReferenceValueType() (*ast.OpenGraphReferenceValueType, error) {
 	g := &ast.OpenGraphReferenceValueType{Pos: p.pos(), Any: p.acceptKeyword("ANY"), Property: p.acceptKeyword("PROPERTY")}
+	if !p.atKeyword("GRAPH") {
+		// Each optional word not yet read may stand where GRAPH is expected.
+		var expected []string
+		if !g.Any && !g.Property {
+			expected = append(expected, "ANY")
+		}
+		if !g.Property {
+			expected = append(expected, "PROPERTY")
+		}
+		return nil, p.unexpected(append(expected, "GRAPH")...)
+	}
 	if _, err := p.expectKeyword("GRAPH"); err != nil {
 		return nil, err
 	}

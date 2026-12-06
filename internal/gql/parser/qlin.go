@@ -147,10 +147,16 @@ func (p *parser) parseCompositeQueryPrimary() (ast.LinearQueryStatement, error) 
 
 // parseLinearQueryStatement parses a <linear query statement>. A <focused
 // linear query statement> opens with USE or SELECT; anything else is an
-// <ambient linear query statement>.
+// <ambient linear query statement>. A token that opens neither is refused here,
+// so the error expects the openers of both: an ambient statement's alone would
+// leave out USE and SELECT.
 func (p *parser) parseLinearQueryStatement() (ast.LinearQueryStatement, error) {
 	if p.atKeyword("USE") || p.atKeyword("SELECT") {
 		return widen[ast.LinearQueryStatement](p.parseFocusedLinearQueryStatement())
+	}
+	if !p.atSymbol("{") && !p.atSimpleQueryStatement() && !p.atPrimitiveResultStatement() {
+		return nil, p.unexpected(production("simple query statement"), production("primitive result statement"),
+			production("nested query specification"), production("use graph clause"), production("select statement"))
 	}
 	return widen[ast.LinearQueryStatement](p.parseAmbientLinearQueryStatement())
 }
