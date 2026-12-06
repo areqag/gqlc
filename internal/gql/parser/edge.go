@@ -451,8 +451,9 @@ func (p *parser) parseEndpointPair(undirected bool) (ast.EndpointPair, error) {
 		return widen[ast.EndpointPair](p.parseEndpointPairDirected())
 	}
 	// No connector where one belongs: parse up to it, so the error lands on the
-	// first token that is wrong.
-	if _, err := p.expectSymbol("("); err != nil {
+	// first token that is wrong. The parse fails either way, so the bracket is
+	// never closed.
+	if err := p.openBracket("("); err != nil {
 		return nil, err
 	}
 	if _, err := p.parseSourceNodeTypeAlias(); err != nil {
