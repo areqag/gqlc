@@ -139,6 +139,12 @@
 //     file calls unimplemented with its name. Area F's lexical productions count
 //     as implemented by the lexer when lexicalProductions in lexer_test.go has a
 //     case for them.
+//   - The 23 productions whose ISO body defers to the Syntax Rules
+//     (isobnf.ProseOnly), prose gqlc has not bought, count differently: one is
+//     implemented when its reading, gqlc's own decision (ADR 0049), is
+//     registered with registerReadings from an init function in its owner's
+//     source file, states the decision, and names a Test function that pins it
+//     (readings.go). A parse function alone does not count for one.
 //   - Each area's ratchet is the count of its productions that are not
 //     implemented, and the gate requires it to be exact. So when an area writes
 //     a production, the gate fails until the area lowers its own ratchet, in its
@@ -150,7 +156,7 @@
 //     parse function, which reports itself unimplemented until written.
 //
 // To fill in an area: replace the stubs in its source file, add a parse
-// function per production, register its expression rules if it has any, add
-// its tests to its test file, run the gate, and set the ratchet to the count
-// the gate prints.
+// function per production, register its expression rules and its readings if
+// it has any, add its tests to its test file, run the gate, and set the ratchet
+// to the count the gate prints.
 package parser

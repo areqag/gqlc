@@ -160,6 +160,15 @@ func (lx *lexer) fail(pos ast.Pos, found string, err error) token {
 	return token{kind: tokError, pos: pos, err: &SyntaxError{Pos: pos, Found: found, Err: err}}
 }
 
+// failBadByte fails at the cursor if the rune r of width w there is a byte that
+// is not UTF-8, which the lexer refuses wherever it stands.
+func (lx *lexer) failBadByte(r rune, w int) (token, bool) {
+	if r == utf8.RuneError && w == 1 {
+		return lx.fail(lx.pos(), strconv.Quote(string(lx.src[lx.off:lx.off+1])), errBadUTF8), true
+	}
+	return token{}, false
+}
+
 // next returns the next token.
 func (lx *lexer) next() token {
 	if lx.failed {
@@ -170,11 +179,11 @@ func (lx *lexer) next() token {
 	}
 	start := lx.pos()
 	r, w := lx.peekRune()
-	switch {
-	case w == 0:
+	if w == 0 {
 		return token{kind: tokEOF, pos: start}
-	case r == utf8.RuneError && w == 1:
-		return lx.fail(start, strconv.Quote(string(lx.src[lx.off:lx.off+1])), errBadUTF8)
+	}
+	if t, failed := lx.failBadByte(r, w); failed {
+		return t
 	}
 	return lx.token(start, r)
 }
@@ -235,7 +244,9 @@ func (lx *lexer) skipSeparators() (token, bool) {
 		case isWhitespace(r):
 			lx.advance(r, w)
 		case lx.atSimpleComment():
-			lx.skipLine()
+			if t, failed := lx.skipLine(); failed {
+				return t, true
+			}
 		case r == '/' && lx.peekByte(1) == '*':
 			if t, failed := lx.skipBracketedComment(); failed {
 				return t, true
@@ -254,12 +265,15 @@ func (lx *lexer) atSimpleComment() bool {
 }
 
 // skipLine moves past a <simple comment> up to, not including, the line break
-// that ends it.
-func (lx *lexer) skipLine() {
+// that ends it. It returns a tokError, and true, at a byte that is not UTF-8.
+func (lx *lexer) skipLine() (token, bool) {
 	for {
 		r, w := lx.peekRune()
-		if w == 0 || r == '\n' || r == '\r' {
-			return
+		if w == 0 || isLineBreak(r) {
+			return token{}, false
+		}
+		if t, failed := lx.failBadByte(r, w); failed {
+			return t, true
 		}
 		lx.advance(r, w)
 	}
@@ -276,6 +290,9 @@ func (lx *lexer) skipBracketedComment() (token, bool) {
 		if r == '*' && lx.peekByte(1) == '/' {
 			lx.advanceBytes(2)
 			return token{}, false
+		}
+		if t, failed := lx.failBadByte(r, w); failed {
+			return t, true
 		}
 		lx.advance(r, w)
 	}
@@ -305,6 +322,9 @@ func (lx *lexer) quoted(start ast.Pos, escapes bool) token {
 		switch {
 		case w == 0 || isLineBreak(r):
 			return lx.fail(quote, `"'"`, errUnterminatedString)
+		case r == utf8.RuneError && w == 1:
+			t, _ := lx.failBadByte(r, w)
+			return t
 		case r == '\'' && lx.peekByte(1) == '\'':
 			lx.advanceBytes(2)
 		case r == '\'':
@@ -318,14 +338,14 @@ func (lx *lexer) quoted(start ast.Pos, escapes bool) token {
 
 // stringCharacter moves past the character r, w bytes long, in a quoted
 // literal. With escapes, a reverse solidus takes the character after it along,
-// unless that is a line break or the end of input, which the literal then
-// fails on.
+// unless that is a line break, a byte that is not UTF-8 or the end of input,
+// which the literal then fails on.
 func (lx *lexer) stringCharacter(r rune, w int, escapes bool) {
 	lx.advance(r, w)
 	if r != '\\' || !escapes {
 		return
 	}
-	if r, w := lx.peekRune(); w > 0 && !isLineBreak(r) {
+	if r, w := lx.peekRune(); w > 0 && !isLineBreak(r) && (r != utf8.RuneError || w > 1) {
 		lx.advance(r, w)
 	}
 }
@@ -342,8 +362,11 @@ func (lx *lexer) byteString(start ast.Pos) token {
 		lx.advanceBytes(1)
 		for lx.peekByte(0) != '\'' {
 			r, w := lx.peekRune()
-			if w == 0 || r == '\n' || r == '\r' {
+			if w == 0 || isLineBreak(r) {
 				return lx.fail(quote, `"'"`, errUnterminatedString)
+			}
+			if t, failed := lx.failBadByte(r, w); failed {
+				return t
 			}
 			lx.advance(r, w)
 		}
@@ -695,3 +718,62 @@ func isHexDigit(c byte) bool {
 func isOctalDigit(c byte) bool { return '0' <= c && c <= '7' }
 
 func isBinaryDigit(c byte) bool { return c == '0' || c == '1' }
+
+// The lexer's readings of the lexical productions ISO defers to its Syntax
+// Rules (readings.go). Each is pinned by TestLexerReadings, which has a case
+// for every one.
+func init() {
+	const pin = "TestLexerReadings"
+	registerReadings(
+		reading{production: "character representation", pin: pin, decision: "" +
+			"Any Unicode scalar value but a line break (U+000A, U+000D) and, unless a <no escape> " +
+			"precedes the sequence, the reverse solidus, which opens an escape; the sequence's own delimiter is " +
+			"the containing production's business. A tab or any other control character stands for " +
+			"itself. A byte that is not UTF-8 is refused, here and everywhere else in the input: the " +
+			"free BNF names characters, not bytes."},
+		reading{production: "double quoted character representation", pin: pin, decision: "" +
+			"A <character representation> other than a double quote, or a <double double quote>. " +
+			"A grave accent or a quote is ordinary content."},
+		reading{production: "accent quoted character representation", pin: pin, decision: "" +
+			"A <character representation> other than a grave accent, or a <double grave accent>. " +
+			"A double quote or a quote is ordinary content."},
+		reading{production: "double double quote", pin: pin, decision: "" +
+			"Two double quotes inside a double-quoted sequence stand for one double quote in what it denotes."},
+		reading{production: "double grave accent", pin: pin, decision: "" +
+			"Two grave accents inside an accent-quoted sequence stand for one grave accent in what it denotes."},
+		reading{production: "identifier start", pin: pin, decision: "" +
+			"Unicode's ID_Start, as UAX #31 defines it, plus connector punctuation (Pc, which includes _): " +
+			"the reading the schema parser's ANTLR grammar takes, so both parsers agree on which words are names."},
+		reading{production: "identifier extend", pin: pin, decision: "" +
+			"Unicode's ID_Continue, as UAX #31 defines it. A digit of any script continues a word " +
+			"but does not start one."},
+		reading{production: "whitespace", pin: pin, decision: "" +
+			"U+0009-U+000D, U+001C-U+0020, U+00A0, U+1680, U+180E, U+2000-U+200A, U+2028, U+2029, " +
+			"U+202F, U+205F and U+3000: the set the schema parser's ANTLR grammar takes. Every one " +
+			"separates tokens alike."},
+		reading{production: "truncating whitespace", pin: pin, decision: "" +
+			"No character. The BNF defines the production and names it in no other, so it has no " +
+			"place in the grammar: whitespace is never truncated, and a quoted sequence keeps " +
+			"trailing whitespace as written."},
+		reading{production: "bidirectional control character", pin: pin, decision: "" +
+			"U+061C, U+200E, U+200F, U+202A-U+202E and U+2066-U+2069, given no syntax of their own: the BNF " +
+			"defines the production and names it in no other. One cannot begin a token, so outside a " +
+			"quoted sequence or a comment it is refused; inside one it is an ordinary character. Refusing it " +
+			"there too would be policy, which this package does not apply (doc.go)."},
+		reading{production: "simple comment character", pin: pin, decision: "" +
+			"Any Unicode scalar value but U+000A and U+000D. U+2028 and U+2029 do not end a simple comment."},
+		reading{production: "bracketed comment contents", pin: pin, decision: "" +
+			"Any characters, line breaks included, up to the first */. Bracketed comments do not nest, " +
+			"and one never closed is an error."},
+		reading{production: "newline", pin: pin, decision: "" +
+			"U+000A, U+000D, or U+000D U+000A. It ends a simple comment, and so does the end of input. " +
+			"Positions count a line at each U+000A."},
+		reading{production: "other digit", pin: pin, decision: "" +
+			"No character. A <digit> is a <standard digit>, 0 to 9, so a numeric literal is ASCII. A digit " +
+			"of another script continues a word (<identifier extend>) and cannot begin a token."},
+		reading{production: "other language character", pin: pin, decision: "" +
+			"Any Unicode scalar value that is not a <simple Latin letter>, a <standard digit> or a <GQL " +
+			"special character>. It stands for itself inside a quoted sequence or a comment, and is a " +
+			"word character where <identifier start> or <identifier extend> admits it."},
+	)
+}

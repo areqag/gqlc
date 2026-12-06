@@ -20,7 +20,9 @@ the pinned ones, so a new edition cannot land as a silent regeneration.
 
 ## What this list is not
 
-A production list, not a grammar. Sixteen of the 814 productions have `!! See the
-Syntax Rules.` as their whole body: ISO defers even their syntax to prose gqlc has
-not bought (`gqlc-lir`). A parse function for one of those is a reading, not a
-transcription, and says so where it is written.
+A production list, not a grammar. Twenty-three of the 814 productions carry `!! See
+the Syntax Rules.` in their body, as the whole of it or as one alternative: ISO
+defers even their syntax to prose gqlc has not bought (`gqlc-lir`). The script
+lists them as `ProseOnly`, and refuses an artefact with a different count. Each
+is implemented as gqlc's reading, a listed decision pinned by a test (ADR 0049),
+and the parser's production gate counts that decision, not a parse function.

@@ -824,3 +824,34 @@ var Productions = []string{
 	"yield item list",
 	"yield item name",
 }
+
+// ProseOnly is every production whose body defers, in whole or in one of
+// its alternatives, to ISO's Syntax Rules: the body carries "!! See the Syntax Rules".
+// gqlc has not bought that prose (gqlc-lir), so each of these is implemented
+// as a reading of gqlc's own, a listed decision pinned by a test (ADR 0049,
+// ADR 0052), and the production gate counts the decision.
+var ProseOnly = []string{
+	"SQL-datetime literal",
+	"SQL-interval literal",
+	"accent quoted character representation",
+	"bidirectional control character",
+	"bracketed comment contents",
+	"character representation",
+	"double double quote",
+	"double grave accent",
+	"double quoted character representation",
+	"double single quote",
+	"external object reference",
+	"identifier extend",
+	"identifier start",
+	"implementation-defined access mode",
+	"newline",
+	"other digit",
+	"other language character",
+	"simple comment character",
+	"single quoted character representation",
+	"string literal character",
+	"truncating whitespace",
+	"unsigned decimal in scientific notation",
+	"whitespace",
+}

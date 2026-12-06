@@ -109,20 +109,27 @@ type sourceFacts struct {
 	unimplemented map[string][]string
 	// problems are uses the gate cannot read: a name that is not a literal.
 	problems []string
+	// tests are the package's Test functions, from its test files.
+	tests map[string]bool
 }
 
 func readSource(t *testing.T) sourceFacts {
 	t.Helper()
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)
-	facts := sourceFacts{parseFuncs: map[string]string{}, unimplemented: map[string][]string{}}
+	facts := sourceFacts{parseFuncs: map[string]string{}, unimplemented: map[string][]string{}, tests: map[string]bool{}}
 	fset := gotoken.NewFileSet()
 	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
 		f, err := goparser.ParseFile(fset, name, nil, 0)
 		require.NoError(t, err)
+		if strings.HasSuffix(name, "_test.go") {
+			for _, d := range f.Decls {
+				if fn, ok := d.(*goast.FuncDecl); ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Test") {
+					facts.tests[fn.Name.Name] = true
+				}
+			}
+			continue
+		}
 		facts.read(fset, name, f)
 	}
 	return facts
@@ -222,6 +229,20 @@ func TestISOProductionGate(t *testing.T) {
 		}
 	})
 
+	t.Run("readings are of prose-only productions, registered by their owners, and pinned", func(t *testing.T) {
+		seen := map[string]bool{}
+		for _, r := range readings {
+			assertf(t, slices.Contains(isobnf.ProseOnly, r.production),
+				"%s: a reading of <%s>, which does not defer to the Syntax Rules; transcribe its BNF instead", r.file, r.production)
+			assertf(t, !seen[r.production], "%s: <%s> has two readings", r.file, r.production)
+			seen[r.production] = true
+			area := gateAreas[owner[r.production]]
+			assertf(t, slices.Contains(area.files, r.file), "%s: a reading of <%s>, which area %s owns, so it belongs in %v", r.file, r.production, area.name, area.files)
+			assertf(t, strings.TrimSpace(r.decision) != "", "%s: the reading of <%s> states no decision", r.file, r.production)
+			assertf(t, src.tests[r.pin], "%s: the reading of <%s> is pinned by %q, which is no Test function of this package", r.file, r.production, r.pin)
+		}
+	})
+
 	t.Run("each area's absent count is its ratchet", func(t *testing.T) {
 		total, ddl := 0, 0
 		closure := map[string]bool{}
@@ -254,10 +275,16 @@ func TestISOProductionGate(t *testing.T) {
 	})
 }
 
-// implemented reports whether production p is implemented: its parse function
-// exists and nothing reports it unimplemented, or the foundation's lexer reads
-// it and lexer_test.go has a case for it.
+// implemented reports whether production p is implemented. A production that
+// defers to the Syntax Rules is implemented when its reading is registered
+// (readings.go), which the gate's readings rule holds to its owner and its pin.
+// Any other is implemented when its parse function exists and nothing reports
+// it unimplemented, or when the foundation's lexer reads it and lexer_test.go
+// has a case for it. A stub reports itself unimplemented, so it is absent.
 func implemented(src sourceFacts, p string) bool {
+	if slices.Contains(isobnf.ProseOnly, p) {
+		return slices.ContainsFunc(readings, func(r reading) bool { return r.production == p })
+	}
 	if len(src.unimplemented[p]) > 0 {
 		return false
 	}
@@ -306,5 +333,6 @@ func TestLexicalProductionsAreTheFoundations(t *testing.T) {
 	owner := readPartition(t)
 	for p := range lexicalProductions {
 		require.Equal(t, "F", owner[p], "<%s>", p)
+		require.NotContains(t, isobnf.ProseOnly, p, "<%s> defers to the Syntax Rules: it counts through its reading, pinned in TestLexerReadings", p)
 	}
 }

@@ -32,3 +32,13 @@ func TestSameArtefactAsTheDDLClosure(t *testing.T) {
 	require.Equal(t, ddl.SourceSHA256, isobnf.SourceSHA256)
 	require.Subset(t, isobnf.Productions, ddl.DDLClosure)
 }
+
+// TestProseOnly pins the productions that defer to the Syntax Rules: 23, all
+// of them productions, sorted.
+func TestProseOnly(t *testing.T) {
+	require.Len(t, isobnf.ProseOnly, 23)
+	require.True(t, sort.StringsAreSorted(isobnf.ProseOnly))
+	for _, p := range isobnf.ProseOnly {
+		require.Contains(t, isobnf.Productions, p)
+	}
+}

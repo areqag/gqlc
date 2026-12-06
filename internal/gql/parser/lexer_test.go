@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,10 +38,10 @@ func aq(text, value string) token {
 // rather than a parse function, each with the cases that show it does. The
 // production gate counts a production here as implemented (gate_test.go).
 var lexicalProductions = map[string][]lexCase{
+	"no escape":                       {{"@'a\\'", str("@'a\\'")}},
 	"GQL language character":          {{"a", word("a")}},
 	"GQL special character":           {{"&", sym("&")}},
 	"GQL terminal character":          {{"a", word("a")}, {`"ü"`, dq(`"ü"`, "ü")}},
-	"other language character":        {{`"ü"`, dq(`"ü"`, "ü")}, {"'∑'", str("'∑'")}},
 	"simple Latin letter":             {{"q", word("q")}},
 	"simple Latin lower-case letter":  {{"q", word("q")}},
 	"simple Latin upper-case letter":  {{"Q", word("Q")}},
@@ -78,16 +79,12 @@ var lexicalProductions = map[string][]lexCase{
 	"comment":                         {{"/* a */ x", word("x")}, {"-- a\nx", word("x")}},
 	"simple comment":                  {{"// a\nx", word("x")}},
 	"simple comment introducer":       {{"--\nx", word("x")}, {"//\nx", word("x")}},
-	"simple comment character":        {{"-- ü ' \" /*\nx", word("x")}},
 	"double minus sign":               {{"--\nx", word("x")}},
 	"double solidus":                  {{"//\nx", word("x")}},
-	"newline":                         {{"--a\nx", word("x")}},
 	"bracketed comment":               {{"/* a\nb */x", word("x")}},
 	"bracketed comment introducer":    {{"/**/x", word("x")}},
 	"bracketed comment terminator":    {{"/* */x", word("x")}},
-	"bracketed comment contents":      {{"/* -- ' * / */x", word("x")}},
 	"separator":                       {{" /* a */\t-- b\n x", word("x")}},
-	"whitespace":                      {{"　 \tx", word("x")}},
 	"keyword":                         {{"MATCH", word("MATCH")}},
 	"reserved word":                   {{"match", word("match")}},
 	"pre-reserved word":               {{"ABSTRACT", word("ABSTRACT")}},
@@ -134,8 +131,6 @@ var lexicalProductions = map[string][]lexCase{
 	"unsigned hexadecimal integer": {
 		{"0xFF_ff", integer("0xFF_ff", ast.Hexadecimal)}, {"0x_1", integer("0x_1", ast.Hexadecimal)},
 	},
-	"identifier start":  {{"a", word("a")}, {"_", word("_")}, {"é", word("é")}, {"Ω1", word("Ω1")}, {"‿x", word("‿x")}},
-	"identifier extend": {{"a1", word("a1")}, {"a\u0301", word("a\u0301")}, {"a٣", word("a٣")}},
 	"extended identifier": {
 		{"$$1a", token{kind: tokSubstitutedParameter, text: "$$1a", value: "1a", form: ast.ExtendedIdentifier}},
 	},
@@ -146,13 +141,8 @@ var lexicalProductions = map[string][]lexCase{
 	"grave accent":                              {{"`x`", aq("`x`", "x")}},
 	"double quoted character sequence":          {{`"a b"`, dq(`"a b"`, "a b")}},
 	"unbroken double quoted character sequence": {{`""`, dq(`""`, "")}},
-	"double quoted character representation":    {{`"\t\u00e9"`, dq(`"\t\u00e9"`, "\té")}},
-	"double double quote":                       {{`"a""b"`, dq(`"a""b"`, `a"b`)}},
 	"accent quoted character sequence":          {{"`a b`", aq("`a b`", "a b")}},
 	"unbroken accent quoted character sequence": {{"``", aq("``", "")}},
-	"accent quoted character representation":    {{"`\\U01F600`", aq("`\\U01F600`", "😀")}},
-	"double grave accent":                       {{"`a``b`", aq("`a``b`", "a`b")}},
-	"character representation":                  {{`"ü ∑"`, dq(`"ü ∑"`, "ü ∑")}},
 }
 
 func TestLexicalProductions(t *testing.T) {
@@ -399,5 +389,126 @@ func TestLexerStringLiterals(t *testing.T) {
 	} {
 		toks := lex(src)
 		require.EqualError(t, toks[len(toks)-1].err, want, "%q", src)
+	}
+}
+
+// readingCase is one case of a reading's pin: the tokens src lexes to, with
+// positions only where pos is set, or the error the lexer stops with.
+type readingCase struct {
+	src  string
+	toks []token
+	pos  []ast.Pos
+	err  string
+}
+
+func w(s string) token { return word(s) }
+
+// lexerReadings are the cases that pin each of the lexer's readings of a
+// production ISO defers to its Syntax Rules (readings.go), keyed by production.
+var lexerReadings = map[string][]readingCase{
+	"character representation": {
+		{src: "\"a\tb\u0007 \u00e9\U0001F600\"", toks: []token{dq("\"a\tb\u0007 \u00e9\U0001F600\"", "a\tb\u0007 \u00e9\U0001F600")}},
+		{src: `"a\nb"`, toks: []token{dq(`"a\nb"`, "a\nb")}},
+		{src: "'a\\'b'", toks: []token{str("'a\\'b'")}},
+		{src: "@'a\\'", toks: []token{str("@'a\\'")}},
+		{src: "\"a\nb\"", err: `1:1: syntax error: delimited identifier is not closed on its line: found "\""`},
+		{src: "\"a\xffb\"", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
+		{src: "'a\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
+		{src: "'\\\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
+		{src: "X'\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
+		{src: "-- \xff\nx", err: `1:4: syntax error: source is not valid UTF-8: found "\xff"`},
+		{src: "/* \xff */ x", err: `1:4: syntax error: source is not valid UTF-8: found "\xff"`},
+	},
+	"double quoted character representation": {
+		{src: "\"a`b'c\"", toks: []token{dq("\"a`b'c\"", "a`b'c")}},
+	},
+	"accent quoted character representation": {
+		{src: "`a\"b'c`", toks: []token{aq("`a\"b'c`", "a\"b'c")}},
+	},
+	"double double quote": {
+		{src: `"a""b"`, toks: []token{dq(`"a""b"`, `a"b`)}},
+		{src: `""""`, toks: []token{dq(`""""`, `"`)}},
+		{src: `"" x`, toks: []token{dq(`""`, ""), w("x")}},
+	},
+	"double grave accent": {
+		{src: "`a``b`", toks: []token{aq("`a``b`", "a`b")}},
+		{src: "`a\"\"b`", toks: []token{aq("`a\"\"b`", `a""b`)}},
+	},
+	"identifier start": {
+		{src: "_a \u00e9 \u03a91 \u203fx \u65e5", toks: []token{w("_a"), w("\u00e9"), w("\u03a91"), w("\u203fx"), w("\u65e5")}},
+		{src: "\u00b7a", err: `1:1: syntax error: character cannot begin a token: found "·"`},
+	},
+	"identifier extend": {
+		{src: "a1 a\u0301 a\u0663 a\u00b7b", toks: []token{w("a1"), w("a\u0301"), w("a\u0663"), w("a\u00b7b")}},
+	},
+	"whitespace": {
+		{
+			src:  "a\tb\nc\vd\fe\rf\x1cg\x1dh\x1ei\x1fj k\u00a0l\u1680m\u180en\u2000o\u200ap\u2028q\u2029r\u202fs\u205ft\u3000u",
+			toks: []token{w("a"), w("b"), w("c"), w("d"), w("e"), w("f"), w("g"), w("h"), w("i"), w("j"), w("k"), w("l"), w("m"), w("n"), w("o"), w("p"), w("q"), w("r"), w("s"), w("t"), w("u")},
+		},
+		{src: "a\u200bb", err: `1:2: syntax error: character cannot begin a token: found "\u200b"`},
+	},
+	"truncating whitespace": {
+		{src: "'a  ' \"b\t\"", toks: []token{str("'a  '"), dq("\"b\t\"", "b\t")}},
+	},
+	"bidirectional control character": {
+		{src: "\u202ex", err: `1:1: syntax error: character cannot begin a token: found "\u202e"`},
+		{src: "a\u2066", err: `1:2: syntax error: character cannot begin a token: found "\u2066"`},
+		{src: "\"a\u202eb\" '\u200f' /* \u061c */ -- \u2069\nx", toks: []token{dq("\"a\u202eb\"", "a\u202eb"), str("'\u200f'"), w("x")}},
+	},
+	"simple comment character": {
+		{src: "-- \u00fc ' \" /* \u2028 \u2029 \t\nx", toks: []token{w("x")}, pos: []ast.Pos{{Offset: 23, Line: 2, Column: 1}}},
+		{src: "// a\rx", toks: []token{w("x")}},
+	},
+	"bracketed comment contents": {
+		{src: "/* a\n-- b\n*/x", toks: []token{w("x")}, pos: []ast.Pos{{Offset: 12, Line: 3, Column: 3}}},
+		{src: "/* /* */ x", toks: []token{w("x")}},
+		{src: "/* a */ */", toks: []token{sym("*"), sym("/")}},
+		{src: "/* a", err: `1:1: syntax error: bracketed comment is not closed: found "/*"`},
+	},
+	"newline": {
+		{src: "--a\nx", toks: []token{w("x")}, pos: []ast.Pos{{Offset: 4, Line: 2, Column: 1}}},
+		{src: "--a\r\nx", toks: []token{w("x")}, pos: []ast.Pos{{Offset: 5, Line: 2, Column: 1}}},
+		{src: "--a\rx", toks: []token{w("x")}, pos: []ast.Pos{{Offset: 4, Line: 1, Column: 5}}},
+		{src: "x --a", toks: []token{w("x")}},
+	},
+	"other digit": {
+		{src: "\u0661", err: `1:1: syntax error: character cannot begin a token: found "١"`},
+		{src: "1\u0661", err: `1:2: syntax error: a numeric literal must be followed by a separator or a symbol: found "١"`},
+		{src: "x\u0661", toks: []token{w("x\u0661")}},
+	},
+	"other language character": {
+		{src: "'\u2211' \"\u65e5\u672c\" \u65e5\u672c /* \u2211 */", toks: []token{str("'\u2211'"), dq("\"\u65e5\u672c\"", "\u65e5\u672c"), w("\u65e5\u672c")}},
+	},
+}
+
+// TestLexerReadings is the pin of every reading the lexer registers: each has
+// cases here, and each case holds.
+func TestLexerReadings(t *testing.T) {
+	for _, r := range readings {
+		if r.pin != "TestLexerReadings" {
+			continue
+		}
+		require.NotEmpty(t, lexerReadings[r.production], "<%s> has a reading and no case that pins it", r.production)
+	}
+	for prod, cases := range lexerReadings {
+		require.True(t, slices.ContainsFunc(readings, func(r reading) bool { return r.production == prod }), "<%s> is pinned but has no reading", prod)
+		for _, c := range cases {
+			toks := lex(c.src)
+			last := toks[len(toks)-1]
+			if c.err != "" {
+				require.EqualError(t, last.err, c.err, "<%s> %q", prod, c.src)
+				continue
+			}
+			require.NoError(t, last.err, "<%s> %q", prod, c.src)
+			toks = toks[:len(toks)-1]
+			for i := range toks {
+				if i < len(c.pos) {
+					require.Equal(t, c.pos[i], toks[i].pos, "<%s> %q token %d", prod, c.src, i)
+				}
+				toks[i].pos = ast.Pos{}
+			}
+			require.Equal(t, c.toks, toks, "<%s> %q", prod, c.src)
+		}
 	}
 }
