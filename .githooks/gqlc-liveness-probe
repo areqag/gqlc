@@ -3,7 +3,8 @@
 # can witness that git runs this repository's hooks at all.
 #
 # Not a native hook name, and deliberately so: git never invokes this by itself,
-# only `git hook run --allow-unknown-hook-name gqlc-liveness-probe` does, so
+# only `git hook run [--allow-unknown-hook-name] gqlc-liveness-probe` does
+# (git 2.43 lacks the flag and resolves any name without it), so
 # adding it changes the behaviour of no commit, push, merge or checkout. What it
 # adds is a hook git will resolve through core.hooksPath exactly the way it
 # resolves pre-commit — same lookup, same executable test, same relative-path

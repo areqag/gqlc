@@ -34,7 +34,8 @@ set -uo pipefail
 TOKEN='gqlc-hooks-live-witness'
 PROBE='gqlc-liveness-probe'
 
-# `git hook run` arrived in git 2.36 with --allow-unknown-hook-name. On an older
+# `git hook run` arrived in git 2.36 (--allow-unknown-hook-name later; see the
+# fallback below). On an older
 # git there is no way to make git resolve a hook on demand, so this reports that
 # it could not read rather than reporting a failure it did not observe — a
 # refusal here would break every commit and push on that git for a reason that
@@ -57,7 +58,8 @@ fi
 # form, which on such a git still resolves a hook of any name; every other
 # failure is read as it was.
 probe_cmd="git hook run --allow-unknown-hook-name $PROBE"
-out="$(git hook run --allow-unknown-hook-name "$PROBE" 2>&1)"
+# LC_ALL=C: the refusal is matched by its text, which git translates.
+out="$(LC_ALL=C git hook run --allow-unknown-hook-name "$PROBE" 2>&1)"
 case "$out" in
     *"unknown option"*"allow-unknown-hook-name"*)
         probe_cmd="git hook run $PROBE"
