@@ -218,6 +218,9 @@ func TestBooleanTest(t *testing.T) {
 }
 
 func TestTruthValue(t *testing.T) {
+	// The row's node is the test's own, a truth test with no operand, which no
+	// production builds: the printer owes it nothing (standInRules).
+	useStandInRules(t)
 	testProduction(t, func(p *parser) (*ast.BooleanTest, error) {
 		v, err := p.parseTruthValue()
 		if err != nil {

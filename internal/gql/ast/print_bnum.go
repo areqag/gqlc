@@ -15,14 +15,9 @@ func callOperands(p *printer, name string, operands ...ValueExpression) {
 	p.kw(")")
 }
 
-// A BooleanTest without an Operand stands for its <truth value> alone, as
-// area BNUM's tests build one, and is written as that word. A truth test does
-// not chain: one that is the operand of another is parenthesised.
+// A truth test does not chain: one that is the operand of another is
+// parenthesised.
 func (n *BooleanTest) printTo(p *printer) {
-	if n.Operand == nil {
-		p.kw(n.TruthValue)
-		return
-	}
 	if _, ok := n.Operand.(*BooleanTest); ok {
 		p.parens(n.Operand)
 	} else {

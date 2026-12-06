@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"runtime"
+	"strings"
+	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
@@ -20,16 +23,66 @@ import (
 // re-parse is given room.
 var roundTripBounds = []Option{MaxDepth(1 << 16), MaxPathLength(1 << 16)}
 
+// standInRules is set while a test runs the parser under stand-in rules, such
+// as withRules's engine rules or a stand-in value type suffix. A tree they
+// build is the stand-in's, not one any production of the parser builds, so
+// the printer, which writes ISO's syntax, owes it nothing, and testProduction
+// does not hold such a row to the round trip.
+var standInRules bool
+
+// useStandInRules sets standInRules for the rest of the test.
+func useStandInRules(t *testing.T) {
+	t.Helper()
+	saved := standInRules
+	standInRules = true
+	t.Cleanup(func() { standInRules = saved })
+}
+
+// framings are the productions whose node is another production's: the node
+// of a <return item alias> is the alias's <identifier>, and the AS before it is
+// in no node. The printer writes the node, which is all it is given, and the
+// framing adds what the production spells around it, so that the production
+// reads the text back. A parenthesised production is framed the same way,
+// since the tree keeps no node for parentheses that only group (ast vexp.go).
+// Each is keyed by its parse function's name.
+var framings = map[string]func(string) string{
+	"parseParameterName":                func(s string) string { return "$" + s },
+	"parseSeparatedIdentifier":          func(s string) string { return "$$" + s },
+	"parseForItemAlias":                 func(s string) string { return s + " IN" },
+	"parseYieldItemAlias":               func(s string) string { return "AS " + s },
+	"parseReturnItemAlias":              func(s string) string { return "AS " + s },
+	"parseSelectItemAlias":              func(s string) string { return "AS " + s },
+	"parseValueExpressionPrimary":       func(s string) string { return "( " + s + " )" },
+	"parseParenthesizedValueExpression": func(s string) string { return "( " + s + " )" },
+}
+
+// framing returns parse's framing, or the identity.
+func framing(parse any) func(string) string {
+	name := runtime.FuncForPC(reflect.ValueOf(parse).Pointer()).Name()
+	if f, ok := framings[name[strings.LastIndex(name, ".")+1:]]; ok {
+		return f
+	}
+	return func(s string) string { return s }
+}
+
+// astPackage is the package path of the tree's nodes.
+var astPackage = reflect.TypeFor[ast.Pos]().PkgPath()
+
 // roundTripProblem prints n, parses the text with parse, and says how that
 // fails the property, or "": the printer panics, the text does not parse or is
-// not consumed whole, or the tree differs from n in more than positions.
+// not consumed whole, or the tree differs from n in more than positions. A
+// node of a type declared outside package ast, as a test builds to read a
+// production that has no node of its own, is none of the printer's business.
 func roundTripProblem[N ast.Node](parse func(*parser) (N, error), n N) (problem string) {
+	if t := reflect.TypeOf(n); t.Kind() == reflect.Pointer && t.Elem().PkgPath() != astPackage {
+		return ""
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			problem = fmt.Sprintf("ast.Print panicked: %v", r)
 		}
 	}()
-	text := ast.Print(n)
+	text := framing(parse)(ast.Print(n))
 	p, err := newParser([]byte(text), roundTripBounds)
 	if err != nil {
 		return err.Error()

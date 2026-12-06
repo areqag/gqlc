@@ -30,16 +30,7 @@ func (n *DependentValueExpression) printTo(p *printer) {
 
 func (n *SetQuantifier) printTo(p *printer) { p.kw(n.Keyword) }
 
-// A reference whose Variable is nil records no name, as the stand-ins some
-// areas' tests read a word into do; any regular identifier reads back to it,
-// so one fixed name is written.
-func (n *BindingVariableReference) printTo(p *printer) {
-	if n.Variable == nil {
-		p.token("v")
-		return
-	}
-	p.identifier(n.Variable)
-}
+func (n *BindingVariableReference) printTo(p *printer) { p.identifier(n.Variable) }
 
 func (n *ElementIDFunction) printTo(p *printer) {
 	p.kw("ELEMENT_ID", "(")
