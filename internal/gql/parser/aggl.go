@@ -24,8 +24,9 @@ import (
 //
 //   - TRIM ( opens both a <trim list function> and area STR's <single-character
 //     trim function>. A trim list function has a comma at the top level of its
-//     parentheses and a character trim never has one, so atTrimListFunction
-//     looks ahead for it; area STR's rule takes TRIM ( when it reports false.
+//     parentheses, and a character trim has none outside a bracket, CASE ...
+//     END or LET ... END, so atTrimListFunction looks ahead for one; area
+//     STR's rule takes TRIM ( when it reports false.
 //   - [ and { open both this area's <list value constructor> and <record
 //     constructor> and area LIT's <list literal> and <record literal>, whose
 //     bodies are the same productions. In a value expression the engine reads
@@ -438,10 +439,13 @@ func (p *parser) parseListPrimary() (ast.ValueExpression, error) {
 // atTrimListFunction reports whether a <trim list function> opens at the
 // current token: TRIM and a left parenthesis whose contents have a comma at
 // their top level, before the matching right parenthesis. Area STR's
-// <single-character trim function> opens with TRIM ( too, and has no such
-// comma: a trim specification, a trim character string and FROM are not
-// separated by one. Input that ends or fails to lex first is not a trim list
-// function here, and is left to area STR's production to report.
+// <single-character trim function> opens with TRIM ( too. Its trim
+// specification, trim character string and FROM are not separated by commas,
+// and any comma in its operands is nested: in a bracket, or in a <case
+// expression> or <let value expression>, which open with CASE and LET and
+// close with END without a bracket (commaScan). Input that ends or fails to
+// lex first is not a trim list function here, and is left to area STR's
+// production to report.
 func (p *parser) atTrimListFunction() bool {
 	return p.atKeyword("TRIM") && p.peekSymbol(1, "(") && p.topLevelCommaAhead(1)
 }
@@ -449,24 +453,74 @@ func (p *parser) atTrimListFunction() bool {
 // topLevelCommaAhead reports whether the bracket opened by the token n places
 // ahead holds a comma at its top level before it closes, consuming nothing.
 func (p *parser) topLevelCommaAhead(n int) bool {
-	depth := 0
+	var s commaScan
 	for ; ; n++ {
-		t := p.peek(n)
-		if t.kind == tokEOF || t.kind == tokError {
-			return false
+		if done, found := s.step(p.peek(n)); done {
+			return found
 		}
-		if t.kind != tokSymbol {
-			continue
+	}
+}
+
+// commaScan is the state of topLevelCommaAhead: the brackets open, the braces
+// among them, and the CASE and LET expressions open outside any brace.
+//
+// A value expression nests without a bracket in two places only, CASE ... END
+// and LET ... IN ... END, and each puts commas at its own top level: a <when
+// operand list>, a <let variable definition list>. Inside a brace, LET may also
+// open a <let statement>, which has no END, so the keywords are counted only
+// while no brace is open; a comma inside a brace is nested anyway.
+type commaScan struct {
+	depth, braces, keywords int
+}
+
+// step reads token t. It reports whether the scan is done, and if so whether
+// it found a top-level comma.
+func (s *commaScan) step(t token) (done, found bool) {
+	switch t.kind {
+	case tokEOF, tokError:
+		return true, false
+	case tokWord:
+		s.keyword(asciiUpper(t.text))
+	case tokSymbol:
+		return s.symbol(t.text)
+	default:
+	}
+	return false, false
+}
+
+// symbol reads the symbol sym, as step does.
+func (s *commaScan) symbol(sym string) (done, found bool) {
+	switch {
+	case openingBrackets[sym]:
+		s.depth++
+		if sym == "{" {
+			s.braces++
 		}
-		switch {
-		case openingBrackets[t.text]:
-			depth++
-		case bracketTokens[t.text]:
-			if depth--; depth == 0 {
-				return false
-			}
-		case depth == 1 && t.text == ",":
-			return true
+	case bracketTokens[sym]:
+		if sym == "}" {
+			s.braces--
+		}
+		if s.depth--; s.depth == 0 {
+			return true, false
+		}
+	case sym == ",":
+		top := s.depth == 1 && s.keywords == 0
+		return top, top
+	}
+	return false, false
+}
+
+// keyword counts CASE, LET and END outside any brace.
+func (s *commaScan) keyword(kw string) {
+	if s.braces > 0 {
+		return
+	}
+	switch kw {
+	case "CASE", "LET":
+		s.keywords++
+	case "END":
+		if s.keywords > 0 {
+			s.keywords--
 		}
 	}
 }

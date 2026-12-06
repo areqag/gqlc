@@ -136,6 +136,9 @@ func TestParseAggregateFunction(t *testing.T) {
 			        Name: "d"
 			        Form: regular
 		`},
+		{name: "min", src: "MIN(a)", want: "GeneralSetFunction @1:1\n  Type: GeneralSetFunctionType @1:1\n    Keyword: \"MIN\"\n  Operand: BindingVariableReference @1:5\n    Variable: Identifier @1:5\n      Name: \"a\"\n      Form: regular"},
+		{name: "stddev_samp", src: "STDDEV_SAMP(a)", want: "GeneralSetFunction @1:1\n  Type: GeneralSetFunctionType @1:1\n    Keyword: \"STDDEV_SAMP\"\n  Operand: BindingVariableReference @1:13\n    Variable: Identifier @1:13\n      Name: \"a\"\n      Form: regular"},
+		{name: "stddev_pop", src: "stddev_pop(a)", want: "GeneralSetFunction @1:1\n  Type: GeneralSetFunctionType @1:1\n    Keyword: \"STDDEV_POP\"\n  Operand: BindingVariableReference @1:12\n    Variable: Identifier @1:12\n      Name: \"a\"\n      Form: regular"},
 		{name: "empty", src: "COUNT()", err: `1:7: syntax error: found ")", expected <value expression primary>`},
 		{name: "count all unclosed", src: "COUNT(*", err: `1:8: syntax error: found end of input, expected ")"`},
 		{name: "count all with more", src: "COUNT(*, a)", err: `1:8: syntax error: found ",", expected ")"`},
@@ -149,7 +152,9 @@ func TestParseAggregateFunction(t *testing.T) {
 		{name: "independent value expression is numeric", src: "PERCENTILE_DISC(a, b || c)", err: `1:22: syntax error: found "||", expected ")"`},
 		{name: "the parenthesis counts toward the depth", src: "COUNT([[a]])", opts: []Option{MaxDepth(2)}, err: `1:8: syntax error: brackets nested too deep: found "["`},
 	})
-	for _, kw := range generalSetFunctionTypes {
+	// The ISO alternatives, written out: a range over the code's own list
+	// would lose a row with the keyword it pins (review finding 2, PR #3226).
+	for _, kw := range []string{"AVG", "COUNT", "MAX", "MIN", "SUM", "COLLECT_LIST", "STDDEV_SAMP", "STDDEV_POP"} {
 		testProduction(t, (*parser).parseGeneralSetFunctionType, []productionCase{
 			{name: kw, src: strings.ToLower(kw), want: "GeneralSetFunctionType @1:1\n  Keyword: \"" + kw + "\""},
 		})
@@ -157,7 +162,7 @@ func TestParseAggregateFunction(t *testing.T) {
 	testProduction(t, (*parser).parseGeneralSetFunctionType, []productionCase{
 		{name: "binary type", src: "PERCENTILE_CONT", err: `1:1: syntax error: found "PERCENTILE_CONT", expected <general set function type>`},
 	})
-	for _, kw := range binarySetFunctionTypes {
+	for _, kw := range []string{"PERCENTILE_CONT", "PERCENTILE_DISC"} {
 		testProduction(t, (*parser).parseBinarySetFunctionType, []productionCase{
 			{name: kw, src: strings.ToLower(kw), want: "BinarySetFunctionType @1:1\n  Keyword: \"" + kw + "\""},
 		})
@@ -705,6 +710,18 @@ func TestAtTrimListFunction(t *testing.T) {
 		"TRIM l, n":                            false,
 		"BTRIM(l, n)":                          false,
 		"TRIM(a) , b":                          false,
+		// A comma in CASE ... END or LET ... END is nested, though no bracket
+		// holds it (review finding 1, PR #3226).
+		"TRIM(CASE s WHEN 'a', 'b' THEN 'x' ELSE 'y' END)":            false,
+		"TRIM(LET a = 'x', b = 'y' IN a || b END)":                    false,
+		"TRIM(BOTH FROM LET a = 'x', b = 'y' IN a END)":               false,
+		"TRIM(CASE WHEN a THEN [b, c] END, n)":                        true,
+		"TRIM(LET a = l IN a END, n)":                                 true,
+		"TRIM(CASE CASE a WHEN b, c THEN d END WHEN e, f THEN g END)": false,
+		"TRIM(CASE CASE a WHEN b THEN d END WHEN e THEN g END, n)":    true,
+		// A <let statement> in a brace has no END.
+		"TRIM(VALUE {LET x = a RETURN x}, n)":     true,
+		"TRIM(VALUE {LET x = a, y = b RETURN x})": false,
 	} {
 		p, err := newParser([]byte(src), nil)
 		mustNoError(t, err)
@@ -1065,6 +1082,25 @@ func TestAGGLInValueExpressions(t *testing.T) {
 			              Name: "b"
 			              Form: regular
 		`},
+		{
+			name: "group list constructor", src: "GROUP LIST [a] || l",
+			pending: []string{"1:1: ISO production <list value type name> is not implemented"},
+			want:    "BinaryExpression @1:1\n  Operator: \"||\"\n  Left: ListValueConstructor @1:1",
+		},
 		{name: "property of nothing", src: ".a", err: `1:1: syntax error: found ".", expected <value expression primary>`},
 	})
+}
+
+// TestBindingVariableReferenceIsAFallback holds that area AGGL registers
+// <binding variable reference>, which opens at any word that is not reserved,
+// as a fallback primary, so it shadows no other area's primary led by a
+// non-reserved word (expr.go). It is the only fallback rule.
+func TestBindingVariableReferenceIsAFallback(t *testing.T) {
+	var fallbacks []string
+	for _, r := range primaryRules {
+		if r.fallback {
+			fallbacks = append(fallbacks, r.production)
+		}
+	}
+	mustEqual(t, []string{"binding variable reference"}, fallbacks)
 }
