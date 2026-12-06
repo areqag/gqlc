@@ -500,7 +500,7 @@ func TestISO8601Duration(t *testing.T) {
 		"P1Y":            ym("1", ""),
 		"P2M":            ym("", "2"),
 		"P1Y2M":          ym("1", "2"),
-		"p-1y-2m":        ym("-1", "-2"),
+		"P-1Y-2M":        ym("-1", "-2"),
 		"P1_0Y":          ym("10", ""),
 		"PT":             dt("", "", "", ""),
 		"P3DT":           dt("3", "", "", ""),
@@ -509,7 +509,6 @@ func TestISO8601Duration(t *testing.T) {
 		"PT6S":           dt("", "", "", "6"),
 		"PT6.25S":        dt("", "", "", "6.25"),
 		"P1DT-2H3M-4S":   dt("1", "-2", "3", "-4"),
-		"pt1h":           dt("", "1", "", ""),
 		"P1D":            nil, // days need the T
 		"P1M1Y":          nil, // years come first
 		"P1Y1D":          nil, // the forms do not mix
@@ -523,6 +522,15 @@ func TestISO8601Duration(t *testing.T) {
 		"1Y":             nil,
 		"":               nil,
 		"P1Y2M3DT4H5M6S": nil, // ISO 8601 allows it; GQL's BNF spells no such form
+		// The designators are upper case only (bd gqlc-ie2fj.6.15.2): they
+		// are characters of a string's value, where the lexer's case rule for
+		// key words does not reach.
+		"p-1y-2m": nil,
+		"pt1h":    nil,
+		"p1y":     nil,
+		"P1y":     nil,
+		"PT1h":    nil,
+		"Pt1H":    nil,
 	} {
 		mustEqual(t, want, iso8601Duration(s), "%q", s)
 	}
