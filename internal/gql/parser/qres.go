@@ -42,12 +42,19 @@ import (
 //     statement's.
 
 // parseAtSchemaClause parses an <at schema clause>: AT and a schema reference.
+// A solidus that the <procedure body>'s binding variable definition follows is
+// the root schema alone (rootThenBindingVariableDefinition).
 func (p *parser) parseAtSchemaClause() (*ast.AtSchemaClause, error) {
 	t, err := p.expectKeyword("AT")
 	if err != nil {
 		return nil, err
 	}
-	ref, err := p.parseSchemaReference()
+	var ref ast.SchemaReference
+	if p.rootThenBindingVariableDefinition() {
+		ref, err = widen[ast.SchemaReference](p.rootSchemaReference())
+	} else {
+		ref, err = p.parseSchemaReference()
+	}
 	if err != nil {
 		return nil, err
 	}

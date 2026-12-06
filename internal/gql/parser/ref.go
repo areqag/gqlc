@@ -136,6 +136,16 @@ func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent *parentRead
 	return &ast.RootSchemaReference{Pos: t.pos}, nil
 }
 
+// rootSchemaReference parses a solidus as the root schema, the first
+// alternative of an <absolute catalog schema reference>, whatever follows it.
+func (p *parser) rootSchemaReference() (*ast.RootSchemaReference, error) {
+	t := p.tok()
+	if _, err := p.pathSeparator(p.newPathRun(), "/"); err != nil {
+		return nil, err
+	}
+	return &ast.RootSchemaReference{Pos: t.pos}, nil
+}
+
 // absoluteDirectorySchemaReference parses an <absolute directory path> of at
 // most dirs directories, then a <schema name>.
 func (p *parser) absoluteDirectorySchemaReference(run *pathRun, dirs int) (*ast.AbsoluteDirectorySchemaReference, error) {

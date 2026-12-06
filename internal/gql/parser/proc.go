@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -28,6 +29,46 @@ func (p *parser) atBindingVariableDefinition() bool {
 	}
 	return false
 }
+
+// rootThenBindingVariableDefinition reports whether the <schema reference> of
+// an <at schema clause>, which opens with the current token, is the root
+// schema alone (bd gqlc-ie2fj.5.10). ISO makes the words that open a <binding
+// variable definition> non-reserved, so after a solidus such a word is either
+// the <schema name> of an <absolute catalog schema reference> or the start of
+// the <procedure body>'s first definition: AT / GRAPH b = g reads only as the
+// root, AT /GRAPH RETURN 1 only as a schema named GRAPH.
+//
+// A schema name may be followed only by the procedure body, which opens with a
+// binding variable definition or a statement, and every statement opener is
+// reserved. So the root is read when a binding variable definition opens
+// after the solidus and none opens after the word past it.
+//
+// Decision: where both readings parse, the schema name is read, as the path
+// was read before this rule. In AT / PROPERTY GRAPH g = h, the words open a
+// property graph definition after the root, and also a graph definition after
+// a schema named PROPERTY; gqlc reads the latter. Pinned by
+// TestAtRootSchemaThenDefinition.
+func (p *parser) rootThenBindingVariableDefinition() bool {
+	return p.atSymbol("/") && p.bindingVariableDefinitionAhead(1) && !p.bindingVariableDefinitionAhead(2)
+}
+
+// bindingVariableDefinitionAhead reports whether a <binding variable
+// definition> opens n tokens ahead: its keywords, then a <binding variable>.
+func (p *parser) bindingVariableDefinitionAhead(n int) bool {
+	switch {
+	case p.peekKeyword(n, "PROPERTY"):
+		return p.peekKeyword(n+1, "GRAPH") && bindingVariableToken(p.peek(n+2))
+	case p.peekKeyword(n, "BINDING"):
+		return p.peekKeyword(n+1, "TABLE") && bindingVariableToken(p.peek(n+2))
+	case p.peekKeyword(n, "GRAPH"), p.peekKeyword(n, "TABLE"), p.peekKeyword(n, "VALUE"):
+		return bindingVariableToken(p.peek(n + 1))
+	}
+	return false
+}
+
+// bindingVariableToken reports whether t is a <binding variable>: a regular
+// identifier, which is a word that is not reserved.
+func bindingVariableToken(t token) bool { return t.kind == tokWord && !isReserved(t.text) }
 
 // parseProcedureSpecification parses a <procedure specification>. Its three
 // alternatives are each a <procedure body>, told apart by what the body
@@ -530,6 +571,9 @@ func (p *parser) parseOptTypedGraphInitializer() (*ast.OptTypedGraphInitializer,
 			return nil, err
 		}
 		if init.Type, err = p.parseGraphReferenceValueType(); err != nil {
+			if init.Typed == nil {
+				err = typeOrInitializer(err, init.Pos, "ANY", "PROPERTY", "GRAPH")
+			}
 			return nil, err
 		}
 	}
@@ -582,6 +626,9 @@ func (p *parser) parseOptTypedBindingTableInitializer() (*ast.OptTypedBindingTab
 			return nil, err
 		}
 		if init.Type, err = p.parseBindingTableReferenceValueType(); err != nil {
+			if init.Typed == nil {
+				err = typeOrInitializer(err, init.Pos, "BINDING", "TABLE")
+			}
 			return nil, err
 		}
 	}
@@ -632,6 +679,9 @@ func (p *parser) parseOptTypedValueInitializer() (*ast.OptTypedValueInitializer,
 			return nil, err
 		}
 		if init.Type, err = p.parseValueType(); err != nil {
+			if init.Typed == nil {
+				err = typeOrInitializer(err, init.Pos, production("value type"))
+			}
 			return nil, err
 		}
 	}
@@ -653,6 +703,18 @@ func (p *parser) parseValueInitializer() (*ast.ValueInitializer, error) {
 		return nil, err
 	}
 	return init, nil
+}
+
+// typeOrInitializer widens err, the failure of the type of an opt typed
+// initializer at start with no <typed> before it, when it fails at start: that
+// token may open the initializer's = or a <typed> as well as the type, whose
+// openers are typeOpeners (bd gqlc-ie2fj.6.30).
+func typeOrInitializer(err error, start ast.Pos, typeOpeners ...string) error {
+	var se *SyntaxError
+	if errors.As(err, &se) && se.Err == nil && se.Pos == start {
+		se.Expected = append([]string{quoteSymbol("="), quoteSymbol("::"), "TYPED"}, typeOpeners...)
+	}
+	return err
 }
 
 // optTyped parses the optional <typed> before the type of an opt typed

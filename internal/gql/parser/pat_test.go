@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -22,24 +21,92 @@ func init() {
 // other areas: LABEL's <is or colon>, LBLQ's <label expression>, <graph pattern
 // quantifier> and <simplified path pattern expression>, PRED's <search
 // condition>, VEXP's <value expression> and <non-negative integer
-// specification>, and EDGE's <edge synonym>. Each row names the stubs it stops
-// at while those areas are absent; once they land, each must parse whole.
+// specification>, and EDGE's <edge synonym>. Each row pins the whole tree, or
+// the exact error, the parse reaches through those areas.
 func TestPATAcrossAreas(t *testing.T) {
 	t.Run("GraphPattern", func(t *testing.T) {
 		testProduction(t, (*parser).parseGraphPattern, []productionCase{
-			{name: "graph pattern where clause", src: "(a) WHERE x", pending: []string{"1:11: ISO production <search condition> is not implemented"}},
-			{name: "different edge", src: "DIFFERENT EDGE (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}},
-			{name: "different relationship bindings", src: "DIFFERENT RELATIONSHIP BINDINGS (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}, want: `
+			{name: "graph pattern where clause", src: "(a) WHERE x", want: `
+				GraphPattern @1:1
+				  Paths: PathPatternList @1:1
+				    Patterns: [1]
+				      [0] PathPattern @1:1
+				        Expression: PathTerm @1:1
+				          Factors: [1]
+				            [0] PathFactor @1:1
+				              Primary: NodePattern @1:1
+				                Filler: ElementPatternFiller @1:2
+				                  Variable: ElementVariableDeclaration @1:2
+				                    Variable: Identifier @1:2
+				                      Name: "a"
+				                      Form: regular
+				  Where: GraphPatternWhereClause @1:5
+				    Condition: BindingVariableReference @1:11
+				      Variable: Identifier @1:11
+				        Name: "x"
+				        Form: regular
+			`},
+			{name: "different edge", src: "DIFFERENT EDGE (a)", want: `
 				GraphPattern @1:1
 				  MatchMode: DifferentEdgesMatchMode @1:1
 				    Edges: EdgeBindingsOrEdges @1:11
-				      Synonym: EdgeSynonym @1:11`},
-			{name: "BINDINGS as the path variable after an edge synonym", src: "DIFFERENT EDGE BINDINGS = (a)", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}, want: `
+				      Synonym: EdgeSynonym @1:11
+				  Paths: PathPatternList @1:16
+				    Patterns: [1]
+				      [0] PathPattern @1:16
+				        Expression: PathTerm @1:16
+				          Factors: [1]
+				            [0] PathFactor @1:16
+				              Primary: NodePattern @1:16
+				                Filler: ElementPatternFiller @1:17
+				                  Variable: ElementVariableDeclaration @1:17
+				                    Variable: Identifier @1:17
+				                      Name: "a"
+				                      Form: regular
+			`},
+			{name: "different relationship bindings", src: "DIFFERENT RELATIONSHIP BINDINGS (a)", want: `
 				GraphPattern @1:1
 				  MatchMode: DifferentEdgesMatchMode @1:1
 				    Edges: EdgeBindingsOrEdges @1:11
-				      Synonym: EdgeSynonym @1:11`},
-			{name: "keep any count", src: "(a) KEEP ANY 2 PATHS", pending: []string{"1:14: ISO production <non-negative integer specification> is not implemented"}, want: `
+				      Synonym: EdgeSynonym @1:11
+				        Relationship: true
+				      Bindings: true
+				  Paths: PathPatternList @1:33
+				    Patterns: [1]
+				      [0] PathPattern @1:33
+				        Expression: PathTerm @1:33
+				          Factors: [1]
+				            [0] PathFactor @1:33
+				              Primary: NodePattern @1:33
+				                Filler: ElementPatternFiller @1:34
+				                  Variable: ElementVariableDeclaration @1:34
+				                    Variable: Identifier @1:34
+				                      Name: "a"
+				                      Form: regular
+			`},
+			{name: "BINDINGS as the path variable after an edge synonym", src: "DIFFERENT EDGE BINDINGS = (a)", want: `
+				GraphPattern @1:1
+				  MatchMode: DifferentEdgesMatchMode @1:1
+				    Edges: EdgeBindingsOrEdges @1:11
+				      Synonym: EdgeSynonym @1:11
+				  Paths: PathPatternList @1:16
+				    Patterns: [1]
+				      [0] PathPattern @1:16
+				        Variable: PathVariableDeclaration @1:16
+				          Variable: Identifier @1:16
+				            Name: "BINDINGS"
+				            Form: regular
+				        Expression: PathTerm @1:27
+				          Factors: [1]
+				            [0] PathFactor @1:27
+				              Primary: NodePattern @1:27
+				                Filler: ElementPatternFiller @1:28
+				                  Variable: ElementVariableDeclaration @1:28
+				                    Variable: Identifier @1:28
+				                      Name: "a"
+				                      Form: regular
+			`},
+			{name: "keep any count", src: "(a) KEEP ANY 2 PATHS", want: `
 				GraphPattern @1:1
 				  Paths: PathPatternList @1:1
 				    Patterns: [1]
@@ -55,171 +122,678 @@ func TestPATAcrossAreas(t *testing.T) {
 				                      Form: regular
 				  Keep: KeepClause @1:5
 				    Prefix: AnyPathSearch @1:10
-				      NumberOfPaths: NumberOfPaths @1:14`},
+				      NumberOfPaths: NumberOfPaths @1:14
+				        Value: UnsignedInteger @1:14
+				          Text: "2"
+				          Base: 10
+				      PathOrPaths: PathOrPaths @1:16
+				        Paths: true
+			`},
 		})
 	})
 	t.Run("MatchMode", func(t *testing.T) {
 		testProduction(t, (*parser).parseMatchMode, []productionCase{
-			{name: "match mode", src: "DIFFERENT EDGE BINDINGS", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}},
+			{name: "match mode", src: "DIFFERENT EDGE BINDINGS", want: `
+				DifferentEdgesMatchMode @1:1
+				  Edges: EdgeBindingsOrEdges @1:11
+				    Synonym: EdgeSynonym @1:11
+				    Bindings: true
+			`},
 		})
 	})
 	t.Run("DifferentEdgesMatchMode", func(t *testing.T) {
 		testProduction(t, (*parser).parseDifferentEdgesMatchMode, []productionCase{
-			{name: "different edges match mode", src: "DIFFERENT RELATIONSHIP", pending: []string{"1:11: ISO production <edge synonym> is not implemented"}},
+			{name: "different edges match mode", src: "DIFFERENT RELATIONSHIP", want: `
+				DifferentEdgesMatchMode @1:1
+				  Edges: EdgeBindingsOrEdges @1:11
+				    Synonym: EdgeSynonym @1:11
+				      Relationship: true
+			`},
 		})
 	})
 	t.Run("EdgeBindingsOrEdges", func(t *testing.T) {
 		testProduction(t, (*parser).parseEdgeBindingsOrEdges, []productionCase{
-			{name: "edge bindings", src: "EDGE BINDINGS", pending: []string{"1:1: ISO production <edge synonym> is not implemented"}},
+			{name: "edge bindings", src: "EDGE BINDINGS", want: `
+				EdgeBindingsOrEdges @1:1
+				  Synonym: EdgeSynonym @1:1
+				  Bindings: true
+			`},
 		})
 	})
 	t.Run("KeepClause", func(t *testing.T) {
 		testProduction(t, (*parser).parseKeepClause, []productionCase{
-			{name: "keep clause", src: "KEEP SHORTEST 2 GROUPS", pending: []string{"1:15: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "keep clause", src: "KEEP SHORTEST 2 GROUPS", want: `
+				KeepClause @1:1
+				  Prefix: CountedShortestGroupSearch @1:6
+				    NumberOfGroups: NumberOfGroups @1:15
+				      Value: UnsignedInteger @1:15
+				        Text: "2"
+				        Base: 10
+				    Groups: true
+			`},
 		})
 	})
 	t.Run("PathPattern", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathPattern, []productionCase{
-			{name: "any count", src: "ANY 3 PATHS (a)", pending: []string{"1:5: ISO production <non-negative integer specification> is not implemented"}},
-			{name: "counted shortest path", src: "p = SHORTEST 3 WALK (a)", pending: []string{"1:14: ISO production <non-negative integer specification> is not implemented"}},
-			{name: "counted shortest group", src: "SHORTEST $k GROUPS (a)", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}, want: `
+			{name: "any count", src: "ANY 3 PATHS (a)", want: `
+				PathPattern @1:1
+				  Prefix: AnyPathSearch @1:1
+				    NumberOfPaths: NumberOfPaths @1:5
+				      Value: UnsignedInteger @1:5
+				        Text: "3"
+				        Base: 10
+				    PathOrPaths: PathOrPaths @1:7
+				      Paths: true
+				  Expression: PathTerm @1:13
+				    Factors: [1]
+				      [0] PathFactor @1:13
+				        Primary: NodePattern @1:13
+				          Filler: ElementPatternFiller @1:14
+				            Variable: ElementVariableDeclaration @1:14
+				              Variable: Identifier @1:14
+				                Name: "a"
+				                Form: regular
+			`},
+			{name: "counted shortest path", src: "p = SHORTEST 3 WALK (a)", want: `
+				PathPattern @1:1
+				  Variable: PathVariableDeclaration @1:1
+				    Variable: Identifier @1:1
+				      Name: "p"
+				      Form: regular
+				  Prefix: CountedShortestPathSearch @1:5
+				    NumberOfPaths: NumberOfPaths @1:14
+				      Value: UnsignedInteger @1:14
+				        Text: "3"
+				        Base: 10
+				    Mode: PathMode @1:16
+				      Mode: WALK
+				  Expression: PathTerm @1:21
+				    Factors: [1]
+				      [0] PathFactor @1:21
+				        Primary: NodePattern @1:21
+				          Filler: ElementPatternFiller @1:22
+				            Variable: ElementVariableDeclaration @1:22
+				              Variable: Identifier @1:22
+				                Name: "a"
+				                Form: regular
+			`},
+			{name: "counted shortest group", src: "SHORTEST $k GROUPS (a)", want: `
 				PathPattern @1:1
 				  Prefix: CountedShortestGroupSearch @1:1
-				    NumberOfGroups: NumberOfGroups @1:10`},
+				    NumberOfGroups: NumberOfGroups @1:10
+				      Value: DynamicParameterSpecification @1:10
+				        Reference: GeneralParameterReference @1:10
+				          Name: Identifier @1:11
+				            Name: "k"
+				            Form: extended
+				    Groups: true
+				  Expression: PathTerm @1:20
+				    Factors: [1]
+				      [0] PathFactor @1:20
+				        Primary: NodePattern @1:20
+				          Filler: ElementPatternFiller @1:21
+				            Variable: ElementVariableDeclaration @1:21
+				              Variable: Identifier @1:21
+				                Name: "a"
+				                Form: regular
+			`},
 		})
 	})
 	t.Run("AnyPathSearch", func(t *testing.T) {
 		testProduction(t, (*parser).parseAnyPathSearch, []productionCase{
-			{name: "any parameter count", src: "ANY $n ACYCLIC PATHS", pending: []string{"1:5: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "any parameter count", src: "ANY $n ACYCLIC PATHS", want: `
+				AnyPathSearch @1:1
+				  NumberOfPaths: NumberOfPaths @1:5
+				    Value: DynamicParameterSpecification @1:5
+				      Reference: GeneralParameterReference @1:5
+				        Name: Identifier @1:6
+				          Name: "n"
+				          Form: extended
+				  Mode: PathMode @1:8
+				    Mode: ACYCLIC
+				  PathOrPaths: PathOrPaths @1:16
+				    Paths: true
+			`},
 		})
 	})
 	t.Run("PathSearchPrefix", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathSearchPrefix, []productionCase{
-			{name: "path search prefix", src: "ANY 1", pending: []string{"1:5: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "path search prefix", src: "ANY 1", want: `
+				AnyPathSearch @1:1
+				  NumberOfPaths: NumberOfPaths @1:5
+				    Value: UnsignedInteger @1:5
+				      Text: "1"
+				      Base: 10
+			`},
 		})
 	})
 	t.Run("ShortestPathSearch", func(t *testing.T) {
 		testProduction(t, (*parser).parseShortestPathSearch, []productionCase{
-			{name: "shortest path search", src: "SHORTEST 5 TRAIL PATH", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "shortest path search", src: "SHORTEST 5 TRAIL PATH", want: `
+				CountedShortestPathSearch @1:1
+				  NumberOfPaths: NumberOfPaths @1:10
+				    Value: UnsignedInteger @1:10
+				      Text: "5"
+				      Base: 10
+				  Mode: PathMode @1:12
+				    Mode: TRAIL
+				  PathOrPaths: PathOrPaths @1:18
+			`},
 		})
 	})
 	t.Run("CountedShortestPathSearch", func(t *testing.T) {
 		testProduction(t, (*parser).parseCountedShortestPathSearch, []productionCase{
-			{name: "counted shortest path search", src: "SHORTEST 1", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "counted shortest path search", src: "SHORTEST 1", want: `
+				CountedShortestPathSearch @1:1
+				  NumberOfPaths: NumberOfPaths @1:10
+				    Value: UnsignedInteger @1:10
+				      Text: "1"
+				      Base: 10
+			`},
 		})
 	})
 	t.Run("CountedShortestGroupSearch", func(t *testing.T) {
 		testProduction(t, (*parser).parseCountedShortestGroupSearch, []productionCase{
-			{name: "counted shortest group search", src: "SHORTEST 2 SIMPLE GROUP", pending: []string{"1:10: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "counted shortest group search", src: "SHORTEST 2 SIMPLE GROUP", want: `
+				CountedShortestGroupSearch @1:1
+				  NumberOfGroups: NumberOfGroups @1:10
+				    Value: UnsignedInteger @1:10
+				      Text: "2"
+				      Base: 10
+				  Mode: PathMode @1:12
+				    Mode: SIMPLE
+			`},
 		})
 	})
 	t.Run("NumberOfPaths", func(t *testing.T) {
 		testProduction(t, (*parser).parseNumberOfPaths, []productionCase{
-			{name: "number of paths", src: "3", pending: []string{"1:1: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "number of paths", src: "3", want: `
+				NumberOfPaths @1:1
+				  Value: UnsignedInteger @1:1
+				    Text: "3"
+				    Base: 10
+			`},
 		})
 	})
 	t.Run("NumberOfGroups", func(t *testing.T) {
 		testProduction(t, (*parser).parseNumberOfGroups, []productionCase{
-			{name: "number of groups", src: "$k", pending: []string{"1:1: ISO production <non-negative integer specification> is not implemented"}},
+			{name: "number of groups", src: "$k", want: `
+				NumberOfGroups @1:1
+				  Value: DynamicParameterSpecification @1:1
+				    Reference: GeneralParameterReference @1:1
+				      Name: Identifier @1:2
+				        Name: "k"
+				        Form: extended
+			`},
 		})
 	})
 	t.Run("PathPatternExpression", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathPatternExpression, []productionCase{
-			{name: "simplified path", src: "(a)-/L/->(b)", pending: []string{"1:4: ISO production <simplified path pattern expression> is not implemented"}},
-			{name: "simplified path first", src: "<~/L/~(b)", pending: []string{"1:1: ISO production <simplified path pattern expression> is not implemented"}},
-			{name: "quantified edge", src: "(a)-[e]->{1,3}(b)", pending: []string{"1:10: ISO production <graph pattern quantifier> is not implemented"}},
-			{name: "edge label", src: "(a)-[e:KNOWS]->(b)", pending: []string{"1:7: ISO production <is or colon> is not implemented", "1:8: ISO production <label expression> is not implemented"}},
+			{name: "simplified path", src: "(a)-/L/->(b)", want: `
+				PathTerm @1:1
+				  Factors: [3]
+				    [0] PathFactor @1:1
+				      Primary: NodePattern @1:1
+				        Filler: ElementPatternFiller @1:2
+				          Variable: ElementVariableDeclaration @1:2
+				            Variable: Identifier @1:2
+				              Name: "a"
+				              Form: regular
+				    [1] PathFactor @1:4
+				      Primary: SimplifiedDefaultingRight @1:4
+				        Contents: Identifier @1:6
+				          Name: "L"
+				          Form: regular
+				    [2] PathFactor @1:10
+				      Primary: NodePattern @1:10
+				        Filler: ElementPatternFiller @1:11
+				          Variable: ElementVariableDeclaration @1:11
+				            Variable: Identifier @1:11
+				              Name: "b"
+				              Form: regular
+			`},
+			{name: "simplified path first", src: "<~/L/~(b)", want: `
+				PathTerm @1:1
+				  Factors: [2]
+				    [0] PathFactor @1:1
+				      Primary: SimplifiedDefaultingLeftOrUndirected @1:1
+				        Contents: Identifier @1:4
+				          Name: "L"
+				          Form: regular
+				    [1] PathFactor @1:7
+				      Primary: NodePattern @1:7
+				        Filler: ElementPatternFiller @1:8
+				          Variable: ElementVariableDeclaration @1:8
+				            Variable: Identifier @1:8
+				              Name: "b"
+				              Form: regular
+			`},
+			{name: "quantified edge", src: "(a)-[e]->{1,3}(b)", want: `
+				PathTerm @1:1
+				  Factors: [3]
+				    [0] PathFactor @1:1
+				      Primary: NodePattern @1:1
+				        Filler: ElementPatternFiller @1:2
+				          Variable: ElementVariableDeclaration @1:2
+				            Variable: Identifier @1:2
+				              Name: "a"
+				              Form: regular
+				    [1] PathFactor @1:4
+				      Primary: FullEdgePattern @1:4
+				        Direction: pointing right
+				        Filler: ElementPatternFiller @1:6
+				          Variable: ElementVariableDeclaration @1:6
+				            Variable: Identifier @1:6
+				              Name: "e"
+				              Form: regular
+				      Quantifier: GeneralQuantifier @1:10
+				        Lower: UnsignedInteger @1:11
+				          Text: "1"
+				          Base: 10
+				        Upper: UnsignedInteger @1:13
+				          Text: "3"
+				          Base: 10
+				    [2] PathFactor @1:15
+				      Primary: NodePattern @1:15
+				        Filler: ElementPatternFiller @1:16
+				          Variable: ElementVariableDeclaration @1:16
+				            Variable: Identifier @1:16
+				              Name: "b"
+				              Form: regular
+			`},
+			{name: "edge label", src: "(a)-[e:KNOWS]->(b)", want: `
+				PathTerm @1:1
+				  Factors: [3]
+				    [0] PathFactor @1:1
+				      Primary: NodePattern @1:1
+				        Filler: ElementPatternFiller @1:2
+				          Variable: ElementVariableDeclaration @1:2
+				            Variable: Identifier @1:2
+				              Name: "a"
+				              Form: regular
+				    [1] PathFactor @1:4
+				      Primary: FullEdgePattern @1:4
+				        Direction: pointing right
+				        Filler: ElementPatternFiller @1:6
+				          Variable: ElementVariableDeclaration @1:6
+				            Variable: Identifier @1:6
+				              Name: "e"
+				              Form: regular
+				          Label: IsLabelExpression @1:7
+				            IsOrColon: IsOrColon @1:7
+				            Label: Identifier @1:8
+				              Name: "KNOWS"
+				              Form: regular
+				    [2] PathFactor @1:16
+				      Primary: NodePattern @1:16
+				        Filler: ElementPatternFiller @1:17
+				          Variable: ElementVariableDeclaration @1:17
+				            Variable: Identifier @1:17
+				              Name: "b"
+				              Form: regular
+			`},
 		})
 	})
 	t.Run("PathPrimary", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathPrimary, []productionCase{
-			{name: "simplified path primary", src: "~/L/~", pending: []string{"1:1: ISO production <simplified path pattern expression> is not implemented"}},
-			{name: "WALK labelled is an element variable", src: "(WALK IS L)", pending: []string{"1:7: ISO production <is or colon> is not implemented", "1:10: ISO production <label expression> is not implemented"}},
+			{name: "simplified path primary", src: "~/L/~", want: `
+				SimplifiedDefaultingUndirected @1:1
+				  Contents: Identifier @1:3
+				    Name: "L"
+				    Form: regular
+			`},
+			{name: "WALK labelled is an element variable", src: "(WALK IS L)", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Variable: ElementVariableDeclaration @1:2
+				      Variable: Identifier @1:2
+				        Name: "WALK"
+				        Form: regular
+				    Label: IsLabelExpression @1:7
+				      IsOrColon: IsOrColon @1:7
+				        Keyword: true
+				      Label: Identifier @1:10
+				        Name: "L"
+				        Form: regular
+			`},
 		})
 	})
 	t.Run("PathTerm", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathTerm, []productionCase{
-			{name: "quantified parenthesized", src: "((a)-(b))+", pending: []string{"1:10: ISO production <graph pattern quantifier> is not implemented"}},
+			{name: "quantified parenthesized", src: "((a)-(b))+", want: `
+				PathTerm @1:1
+				  Factors: [1]
+				    [0] PathFactor @1:1
+				      Primary: ParenthesizedPathPatternExpression @1:1
+				        Expression: PathTerm @1:2
+				          Factors: [3]
+				            [0] PathFactor @1:2
+				              Primary: NodePattern @1:2
+				                Filler: ElementPatternFiller @1:3
+				                  Variable: ElementVariableDeclaration @1:3
+				                    Variable: Identifier @1:3
+				                      Name: "a"
+				                      Form: regular
+				            [1] PathFactor @1:5
+				              Primary: AbbreviatedEdgePattern @1:5
+				                Direction: any direction
+				            [2] PathFactor @1:6
+				              Primary: NodePattern @1:6
+				                Filler: ElementPatternFiller @1:7
+				                  Variable: ElementVariableDeclaration @1:7
+				                    Variable: Identifier @1:7
+				                      Name: "b"
+				                      Form: regular
+				      Quantifier: QuantifierPlusSign @1:10
+			`},
 		})
 	})
 	t.Run("PathFactor", func(t *testing.T) {
 		testProduction(t, (*parser).parsePathFactor, []productionCase{
-			{name: "quantified path factor", src: "(a)*", pending: []string{"1:4: ISO production <graph pattern quantifier> is not implemented"}},
+			{name: "quantified path factor", src: "(a)*", want: `
+				PathFactor @1:1
+				  Primary: NodePattern @1:1
+				    Filler: ElementPatternFiller @1:2
+				      Variable: ElementVariableDeclaration @1:2
+				        Variable: Identifier @1:2
+				          Name: "a"
+				          Form: regular
+				  Quantifier: QuantifierAsterisk @1:4
+			`},
 		})
 	})
 	t.Run("QuantifiedPathPrimary", func(t *testing.T) {
 		testProduction(t, (*parser).parseQuantifiedPathPrimary, []productionCase{
-			{name: "quantified path primary", src: "-{2}", pending: []string{"1:2: ISO production <graph pattern quantifier> is not implemented"}},
+			{name: "quantified path primary", src: "-{2}", want: `
+				PathFactor @1:1
+				  Primary: AbbreviatedEdgePattern @1:1
+				    Direction: any direction
+				  Quantifier: FixedQuantifier @1:2
+				    Count: UnsignedInteger @1:3
+				      Text: "2"
+				      Base: 10
+			`},
 		})
 	})
 	t.Run("NodePattern", func(t *testing.T) {
 		testProduction(t, (*parser).parseNodePattern, []productionCase{
-			{name: "node label colon", src: "(a:Person)", pending: []string{"1:3: ISO production <is or colon> is not implemented", "1:4: ISO production <label expression> is not implemented"}},
-			{name: "node label IS", src: "(a IS Person)", pending: []string{"1:4: ISO production <is or colon> is not implemented", "1:7: ISO production <label expression> is not implemented"}},
-			{name: "label without variable", src: "(:L WHERE x)", pending: []string{"1:2: ISO production <is or colon> is not implemented", "1:3: ISO production <label expression> is not implemented"}},
-			{name: "node where", src: "(a WHERE x)", pending: []string{"1:10: ISO production <search condition> is not implemented"}},
-			{name: "node properties", src: "(a {k: 1})", pending: []string{"1:8: ISO production <value expression> is not implemented"}},
+			{name: "node label colon", src: "(a:Person)", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Variable: ElementVariableDeclaration @1:2
+				      Variable: Identifier @1:2
+				        Name: "a"
+				        Form: regular
+				    Label: IsLabelExpression @1:3
+				      IsOrColon: IsOrColon @1:3
+				      Label: Identifier @1:4
+				        Name: "Person"
+				        Form: regular
+			`},
+			{name: "node label IS", src: "(a IS Person)", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Variable: ElementVariableDeclaration @1:2
+				      Variable: Identifier @1:2
+				        Name: "a"
+				        Form: regular
+				    Label: IsLabelExpression @1:4
+				      IsOrColon: IsOrColon @1:4
+				        Keyword: true
+				      Label: Identifier @1:7
+				        Name: "Person"
+				        Form: regular
+			`},
+			{name: "label without variable", src: "(:L WHERE x)", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Label: IsLabelExpression @1:2
+				      IsOrColon: IsOrColon @1:2
+				      Label: Identifier @1:3
+				        Name: "L"
+				        Form: regular
+				    Predicate: ElementPatternWhereClause @1:5
+				      Condition: BindingVariableReference @1:11
+				        Variable: Identifier @1:11
+				          Name: "x"
+				          Form: regular
+			`},
+			{name: "node where", src: "(a WHERE x)", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Variable: ElementVariableDeclaration @1:2
+				      Variable: Identifier @1:2
+				        Name: "a"
+				        Form: regular
+				    Predicate: ElementPatternWhereClause @1:4
+				      Condition: BindingVariableReference @1:10
+				        Variable: Identifier @1:10
+				          Name: "x"
+				          Form: regular
+			`},
+			{name: "node properties", src: "(a {k: 1})", want: `
+				NodePattern @1:1
+				  Filler: ElementPatternFiller @1:2
+				    Variable: ElementVariableDeclaration @1:2
+				      Variable: Identifier @1:2
+				        Name: "a"
+				        Form: regular
+				    Predicate: ElementPropertySpecification @1:4
+				      Pairs: PropertyKeyValuePairList @1:5
+				        Pairs: [1]
+				          [0] PropertyKeyValuePair @1:5
+				            Name: Identifier @1:5
+				              Name: "k"
+				              Form: regular
+				            Value: ExactNumericLiteral @1:8
+				              NumberParts: NumberParts
+				                Text: "1"
+				                Base: 10
+				                Mantissa: "1"
+			`},
 		})
 	})
 	t.Run("EdgePattern", func(t *testing.T) {
 		testProduction(t, (*parser).parseEdgePattern, []productionCase{
-			{name: "edge where", src: "<-[e WHERE x]-", pending: []string{"1:12: ISO production <search condition> is not implemented"}},
+			{name: "edge where", src: "<-[e WHERE x]-", want: `
+				FullEdgePattern @1:1
+				  Direction: pointing left
+				  Filler: ElementPatternFiller @1:4
+				    Variable: ElementVariableDeclaration @1:4
+				      Variable: Identifier @1:4
+				        Name: "e"
+				        Form: regular
+				    Predicate: ElementPatternWhereClause @1:6
+				      Condition: BindingVariableReference @1:12
+				        Variable: Identifier @1:12
+				          Name: "x"
+				          Form: regular
+			`},
 		})
 	})
 	t.Run("FullEdgeUndirectedOrRight", func(t *testing.T) {
 		testProduction(t, (*parser).parseFullEdgeUndirectedOrRight, []productionCase{
-			{name: "edge properties", src: "~[{w: 1}]~>", pending: []string{"1:7: ISO production <value expression> is not implemented"}},
+			{name: "edge properties", src: "~[{w: 1}]~>", want: `
+				FullEdgePattern @1:1
+				  Direction: undirected or right
+				  Filler: ElementPatternFiller @1:3
+				    Predicate: ElementPropertySpecification @1:3
+				      Pairs: PropertyKeyValuePairList @1:4
+				        Pairs: [1]
+				          [0] PropertyKeyValuePair @1:4
+				            Name: Identifier @1:4
+				              Name: "w"
+				              Form: regular
+				            Value: ExactNumericLiteral @1:7
+				              NumberParts: NumberParts
+				                Text: "1"
+				                Base: 10
+				                Mantissa: "1"
+			`},
 		})
 	})
 	t.Run("ElementPatternFiller", func(t *testing.T) {
 		testProduction(t, (*parser).parseElementPatternFiller, []productionCase{
-			{name: "element pattern filler", src: "TEMP x IS L", pending: []string{"1:8: ISO production <is or colon> is not implemented", "1:11: ISO production <label expression> is not implemented"}},
+			{name: "element pattern filler", src: "TEMP x IS L", want: `
+				ElementPatternFiller @1:1
+				  Variable: ElementVariableDeclaration @1:1
+				    Temp: true
+				    Variable: Identifier @1:6
+				      Name: "x"
+				      Form: regular
+				  Label: IsLabelExpression @1:8
+				    IsOrColon: IsOrColon @1:8
+				      Keyword: true
+				    Label: Identifier @1:11
+				      Name: "L"
+				      Form: regular
+			`},
 		})
 	})
 	t.Run("IsLabelExpression", func(t *testing.T) {
 		testProduction(t, (*parser).parseIsLabelExpression, []productionCase{
-			{name: "is label expression colon", src: ":L", pending: []string{"1:1: ISO production <is or colon> is not implemented", "1:2: ISO production <label expression> is not implemented"}},
-			{name: "is label expression IS", src: "IS L & M", pending: []string{"1:1: ISO production <is or colon> is not implemented", "1:4: ISO production <label expression> is not implemented"}},
+			{name: "is label expression colon", src: ":L", want: `
+				IsLabelExpression @1:1
+				  IsOrColon: IsOrColon @1:1
+				  Label: Identifier @1:2
+				    Name: "L"
+				    Form: regular
+			`},
+			{name: "is label expression IS", src: "IS L & M", want: `
+				IsLabelExpression @1:1
+				  IsOrColon: IsOrColon @1:1
+				    Keyword: true
+				  Label: LabelConjunction @1:4
+				    Left: Identifier @1:4
+				      Name: "L"
+				      Form: regular
+				    Right: Identifier @1:8
+				      Name: "M"
+				      Form: regular
+			`},
 		})
 	})
 	t.Run("ElementPatternPredicate", func(t *testing.T) {
 		testProduction(t, (*parser).parseElementPatternPredicate, []productionCase{
-			{name: "element pattern predicate", src: "WHERE x", pending: []string{"1:7: ISO production <search condition> is not implemented"}},
+			{name: "element pattern predicate", src: "WHERE x", want: `
+				ElementPatternWhereClause @1:1
+				  Condition: BindingVariableReference @1:7
+				    Variable: Identifier @1:7
+				      Name: "x"
+				      Form: regular
+			`},
 		})
 	})
 	t.Run("ElementPatternWhereClause", func(t *testing.T) {
 		testProduction(t, (*parser).parseElementPatternWhereClause, []productionCase{
-			{name: "element pattern where clause", src: "WHERE x", pending: []string{"1:7: ISO production <search condition> is not implemented"}},
+			{name: "element pattern where clause", src: "WHERE x", want: `
+				ElementPatternWhereClause @1:1
+				  Condition: BindingVariableReference @1:7
+				    Variable: Identifier @1:7
+				      Name: "x"
+				      Form: regular
+			`},
 		})
 	})
 	t.Run("ElementPropertySpecification", func(t *testing.T) {
 		testProduction(t, (*parser).parseElementPropertySpecification, []productionCase{
-			{name: "element property specification", src: "{name: 'x'}", pending: []string{"1:8: ISO production <value expression> is not implemented"}},
+			{name: "element property specification", src: "{name: 'x'}", want: `
+				ElementPropertySpecification @1:1
+				  Pairs: PropertyKeyValuePairList @1:2
+				    Pairs: [1]
+				      [0] PropertyKeyValuePair @1:2
+				        Name: Identifier @1:2
+				          Name: "name"
+				          Form: regular
+				        Value: CharacterStringLiteral @1:8
+				          Value: "x"
+				          Quote: single-quoted
+			`},
 		})
 	})
 	t.Run("PropertyKeyValuePairList", func(t *testing.T) {
 		testProduction(t, (*parser).parsePropertyKeyValuePairList, []productionCase{
-			{name: "property key value pair list", src: "k: 1", pending: []string{"1:4: ISO production <value expression> is not implemented"}},
+			{name: "property key value pair list", src: "k: 1", want: `
+				PropertyKeyValuePairList @1:1
+				  Pairs: [1]
+				    [0] PropertyKeyValuePair @1:1
+				      Name: Identifier @1:1
+				        Name: "k"
+				        Form: regular
+				      Value: ExactNumericLiteral @1:4
+				        NumberParts: NumberParts
+				          Text: "1"
+				          Base: 10
+				          Mantissa: "1"
+			`},
 		})
 	})
 	t.Run("PropertyKeyValuePair", func(t *testing.T) {
 		testProduction(t, (*parser).parsePropertyKeyValuePair, []productionCase{
-			{name: "property key value pair", src: "\"k\": 1", pending: []string{"1:6: ISO production <value expression> is not implemented"}},
+			{name: "property key value pair", src: "\"k\": 1", want: `
+				PropertyKeyValuePair @1:1
+				  Name: Identifier @1:1
+				    Name: "k"
+				    Form: double-quoted
+				  Value: ExactNumericLiteral @1:6
+				    NumberParts: NumberParts
+				      Text: "1"
+				      Base: 10
+				      Mantissa: "1"
+			`},
 		})
 	})
 	t.Run("ParenthesizedPathPatternExpression", func(t *testing.T) {
 		testProduction(t, (*parser).parseParenthesizedPathPatternExpression, []productionCase{
-			{name: "parenthesized where", src: "((a)-(b) WHERE x)", pending: []string{"1:16: ISO production <search condition> is not implemented"}},
+			{name: "parenthesized where", src: "((a)-(b) WHERE x)", want: `
+				ParenthesizedPathPatternExpression @1:1
+				  Expression: PathTerm @1:2
+				    Factors: [3]
+				      [0] PathFactor @1:2
+				        Primary: NodePattern @1:2
+				          Filler: ElementPatternFiller @1:3
+				            Variable: ElementVariableDeclaration @1:3
+				              Variable: Identifier @1:3
+				                Name: "a"
+				                Form: regular
+				      [1] PathFactor @1:5
+				        Primary: AbbreviatedEdgePattern @1:5
+				          Direction: any direction
+				      [2] PathFactor @1:6
+				        Primary: NodePattern @1:6
+				          Filler: ElementPatternFiller @1:7
+				            Variable: ElementVariableDeclaration @1:7
+				              Variable: Identifier @1:7
+				                Name: "b"
+				                Form: regular
+				  Where: ParenthesizedPathPatternWhereClause @1:10
+				    Condition: BindingVariableReference @1:16
+				      Variable: Identifier @1:16
+				        Name: "x"
+				        Form: regular
+			`},
 		})
 	})
 	t.Run("ParenthesizedPathPatternWhereClause", func(t *testing.T) {
 		testProduction(t, (*parser).parseParenthesizedPathPatternWhereClause, []productionCase{
-			{name: "parenthesized path pattern where clause", src: "WHERE x", pending: []string{"1:7: ISO production <search condition> is not implemented"}},
+			{name: "parenthesized path pattern where clause", src: "WHERE x", want: `
+				ParenthesizedPathPatternWhereClause @1:1
+				  Condition: BindingVariableReference @1:7
+				    Variable: Identifier @1:7
+				      Name: "x"
+				      Form: regular
+			`},
 		})
 	})
 	t.Run("GraphPatternWhereClause", func(t *testing.T) {
 		testProduction(t, (*parser).parseGraphPatternWhereClause, []productionCase{
-			{name: "graph pattern where clause alone", src: "WHERE x", pending: []string{"1:7: ISO production <search condition> is not implemented"}},
+			{name: "graph pattern where clause alone", src: "WHERE x", want: `
+				GraphPatternWhereClause @1:1
+				  Condition: BindingVariableReference @1:7
+				    Variable: Identifier @1:7
+				      Name: "x"
+				      Form: regular
+			`},
 		})
 	})
 }
@@ -1706,23 +2280,18 @@ func TestPATPathPatternAfterComma(t *testing.T) {
 // TestPATSelectMatchComma pins, through a whole select statement body, where
 // the comma after a select graph match's last path pattern goes (bd
 // gqlc-ie2fj.6.7.1): matches lists how many path patterns each select graph
-// match reads, -1 for one that is not a simple match statement. A row whose
-// second graph expression is parenthesized may stop at another area's absent
-// stub, but only from column graph on, where that graph expression starts: a
-// stop there already shows the comma went to the select graph match list,
-// since the path pattern reading would read (h) and fail at MATCH.
+// match reads, -1 for one that is not a simple match statement.
 func TestPATSelectMatchComma(t *testing.T) {
 	cases := []struct {
 		src     string
 		matches []int
-		graph   int
 		err     string
 	}{
 		{src: "FROM g MATCH (n), h MATCH (m)", matches: []int{1, 1}},
 		{src: "FROM g MATCH (n), `h` OPTIONAL MATCH (m)", matches: []int{1, 1}},
 		// (h) is a node pattern and a parenthesized graph expression; only
 		// the reading with two select graph matches completes.
-		{src: "FROM g MATCH (n), (h) MATCH (m)", matches: []int{1, 1}, graph: 19},
+		{src: "FROM g MATCH (n), (h) MATCH (m)", matches: []int{1, 1}},
 		{src: "FROM g MATCH (n), (h), k MATCH (m)", matches: []int{2, 1}},
 		{src: "FROM g MATCH (n), (h) -> (m)", matches: []int{2}},
 		{src: "FROM g MATCH (n), h MATCH (m), (o)", matches: []int{1, 2}},
@@ -1746,15 +2315,6 @@ func TestPATSelectMatchComma(t *testing.T) {
 				if err == nil || !strings.HasPrefix(err.Error(), c.err) {
 					t.Fatalf("got error %v, want one starting %q", err, c.err)
 				}
-				return
-			}
-			if u := (ErrUnimplemented{}); c.graph != 0 && errors.As(err, &u) {
-				mustTrue(t, u.Pos.Column >= c.graph, "the parse stopped at <%s> at %s, before column %d", u.Production, u.Pos, c.graph)
-				in, loadErr := loadGate()
-				mustNoError(t, loadErr)
-				mustTrue(t, readPartition(t)[u.Production] != "PAT", "the parse stopped at area PAT's own stub <%s>", u.Production)
-				mustFalse(t, implemented(in, u.Production), "<%s> has landed, so the parse must get past it, not %q", u.Production, err)
-				t.Logf("the rest of the check waits for <%s>", u.Production)
 				return
 			}
 			mustNoError(t, err)
