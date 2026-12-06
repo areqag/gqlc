@@ -157,8 +157,8 @@ func TestPropertyLengthQualifiersDropped(t *testing.T) {
 
 // widthFoldPins is the second base of the grounding relation: parenthesised
 // widths on the lattice, whose folded constant is written out by hand. They
-// reach the bare INT, INTEGER and UINT rows through truncateParenthetical,
-// which is where normaliseType rounds them (ADR 0050); the off-lattice widths
+// reach the bare INT, INTEGER and UINT rows by their keywords, and the
+// lowering's binaryInteger rounds them (ADR 0050); the off-lattice widths
 // are TestPropertyBinaryWidthRoundsUp's.
 var widthFoldPins = []typePin{
 	{"INT(8)", graph.TypeInt8},
@@ -206,13 +206,13 @@ func TestPropertyBinaryWidthParenthesisedFolds(t *testing.T) {
 }
 
 // TestPropertyBinaryWidthNonFolds pins the parenthesised spellings that fall
-// through to the truncated-spelling lookup and land on the bare type. Two
-// flavours here, kept in one table because they share the fallback path (the
+// resolve by their keywords alone and land on the bare type. Two flavours
+// here, kept in one table because they share that path (the
 // binary-integer widths that also reach it are in
 // TestPropertyBinaryWidthOutsideTheLattice):
 //
-//   - FLOAT(p) and FLOAT(p, s) (:1871). The parenthetical is byte-identical
-//     in shape to DECIMAL(p, s) at :1854, not to the binary integers, and
+//   - FLOAT(p) and FLOAT(p, s). The parenthetical is identical in shape to
+//     DECIMAL(p, s), not to the binary integers, and
 //     nothing in the grammar establishes that FLOAT's precision counts bits.
 //     FLOAT(16) therefore resolves to TypeFloat — 64-bit, a safe superset —
 //     rather than the narrower TypeFloat16. ADR 0049 makes not folding
@@ -220,7 +220,7 @@ func TestPropertyBinaryWidthParenthesisedFolds(t *testing.T) {
 //   - Length-qualifier and DECIMAL forms (STRING(5), VARCHAR(255), CHAR(8),
 //     DEC(8), DECIMAL(10, 2)). ADR 0002 drops these; overlap with
 //     TestPropertyLengthQualifiersDropped is intentional — this table pins
-//     that they still land on the fallback even after the width fold.
+//     that they still land on the bare type even after the width fold.
 func TestPropertyBinaryWidthNonFolds(t *testing.T) {
 	cases := []struct {
 		spelling string
@@ -387,11 +387,8 @@ func TestPropertyBinaryWidthIgnoresHiddenTokens(t *testing.T) {
 // TestPropertyBinaryWidthWhitespaceAndCase covers spelling variants where
 // the same construct can be written with internal whitespace inside the
 // parenthetical, a trailing NOT NULL, or lowercased input, plus one row from
-// the decimal branch: decimalExactNumericType (GQL.g4:1854) puts notNull
-// inside the parenthesised alternative rather than as a sibling of it, so the
-// canonicalSpelling ordering (trim `NOT NULL` first, collapse the
-// parenthetical after) is what keeps `DECIMAL(10, 2) NOT NULL` reaching the
-// truncated fallback rather than landing on a stray key.
+// the decimal branch, where NOT NULL follows a two-number parenthetical:
+// `DECIMAL(10, 2) NOT NULL` must still land on bare DECIMAL, not nullable.
 func TestPropertyBinaryWidthWhitespaceAndCase(t *testing.T) {
 	cases := []struct {
 		spelling string
@@ -410,43 +407,6 @@ func TestPropertyBinaryWidthWhitespaceAndCase(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tt.want, got.Type)
 			require.Equal(t, tt.nullable, got.Nullable)
-		})
-	}
-}
-
-// TestCanonicalSpellingCommaSpacingIrrelevant pins the one clause of
-// collapseParenthetical's contract that no end-to-end fixture can reach: comma
-// spacing inside a parenthetical must not change the lookup key.
-//
-// It asserts on canonicalSpelling directly, which the rest of this file only
-// does through typeSpellingsRowFor, because the behaviour is currently
-// unobservable from property(). The suite already drives every comma-bearing
-// grammar arm — FLOAT(10, 2), DECIMAL(10, 2), DECIMAL(10, 2) NOT NULL, plus
-// STRING(2, 5) and BYTES(1, 10) in corpus_area_d1_test.go — and none of them
-// can see it, because no typeSpellings row holds a comma. Every comma-bearing
-// spelling therefore misses the full lookup and resolves down
-// truncateParenthetical, which discards the parenthetical the collapse just
-// rewrote. Deleting both ReplaceAll calls leaves the tree green.
-//
-// The clause becomes load-bearing the moment a comma-bearing row exists, which
-// is exactly what gqlc-5md adds: DECIMAL(10,2) would start hitting the full
-// lookup, and an uncollapsed DECIMAL(10, 2) would miss it and fall back to bare
-// DECIMAL. Hence a pin now rather than a deletion. gqlc-825 carries the proof
-// that the two lines cannot change any output today.
-//
-// Asserting the equivalence rather than the literal key is deliberate: the
-// canonical form is an internal spelling, and pinning it verbatim would fail on
-// a re-spelling that kept the property that matters. Unlike gqlc-h9n.21, this
-// stays green after gqlc-5md lands.
-func TestCanonicalSpellingCommaSpacingIrrelevant(t *testing.T) {
-	for _, spaced := range []string{
-		"DECIMAL(10, 2)",
-		"DECIMAL(10 ,2)",
-		"DECIMAL(10 , 2)",
-		"DECIMAL( 10,2 )",
-	} {
-		t.Run(spaced, func(t *testing.T) {
-			require.Equal(t, gql.CanonicalSpelling("DECIMAL(10,2)"), gql.CanonicalSpelling(spaced))
 		})
 	}
 }
@@ -584,10 +544,9 @@ func TestPropertyVerboseIntegerSignedness(t *testing.T) {
 // TestPropertyBareDurationRejectedAtParse pins the invariant this bead's
 // duration-qualifier drop depends on: bare `DURATION` (without the mandatory
 // `(YEAR TO MONTH)` / `(DAY TO SECOND)` qualifier) cannot reach the schema
-// mapper because the grammar (GQL.g4:1914, `DURATION LEFT_PAREN
-// temporalDurationQualifier RIGHT_PAREN`) requires the parenthetical. If a
-// future grammar edit made the qualifier optional, `truncateParenthetical`
-// would silently accept bare `DURATION` on the strength of the alias row
+// mapper because the grammar (<temporal duration type>) requires the
+// parenthetical. If a future grammar edit made the qualifier optional, the
+// lowering would silently accept bare `DURATION` on the strength of the alias row
 // typeSpellings["DURATION"], and this test would tell us — the invariant we
 // rely on to justify a single TypeDuration constant would have shifted under
 // us. Positive assertion: the parser's error listener produced its
@@ -792,22 +751,40 @@ func TestDeclinedFamilyInsideRecordOrUnionSurfacesItsOwnSentinel(t *testing.T) {
 	}
 }
 
-// typeSpellingsRowFor resolves a spelling to the typeSpellings key normaliseType
-// would read for it, mirroring that function's two-step lookup so that a row
-// reached only through truncateParenthetical still counts. This is the one place
+// typeSpellingsRowFor resolves a spelling to the typeSpellings row the lowering
+// reaches for it: the whole spelling if it is a row (INT8, SIGNED SMALL
+// INTEGER), otherwise its keywords before any parenthetical, which is all the
+// lowering looks up for a type that carries one (INT(8), DECIMAL(10, 2)). This is the one place
 // the completeness gate touches the map under test, and the split matters: the
 // map decides only *which* row a pin covers, never *whether* the pin is right,
 // because every typePin's want is written out by hand.
 func typeSpellingsRowFor(spelling string) (string, bool) {
-	full := gql.CanonicalSpelling(spelling)
+	full := canonicalSpelling(spelling)
 	if _, ok := gql.TypeSpellings[full]; ok {
 		return full, true
 	}
-	truncated := gql.TruncateParenthetical(full)
+	truncated := truncateParenthetical(full)
 	if _, ok := gql.TypeSpellings[truncated]; ok {
 		return truncated, true
 	}
 	return "", false
+}
+
+// canonicalSpelling reduces a pin's spelling to a typeSpellings key:
+// uppercased, whitespace collapsed to single spaces, and a trailing NOT NULL
+// removed. It reads only the test tables; the lowering takes a type's keywords
+// off the syntax tree and never spells them as one string.
+func canonicalSpelling(s string) string {
+	s = strings.Join(strings.Fields(strings.ToUpper(s)), " ")
+	return strings.TrimSuffix(s, " NOT NULL")
+}
+
+// truncateParenthetical drops a spelling's parenthetical and anything after it.
+func truncateParenthetical(s string) string {
+	if i := strings.IndexByte(s, '('); i >= 0 {
+		return strings.TrimRight(s[:i], " ")
+	}
+	return s
 }
 
 // TestTypeSpellingsEveryRowPinned is the completeness gate: every row of
@@ -828,7 +805,7 @@ func typeSpellingsRowFor(spelling string) (string, bool) {
 //
 // DURATION is grounded without an exemption: bare DURATION is a syntax error
 // (TestPropertyBareDurationRejectedAtParse), but DURATION(YEAR TO MONTH) is
-// pinned and reaches the row down the same fallback the production code takes.
+// pinned and reaches the row by its keyword, as the lowering does.
 func TestTypeSpellingsEveryRowPinned(t *testing.T) {
 	grounded := make(map[string]bool, len(gql.TypeSpellings))
 	row := func(spelling string) string {

@@ -16,9 +16,7 @@ const (
 )
 
 var (
-	CanonicalSpelling     = canonicalSpelling
-	LabelSets             = labelSets
-	OpeningWord           = openingWord
-	TruncateParenthetical = truncateParenthetical
-	TypeSpellings         = typeSpellings
+	LabelSets     = labelSets
+	OpeningWord   = openingWord
+	TypeSpellings = typeSpellings
 )
