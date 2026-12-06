@@ -129,6 +129,7 @@ var docRoots = []string{"docs", "README.md", "CONTEXT.md"}
 // exemption and the argument for keeping this map short.
 var nonSpecRootDocs = map[string]string{
 	"AGENTS.md":       "instructions to coding agents about this repository; states nothing about the emitted surface",
+	"CHANGELOG.md":    "release notes written by release-please from PR titles; prints no generated-code example",
 	"CLAUDE.md":       "the same, addressed to Claude Code",
 	"CONTRIBUTING.md": "contribution process; prints no generated-code example",
 }
