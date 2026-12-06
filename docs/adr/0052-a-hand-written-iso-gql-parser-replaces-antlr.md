@@ -4,10 +4,13 @@ gqlc parses ISO GQL with its own hand-written lexer and recursive-descent
 parser, in `internal/gql/ast` and `internal/gql/parser`, built from ISO's free
 BNF. It replaces the vendored community ANTLR grammar
 (`internal/grammar/gql/GQL.g4`). Its only consumer today is the schema parser,
-`internal/schema/gql`. The tree is shaped so that a GQL query consumer can be
-added later, but query productions are not written until one exists.
+`internal/schema/gql`. The parser covers all of ISO GQL, every one of the 814
+productions in ISO's BNF, so that a GQL query consumer can be added later
+without growing the parser first.
 
-Written 2026-12-05 on the owner's ruling, under epic `gqlc-ie2fj`.
+Written 2026-12-05 on the owner's ruling, under epic `gqlc-ie2fj`. Amended
+2026-12-06, before merge, when the owner widened the scope from the
+graph-type DDL productions to the whole grammar.
 
 ## Context
 
@@ -62,8 +65,9 @@ func MaxPathLength(n int) Option // replaces the pathrun pre-scan
 - Lexical identifier errors belong to the parser: escape decoding
   (`ErrIdentifierEscape`) and the `@`-prefixed no-escape form
   (`ErrNoEscapeIdentifier`).
-- Entry points are added one per grammar root as consumers need them.
-  `ParseProgram` is the first.
+- `ParseProgram` parses ISO's `<GQL-program>`. The schema consumer reaches the
+  graph-type DDL statements through it. Further entry points (one per grammar
+  root) are added only where a consumer needs a root other than a program.
 
 **`internal/gql/ast` holds the syntax tree.** Nodes are shaped after ISO
 productions, every node carries its source position, and alternatives are
@@ -84,10 +88,12 @@ because it depends on gqlc's convention that an empty name means an absent one.
 ### 2. The source of truth is ISO's BNF, not `GQL.g4`
 
 Each parse function is named after the ISO production it implements. A gate
-cross-checks the implemented names against `isobnf/productions.go`, the 200
-productions reachable from graph-type DDL, and holds the count of absent ones
-to a ratchet, as ADR 0014 does. A future query entry point gets its own list,
-derived mechanically from the 814-production artefact the same way.
+cross-checks the implemented names against all 814 production names of the
+artefact, vendored as names only and derived mechanically, the way
+`isobnf/productions.go` derives the 200 productions reachable from graph-type
+DDL. It holds the count of absent ones to a ratchet, as ADR 0014 does, and the
+ratchet runs down to zero. The 200-production DDL closure stays as the subset
+the schema parity work (phase 2) is measured on.
 
 ### 3. UUID and VECTOR are accepted by default
 
@@ -99,7 +105,15 @@ already treats them as ordinary input (owner, 2026-12-05).
 ### 4. Phasing
 
 1. **Scaffold** (`gqlc-ie2fj.2`): the lexer, the tree, and parse functions for
-   the DDL productions.
+   the DDL productions. The lexer, the tree's node families, the entry point
+   and the expression parser's precedence structure are built for the whole
+   grammar from the start.
+1a. **Query side** (`gqlc-ie2fj.6`), required, in parallel with the DDL
+   productions once the scaffold's foundation has landed: every production
+   outside the DDL closure, split by ISO clause (programs, sessions and
+   transactions; procedures and statements; catalogue statements;
+   data-modifying statements; queries; graph patterns; value expressions and
+   predicates; literals).
 2. **Parity** (`gqlc-ie2fj.3`): the schema lowering runs on the tree, behind a
    switch. A temporary test runs both pipelines and requires them to agree.
 3. **Cutover** (`gqlc-ie2fj.4`): the new pipeline becomes the only one.
@@ -110,8 +124,8 @@ already treats them as ordinary input (owner, 2026-12-05).
 4. **Hardening** (`gqlc-ie2fj.5`), in parallel with phases 2 and 3 once the
    scaffold has landed: fuzzing, resource bounds, and printer round-trips.
 
-GQL query productions (`gqlc-ie2fj.6`) are deferred until a GQL query consumer
-exists. Cypher keeps its ANTLR grammar. This ADR does not touch it.
+The schema lowering stays the only consumer. Cypher keeps its ANTLR grammar.
+This ADR does not touch it.
 
 ## Testing
 
@@ -136,6 +150,10 @@ exists. Cypher keeps its ANTLR grammar. This ADR does not touch it.
    and `MaxDepth` and `MaxPathLength` fail with an error at the exact position.
 7. **Mutation testing** on the parser and the lowering, under the repository's
    mutation rules (`docs/mutation/README.md`).
+
+With no consumer, the query side is verified by items 1, 2 (the 814-production
+ratchet at zero), 5 and 6, plus accept tests drawn from published GQL samples
+where their licence allows vendoring them.
 
 ## Considered options
 
