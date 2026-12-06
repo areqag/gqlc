@@ -127,6 +127,12 @@ func TestPREDEngine(t *testing.T) {
 			  Part2: NormalizedPredicatePart2 @1:8
 			    Not: true
 		`},
+		// Twice parenthesized: the outermost left parenthesis.
+		{name: "null predicate of a twice-parenthesised variable", src: "((a)) IS NULL", want: `
+			NullPredicate @1:1
+			  Operand: BindingVariableReference @1:3
+			  Part2: NullPredicatePart2 @1:7
+		`},
 		{name: "normalized predicate of a parenthesised sum", src: "(a + b) IS NORMALIZED", want: `
 			NormalizedPredicate @1:1
 			  Operand: BinaryExpression @1:2
