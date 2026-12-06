@@ -26,7 +26,9 @@ import (
 //
 // TRIM ( opens area AGGL's <trim list function> as well, which has a comma at
 // the top level of its parentheses where a <single-character trim function>
-// never has one. AGGL's file comes first, so its rule is offered TRIM ( first.
+// never has one. This area's rule declines a TRIM ( whose parentheses hold one
+// (atTrimListFunction), so the order the two files register in does not
+// matter; TestPrimaryRulesDoNotDependOnOrder pins it.
 
 func init() {
 	for _, r := range strPrimaryRules {
@@ -61,10 +63,13 @@ func (p *parser) atStringCall(kws []string) bool {
 }
 
 // atCharacterStringFunction reports whether a <character string function>, or
-// a <byte string function>, opens at the current token.
+// a <byte string function>, opens at the current token. It declines a TRIM (
+// that opens area AGGL's <trim list function> (atTrimListFunction), so the
+// two rules do not overlap whichever registers first (bd gqlc-ie2fj.6.13.2).
 func (p *parser) atCharacterStringFunction() bool {
 	return p.atStringCall(substringFunctions) || p.atStringCall(foldFunctions) ||
-		p.atStringCall([]string{"TRIM", "NORMALIZE"}) || p.atStringCall(multiCharacterTrimFunctions)
+		p.atStringCall([]string{"NORMALIZE"}) || p.atStringCall(multiCharacterTrimFunctions) ||
+		p.atStringCall([]string{"TRIM"}) && !p.atTrimListFunction()
 }
 
 // parseStringValueExpression parses a <string value expression>. Areas PRED and
