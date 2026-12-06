@@ -937,8 +937,9 @@ func init() {
 	registerPrimary(primaryRule{
 		production: "unsigned literal",
 		at:         (*parser).atLiteralPrimary,
-		parse: func(p *parser) (ast.ValueExpression, error) {
-			return widen[ast.ValueExpression](p.parseUnsignedLiteral())
+		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+			e, err := widen[ast.ValueExpression](p.parseUnsignedLiteral())
+			return e, 0, err
 		},
 	})
 }

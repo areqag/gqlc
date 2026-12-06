@@ -669,7 +669,7 @@ func TestLiteralPrimary(t *testing.T) {
 // literalExpression reads a value expression whose primaries are literals, for
 // TestLiteralPrimary.
 func (p *parser) literalExpression() (ast.ValueExpression, error) {
-	return p.expression(bpDisjunction)
+	return p.expression(setValueExpression)
 }
 
 // TestLITReadings pins area LIT's readings of the productions that defer to
