@@ -7,6 +7,12 @@ import (
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
+// u4 opens a <unicode 4 digit escape value> in a test's source. It is spelled
+// in two parts because tooling that writes this file has decoded the six
+// characters of such an escape, written whole, into the character they name
+// (review of PR #3229).
+const u4 = `\` + "u"
+
 // Area LIT's tests, and its registration with the ISO production gate
 // (gate_test.go). Area LIT owns this file: it adds its per-production table
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
@@ -181,7 +187,7 @@ func TestParseCharacterStringLiteral(t *testing.T) {
 		{name: "doubled quote", src: "'it''s'", want: str("it's", ast.SingleQuoted, false)},
 		{name: "only a doubled quote", src: "''''", want: str("'", ast.SingleQuoted, false)},
 		{name: "other quotes are content", src: "'\"`'", want: str("\"`", ast.SingleQuoted, false)},
-		{name: "escapes", src: `'a\'b\\cé\U01F600'`, want: str("a'b\\cé\U0001F600", ast.SingleQuoted, false)},
+		{name: "escapes", src: `'a\'b\\c` + u4 + `00e9\U01F600'`, want: str("a'b\\cé\U0001F600", ast.SingleQuoted, false)},
 		{name: "non-ASCII and a tab", src: "'日本\t語'", want: str("日本\t語", ast.SingleQuoted, false)},
 		{name: "no escape", src: `@'a\nb'`, want: str(`a\nb`, ast.SingleQuoted, true)},
 		{name: "no escape, doubled quote", src: `@'a''b\'`, want: str(`a'b\`, ast.SingleQuoted, true)},
@@ -224,9 +230,10 @@ func TestLITEscapes(t *testing.T) {
 		{"escaped newline", `'\n'`, "\n"},
 		{"escaped carriage return", `'\r'`, "\r"},
 		{"escaped form feed", `'\f'`, "\f"},
-		{"unicode 4 digit escape value", `'ß'`, "ß"},
+		{"unicode 4 digit escape value", `'` + u4 + `00Df'`, "ß"},
+		{"unicode 4 digit escape value", `'a` + u4 + `0042c'`, "aBc"},
 		{"unicode 6 digit escape value", `'\U10FFFF'`, "\U0010FFFF"},
-		{"unicode escape value", `'A\U000042'`, "AB"},
+		{"unicode escape value", `'` + u4 + `0041\U000042'`, "AB"},
 		{"escaped character", `'\t\\\n'`, "\t\\\n"},
 	} {
 		p, err := newParser([]byte(c.src), nil)
