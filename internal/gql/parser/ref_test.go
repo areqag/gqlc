@@ -124,8 +124,7 @@ func TestSchemaReference(t *testing.T) {
 		// directory.
 		{name: "trailing solidus", src: "/a/s/", err: `1:6: syntax error: found end of input, expected <schema name>`},
 		{name: "reserved schema name", src: "/a/create", err: `1:4: syntax error: found "create", expected <schema name>`},
-		// ISO allows a solidus after a double period only before another double
-		// period: ../s is not a relative catalog schema reference.
+		// Past one double period, the solidus that ends the path is not optional.
 		{name: "grandparent without solidus", src: "../.. s", err: `1:7: syntax error: found "s", expected "/"`},
 		{name: "relative without schema", src: "../../", err: `1:7: syntax error: found end of input, expected <schema name>`},
 		{name: "period then name", src: ". s", err: `1:3: syntax error: found "s", expected end of input`},
@@ -137,6 +136,41 @@ func TestSchemaReference(t *testing.T) {
 		{
 			name: "relative path too long", src: "../../s", opts: []Option{MaxPathLength(2)},
 			err: `1:4: syntax error: path has too many segments: found ".."`,
+		},
+		// relativeHeadAhead stops looking past 2*MaxPathLength tokens; these
+		// rows hold that cutoff past any path the bound lets through (bd
+		// gqlc-ie2fj.2.3.2). Four parents and a directory reach further than a
+		// cutoff of n > 4 would look, and a cutoff short of the bound misreads
+		// the directory as the schema.
+		{name: "four parents, directory, schema", src: "../../../../a/s", want: `
+			RelativeDirectorySchemaReference @1:1
+			  Directory: RelativeDirectoryPath @1:1
+			    Parents: 4
+			    Path: SimpleDirectoryPath @1:13
+			      Directories: [1]
+			        [0] Identifier @1:13
+			          Name: "a"
+			          Form: regular
+			  Schema: Identifier @1:15
+			    Name: "s"
+			    Form: regular
+		`},
+		{name: "relative path at the bound", src: "../../../a/s", opts: []Option{MaxPathLength(7)}, want: `
+			RelativeDirectorySchemaReference @1:1
+			  Directory: RelativeDirectoryPath @1:1
+			    Parents: 3
+			    Path: SimpleDirectoryPath @1:10
+			      Directories: [1]
+			        [0] Identifier @1:10
+			          Name: "a"
+			          Form: regular
+			  Schema: Identifier @1:12
+			    Name: "s"
+			    Form: regular
+		`},
+		{
+			name: "relative path past the bound", src: "../../../a/s", opts: []Option{MaxPathLength(6)},
+			err: `1:11: syntax error: path has too many segments: found "/"`,
 		},
 		{name: "path at the bound", src: "/a/b/s", opts: []Option{MaxPathLength(3)}, want: `
 			AbsoluteDirectorySchemaReference @1:1
@@ -577,6 +611,25 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			        Form: regular
 			    Solidus: true
 			  Name: Identifier @1:11
+			    Name: "g"
+			    Form: regular
+		`},
+		{name: "four parents, directory, schema", src: "../../../../a/s/g", want: `
+			parentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
+			      Directory: RelativeDirectoryPath @1:1
+			        Parents: 4
+			        Path: SimpleDirectoryPath @1:13
+			          Directories: [1]
+			            [0] Identifier @1:13
+			              Name: "a"
+			              Form: regular
+			      Schema: Identifier @1:15
+			        Name: "s"
+			        Form: regular
+			    Solidus: true
+			  Name: Identifier @1:17
 			    Name: "g"
 			    Form: regular
 		`},
