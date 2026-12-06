@@ -1,0 +1,16 @@
+{
+  "columns": [
+    {
+      "name": "x",
+      "type": {
+        "kind": "node",
+        "labels": "Person",
+        "nullable": true
+      },
+      "groupingKey": false
+    }
+  ],
+  "parameters": [],
+  "statement": "read",
+  "distinct": true
+}

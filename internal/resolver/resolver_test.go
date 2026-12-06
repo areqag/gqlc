@@ -242,12 +242,11 @@ var invalidFixtures = map[string]error{
 	"untyped_edge.cypher":                                       ErrOutOfR0Scope,
 	"var_length_edge_property_projection.cypher":                ErrOutOfR0Scope,
 	// R5 additions:
-	"union_column_count_mismatch.cypher":       ErrUnionColumnMismatch,
-	"union_column_name_mismatch.cypher":        ErrUnionColumnMismatch,
-	"union_column_type_mismatch.cypher":        ErrUnionColumnMismatch,
-	"union_column_nullability_mismatch.cypher": ErrUnionColumnMismatch,
-	"union_unknown_label_branch.cypher":        ErrUnknownLabel,
-	// rlt additions. compareBranchColumns checks name before type and both
+	"union_column_count_mismatch.cypher": ErrUnionColumnMismatch,
+	"union_column_name_mismatch.cypher":  ErrUnionColumnMismatch,
+	"union_column_type_mismatch.cypher":  ErrUnionColumnMismatch,
+	"union_unknown_label_branch.cypher":  ErrUnknownLabel,
+	// rlt additions. unionColumns checks name before type and both
 	// raise ErrUnionColumnMismatch, so union_column_name_mismatch.cypher
 	// above — which differs in name AND type — was caught by the type check
 	// and left the name check free. This one differs in name only.
@@ -261,11 +260,10 @@ var invalidFixtures = map[string]error{
 	// No fixture had three branches, so comparing only branch 1 against
 	// branch 0 was free.
 	"union_third_branch_mismatch.cypher": ErrUnionColumnMismatch,
-	// resolvedTypeEqual is reachable only from compareBranchColumns, and no
+	// resolvedTypeEqual is reachable only from unionColumns, and no
 	// fixture unioned two branches projecting different whole-entity or list
 	// types under a common column name. One fixture per unpinned arm.
 	"union_node_type_mismatch.cypher":                      ErrUnionColumnMismatch,
-	"union_edge_union_nullability_mismatch.cypher":         ErrUnionColumnMismatch,
 	"union_edge_union_keys_mismatch.cypher":                ErrUnionColumnMismatch,
 	"union_list_element_mismatch.cypher":                   ErrUnionColumnMismatch,
 	"union_var_length_binding_optionality_mismatch.cypher": ErrUnionColumnMismatch,
@@ -872,7 +870,7 @@ var invalidFixtureContains = map[string]string{
 	// the mismatching COLUMN rather than the branch, or the constant a
 	// coincidence made look right.
 	"union_column_name_mismatch_nonzero_index.cypher": `branch 1 column 2 named "q"; branch 0 named "p"`,
-	// gqlc-9vpga, the count arm — the third of compareBranchColumns' three and
+	// gqlc-9vpga, the count arm — the third of unionColumns' three and
 	// the one nothing asserted. Its two fixtures were both waived, and the type
 	// and name arms each have a guard these did not: nine type-arm fixtures are
 	// read by TestUnionColumnMismatchNamesEachArm, and the name arm's format is
@@ -891,7 +889,7 @@ var invalidFixtureContains = map[string]string{
 	// is what says the difference is the pin and not the mutation.
 	//
 	// Both counts and the branch index are spelled, so what is held is also the
-	// arm's DIRECTION: compareBranchColumns' comment calls naming the failing
+	// arm's DIRECTION: unionColumns' comment calls naming the failing
 	// side before branch 0 settled and says all three arms move together. The
 	// type arm's direction is asserted by TestUnionColumnMismatchNamesEachArm
 	// and the name arm's by the pin above; this is the third.
@@ -1530,11 +1528,9 @@ var invalidFixtureNoMessagePin = map[string]struct{}{
 	"plural_endpoint_zero_lower_bound_stays_plural.cypher":         {},
 	"union_column_name_mismatch.cypher":                            {},
 	"union_column_name_only_mismatch.cypher":                       {},
-	"union_column_nullability_mismatch.cypher":                     {},
 	"union_edge_union_arity_prefix.cypher":                         {},
 	"union_edge_union_arity_prefix_reversed.cypher":                {},
 	"union_edge_union_keys_mismatch.cypher":                        {},
-	"union_edge_union_nullability_mismatch.cypher":                 {},
 	"union_list_element_mismatch.cypher":                           {},
 	"union_var_length_binding_optionality_mismatch.cypher":         {},
 	"union_node_type_mismatch.cypher":                              {},
@@ -5281,13 +5277,6 @@ var unionTypeArmRows = []unionTypeArmRow{
 		branch0: "edgeUnion {Person-[AUTHORED]->Post, Person-[LIKES]->Post} (not null)",
 	},
 	{
-		// Same keys on both sides: nullability is the only axis that
-		// separates them, so a rendering that drops it re-collapses the two.
-		fixture: "union_edge_union_nullability_mismatch.cypher",
-		failing: "edgeUnion {Person-[AUTHORED]->Post, Person-[LIKES]->Post} (nullable)",
-		branch0: "edgeUnion {Person-[AUTHORED]->Post, Person-[LIKES]->Post} (not null)",
-	},
-	{
 		// One key list is a strict prefix of the other. The two still render
 		// apart without the braces — nullabilityNote terminates the list — so
 		// these two rows pin the arity axis, not the delimiters.
@@ -5301,15 +5290,9 @@ var unionTypeArmRows = []unionTypeArmRow{
 		branch0: "edgeUnion {Person-[AUTHORED]->Post, Person-[LIKES]->Post} (not null)",
 	},
 	{
-		// Nullability is the separating axis; the scalar token agrees.
-		fixture: "union_column_nullability_mismatch.cypher",
-		failing: "property:STRING (nullable)",
-		branch0: "property:STRING (not null)",
-	},
-	{
-		// The scalar token is the separating axis; nullability agrees on one
-		// side and disagrees on the other, so between this row and the one
-		// above neither axis can be dropped without a row noticing.
+		// The scalar token is the separating axis. Nullability alone no longer
+		// reaches this arm (a UNION widens it, gqlc-jjot2.53), but both
+		// settings are still rendered here, one per side.
 		fixture: "union_column_type_mismatch.cypher",
 		failing: "property:INT (nullable)",
 		branch0: "property:STRING (not null)",

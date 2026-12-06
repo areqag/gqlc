@@ -989,8 +989,8 @@ lead instead was asked under `gqlc-eb5j` and answered no — branch 0
 defines the result columns (§3.1), but a reader arrives here already
 knowing that and looking for the branch to go and edit, which is branch
 b. All three arms move together or not at all; see
-`compareBranchColumns`' doc comment, which is where that reasoning
-lives.
+`compareBranchColumns`' doc comment (since 2026-12-06,
+`unionColumns`'), which is where that reasoning lives.
 
 **Judgment call — no lattice widening across branches.** openCypher's
 column-compatibility rule for UNION is stricter than "assignable-from":
@@ -1000,6 +1000,8 @@ mirrors openCypher §3.6.5 "the column names and types of the result set
 match those of the first query". The alternative (widen types across
 branches, unify via a lattice) would be a strictly more permissive
 posture; R5's stricter rule matches openCypher and is the safer default.
+The rule still holds for types and names. Nullability is the one exception,
+amended 2026-12-06 (below).
 
 **Judgment call — no reordering across branches.** Column index (source
 order) is significant: branch 0's `RETURN a, b` and branch 1's
@@ -1028,10 +1030,28 @@ the branch-0-typed shape" contract without ambiguity, and mirrors the
 `ErrUnknownProperty` rule (R4 §4.5) where R4's own multi-candidate edge
 union demands `Nullable` agreement before emitting.
 
+**Amended 2026-12-06 (gqlc-jjot2.53, owner ruling): nullability widens.**
+A node, edge, edge-union or property column whose branches agree on
+everything except their own `Nullable` resolves, and is nullable if any
+branch has it nullable. A type or name mismatch is still
+`ErrUnionColumnMismatch`. So is a difference in a list's `Nullable` or in a
+list element's: the ruling widens those four variants only.
+
+The reason is monotonicity. Nullability is the axis the resolver keeps making
+more precise: every demotion that proves a column non-null in one branch
+(gqlc-jjot2.27, .48, .50 and earlier) would otherwise turn an accepted UNION
+into a refusal. Widening also matches what openCypher's runtime produces.
+
+Codegen consumes the widened column, not branch 0's. A non-null branch 0
+UNIONed with a nullable later branch emits a pointer field. That is
+test/data/codegen/valid/union_widens_nullability.
+
 **Discriminating fixture (§6.4).** `union_column_type_mismatch.cypher`
 mismatches types on one column; `union_column_name_mismatch.cypher`
 mismatches names; `union_column_count_mismatch.cypher` mismatches counts;
-`union_column_nullability_mismatch.cypher` mismatches nullability.
+`union_column_nullability_mismatch.cypher` mismatches nullability
+(moved to valid as `union_column_nullability_widens.cypher` by the
+2026-12-06 amendment above).
 
 ### 4.4 `Part.ReturnsAll` expansion — the resolver-owned wildcard
 
@@ -2209,6 +2229,8 @@ json`, generated with `-update`.
 - `union_column_nullability_mismatch.cypher` — `MATCH (a:Person)
   RETURN a.name AS x UNION MATCH (a:Person) RETURN a.nickname AS x`
   (name is NOT NULL, nickname is nullable). → `ErrUnionColumnMismatch`.
+  Moved 2026-12-06 to `valid/union_column_nullability_widens.cypher`:
+  it now resolves to a nullable STRING (§4.3 amendment).
 - `union_unknown_label_branch.cypher` — `MATCH (a:Person) RETURN
   a.name UNION MATCH (b:NotDeclared) RETURN b.name`. Second branch
   fails resolution independently. → `ErrUnknownLabel` (from branch 1).

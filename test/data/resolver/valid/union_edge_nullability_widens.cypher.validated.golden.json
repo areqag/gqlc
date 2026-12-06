@@ -1,0 +1,20 @@
+{
+  "columns": [
+    {
+      "name": "x",
+      "type": {
+        "kind": "edge",
+        "edgeKey": {
+          "source": "Person",
+          "key_labels": "KNOWS",
+          "target": "Person"
+        },
+        "nullable": true
+      },
+      "groupingKey": false
+    }
+  ],
+  "parameters": [],
+  "statement": "read",
+  "distinct": true
+}

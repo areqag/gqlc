@@ -1,0 +1,7 @@
+CREATE PROPERTY GRAPH TYPE UnionWidensNullability AS {
+    (:Person {
+        id       :: INT64 NOT NULL,
+        name     :: STRING NOT NULL,
+        nickname :: STRING
+    })
+}
