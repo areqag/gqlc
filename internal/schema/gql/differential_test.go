@@ -18,6 +18,13 @@ package gql_test
 //     reason and a bead. A row is either an ANTLR defect, which the cutover
 //     resolves by taking the ISO pipelineOutcome, or a parser question filed under
 //     gqlc-ie2fj.2, which is worked around here only until it is settled.
+//   - The ANTLR pipeline refused the input before parsing it, at a statement's
+//     first token (ErrUnsupportedStatement) or on a pre-scan over the tokens
+//     (ErrLikeGraphSource, ErrNestingTooDeep, ErrPathTooLong), and the ISO
+//     parser, which parses first, found the input malformed (refusedUnparsed).
+//     Both reject; ANTLR never looked at the syntax, so it has no verdict on
+//     it to disagree with. That is a class, not an input: as query areas land,
+//     inputs that were pending move into it, so it is a rule and not rows.
 //   - Anything else fails the test: fix the lowering, or add a row.
 //
 // A row whose input no longer diverges as recorded fails too, so the table
@@ -199,6 +206,8 @@ func TestPipelinesAgree(t *testing.T) {
 			case iso.class == "unimplemented" && !recorded:
 				pending[unimplementedProduction(iso.err)]++
 				t.Logf("pending: the ISO parser does not parse this input yet: %v", iso.err)
+			case !recorded && refusedUnparsed(antlr, iso):
+				t.Logf("ANTLR refused before parsing, the ISO parser found a syntax error: %v / %v", antlr, iso)
 			case recorded:
 				require.Equal(t, row.antlr, antlr.class, "row %s: ANTLR pipelineOutcome moved: %v", row.bead, antlr)
 				require.Equal(t, row.iso, iso.class, "row %s: ISO pipelineOutcome moved: %v", row.bead, iso)
@@ -220,6 +229,20 @@ func TestPipelinesAgree(t *testing.T) {
 	for _, p := range productions {
 		t.Logf("pending on <%s>: %d inputs", p, pending[p])
 	}
+}
+
+// refusedUnparsed is the class the package comment describes: ANTLR refused
+// without parsing, and the ISO parser found a syntax error.
+func refusedUnparsed(antlr, iso pipelineOutcome) bool {
+	if iso.class != "syntax" {
+		return false
+	}
+	switch antlr.class {
+	case "ErrUnsupportedStatement", "ErrNestingTooDeep", "ErrPathTooLong",
+		"ErrLikeGraphSource+ErrUnsupportedSource":
+		return true
+	}
+	return false
 }
 
 func schemaDiff(a, b pipelineOutcome) string {
