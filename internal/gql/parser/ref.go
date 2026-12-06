@@ -21,8 +21,12 @@ import (
 // the chain of names before it consumes anything (parentSplit), and takes the
 // longest reading that still leaves the caller a name. Where ISO's grammar
 // allows both, as in /s g, which is schema s and name g, or the root and name s
-// followed by whatever g is, the longer parent is taken: no lookahead this
-// production can make sees the caller's continuation.
+// followed by whatever g is, the longer parent is taken, unless the caller says
+// its continuation cannot follow the name the longer parent leaves it
+// (parentReading.nameThen): no lookahead this production can make sees the
+// caller's continuation on its own. Area CAT's <create graph statement> says
+// so, where CREATE GRAPH /g gt is the root, graph g and graph type gt (bd
+// gqlc-ie2fj.2.13, createdGraphName in cat.go).
 //
 // # Path length
 //
@@ -52,12 +56,23 @@ func init() {
 // parseSchemaReference parses a <schema reference>. Areas PROG and QRES call
 // it.
 func (p *parser) parseSchemaReference() (ast.SchemaReference, error) {
-	return p.schemaReference(p.newPathRun(), false)
+	return p.schemaReference(p.newPathRun(), nil)
+}
+
+// parentReading is how the <schema reference> at the head of a <catalog object
+// parent reference> is read; a nil *parentReading reads a schema reference on
+// its own.
+type parentReading struct {
+	// nameThen reports whether the name of the object the parent reference
+	// is the parent of can stand n tokens ahead, with what the caller reads
+	// after that name. parentSplit asks it only where ISO's grammar lets the
+	// parent end in two places; nil takes the longer parent there.
+	nameThen func(n int) bool
 }
 
 // schemaReference parses a <schema reference>; when parent is set it is the
 // head of a <catalog object parent reference>, and ends where parentSplit says.
-func (p *parser) schemaReference(run *pathRun, parent bool) (ast.SchemaReference, error) {
+func (p *parser) schemaReference(run *pathRun, parent *parentReading) (ast.SchemaReference, error) {
 	switch {
 	case p.atSymbol("/"):
 		return widen[ast.SchemaReference](p.absoluteCatalogSchemaReference(run, parent))
@@ -99,18 +114,18 @@ func (p *parser) atPredefinedSchemaReference() bool {
 // parseAbsoluteCatalogSchemaReference parses an <absolute catalog schema
 // reference>.
 func (p *parser) parseAbsoluteCatalogSchemaReference() (ast.AbsoluteCatalogSchemaReference, error) {
-	return p.absoluteCatalogSchemaReference(p.newPathRun(), false)
+	return p.absoluteCatalogSchemaReference(p.newPathRun(), nil)
 }
 
-func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (ast.AbsoluteCatalogSchemaReference, error) {
+func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent *parentReading) (ast.AbsoluteCatalogSchemaReference, error) {
 	t := p.tok()
 	if !isSymbol(t, "/") {
 		return nil, p.unexpected(production("absolute catalog schema reference"))
 	}
 	pairs := p.directoryPairsAhead(1)
 	dirs, root := pairs, pairs == 0 && !p.identifierAhead(1)
-	if parent {
-		dirs, root = p.parentSplit(1, pairs, true)
+	if parent != nil {
+		dirs, root = p.parentSplit(parent, 1, pairs, true)
 	}
 	if !root {
 		return widen[ast.AbsoluteCatalogSchemaReference](p.absoluteDirectorySchemaReference(run, dirs))
@@ -138,10 +153,10 @@ func (p *parser) absoluteDirectorySchemaReference(run *pathRun, dirs int) (*ast.
 // parseRelativeCatalogSchemaReference parses a <relative catalog schema
 // reference>.
 func (p *parser) parseRelativeCatalogSchemaReference() (ast.RelativeCatalogSchemaReference, error) {
-	return p.relativeCatalogSchemaReference(p.newPathRun(), false)
+	return p.relativeCatalogSchemaReference(p.newPathRun(), nil)
 }
 
-func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (ast.RelativeCatalogSchemaReference, error) {
+func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent *parentReading) (ast.RelativeCatalogSchemaReference, error) {
 	if p.atPredefinedSchemaReference() {
 		return widen[ast.RelativeCatalogSchemaReference](p.parsePredefinedSchemaReference())
 	}
@@ -153,8 +168,8 @@ func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (ast.
 	dirs := 0
 	if n, open := p.relativeHeadAhead(); open {
 		dirs = p.directoryPairsAhead(n)
-		if parent {
-			dirs, _ = p.parentSplit(n, dirs, false)
+		if parent != nil {
+			dirs, _ = p.parentSplit(parent, n, dirs, false)
 		}
 	}
 	return widen[ast.RelativeCatalogSchemaReference](p.relativeDirectorySchemaReference(run, dirs))
@@ -307,10 +322,25 @@ func (p *parser) simpleDirectoryPath(run *pathRun, limit int) (*ast.SimpleDirect
 // leaving the caller the name of the object it is the parent of (see the top of
 // this file). Areas CAT and STMT call it, after atCatalogObjectParentReference.
 func (p *parser) parseCatalogObjectParentReference() (ast.CatalogObjectParentReference, error) {
+	return p.catalogObjectParentReference(&parentReading{})
+}
+
+// catalogObjectParentReferenceThen parses a <catalog object parent
+// reference> as parseCatalogObjectParentReference does, except where ISO's
+// grammar lets it end in two places: there it takes the longer parent only if
+// nameThen accepts the name that parent leaves the caller (parentReading).
+// Area CAT calls it.
+func (p *parser) catalogObjectParentReferenceThen(nameThen func(n int) bool) (ast.CatalogObjectParentReference, error) {
+	return p.catalogObjectParentReference(&parentReading{nameThen: nameThen})
+}
+
+// catalogObjectParentReference parses a <catalog object parent reference>
+// whose schema reference, if it opens with one, is read as reading says.
+func (p *parser) catalogObjectParentReference(reading *parentReading) (ast.CatalogObjectParentReference, error) {
 	t := p.tok()
 	run := p.newPathRun()
 	if p.atSchemaReference() {
-		schema, err := p.schemaReference(run, true)
+		schema, err := p.schemaReference(run, reading)
 		if err != nil {
 			return nil, err
 		}
@@ -509,19 +539,34 @@ func (p *parser) relativeHeadAhead() (n int, open bool) {
 // (absolute set), whether the reference is the bare solidus.
 //
 // T a name followed by another is the schema name, and the name after it is an
-// object name or the caller's. Otherwise T is an object name or the caller's,
-// or no name at all, which the caller then reports: the schema name is the last
-// pair's, and that pair's solidus the optional one after the schema. With no
-// pairs, an absolute reference is the bare solidus, and a relative one has T for
-// its schema name, which leaves the caller no name.
-func (p *parser) parentSplit(n, pairs int, absolute bool) (dirs int, root bool) {
+// object name or the caller's, unless reading's nameThen refuses the caller's
+// name that leaves. Otherwise T is an object name or the caller's, or no name
+// at all, which the caller then reports: the schema name is the last pair's,
+// and that pair's solidus the optional one after the schema. With no pairs, an
+// absolute reference is the bare solidus, and a relative one has T for its
+// schema name, which leaves the caller no name.
+func (p *parser) parentSplit(reading *parentReading, n, pairs int, absolute bool) (dirs int, root bool) {
 	tail := n + 2*pairs
 	switch {
-	case p.identifierAhead(tail) && p.identifierAhead(tail+1):
+	case p.identifierAhead(tail) && p.identifierAhead(tail+1) && reading.longerParent(p, tail+1):
 		return pairs, false
 	case pairs >= 1:
 		return pairs - 1, false
 	default:
 		return 0, absolute
 	}
+}
+
+// longerParent reports whether the longer parent may be taken when the schema
+// name it would end with is followed, n tokens ahead, by a name: whether
+// nameThen accepts the caller's name, which stands past the <object name>s and
+// periods that open at n (objectNames).
+func (r *parentReading) longerParent(p *parser, n int) bool {
+	if r.nameThen == nil {
+		return true
+	}
+	for objects := 0; objects <= p.cfg.maxPathLength && p.identifierAhead(n) && p.peekSymbol(n+1, "."); objects++ {
+		n += 2
+	}
+	return r.nameThen(n)
 }

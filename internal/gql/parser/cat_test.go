@@ -532,6 +532,178 @@ func TestParseCreateGraphStatement(t *testing.T) {
 	})
 }
 
+// TestCreateGraphParentEndsBeforeTheType pins gqlc's reading of a <create graph
+// statement> whose graph's parent reference ISO's grammar lets end in two
+// places (bd gqlc-ie2fj.2.13, see createdGraphName). TYPED is optional in an
+// <of graph type>, so in /g gt the parent is the root, the graph g and its type
+// gt; read as long as it can be, as elsewhere, the parent would take g for a
+// schema and leave the graph gt without a type. The longer parent is still
+// taken wherever the created graph's type can follow it.
+func TestCreateGraphParentEndsBeforeTheType(t *testing.T) {
+	testProduction(t, (*parser).parseCreateGraphStatement, []productionCase{
+		{name: "root, graph, type", src: "CREATE GRAPH /g gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: RootSchemaReference @1:14
+			    Name: Identifier @1:15
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:17
+			    Reference: CatalogGraphTypeParentAndName @1:17
+			      Name: Identifier @1:17
+			        Name: "gt"
+			        Form: regular
+		`},
+		{name: "schema, graph, type", src: "CREATE GRAPH /s g gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:19
+			    Reference: CatalogGraphTypeParentAndName @1:19
+			      Name: Identifier @1:19
+			        Name: "gt"
+			        Form: regular
+		`},
+		{name: "directory as schema, graph, type", src: "CREATE GRAPH /s/g gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			      Solidus: true
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:19
+			    Reference: CatalogGraphTypeParentAndName @1:19
+			      Name: Identifier @1:19
+			        Name: "gt"
+			        Form: regular
+		`},
+		{name: "root, graph, type under an object", src: "CREATE GRAPH /g a.gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: RootSchemaReference @1:14
+			    Name: Identifier @1:15
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:17
+			    Reference: CatalogGraphTypeParentAndName @1:17
+			      Parent: ObjectParentReference @1:17
+			        Objects: [1]
+			          [0] Identifier @1:17
+			            Name: "a"
+			            Form: regular
+			      Name: Identifier @1:19
+			        Name: "gt"
+			        Form: regular
+		`},
+		{name: "schema, graph, open type", src: "CREATE GRAPH /s g ANY", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Open: OpenGraphType @1:19
+		`},
+		{name: "schema, graph named PROPERTY, open type", src: "CREATE GRAPH /s PROPERTY ANY", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "PROPERTY"
+			      Form: regular
+			  Open: OpenGraphType @1:26
+		`},
+		{name: "schema, graph, typed type", src: "CREATE GRAPH /s g TYPED gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "s"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:19
+			    Typed: Typed @1:19
+			      Keyword: true
+			    Reference: CatalogGraphTypeParentAndName @1:25
+			      Name: Identifier @1:25
+			        Name: "gt"
+			        Form: regular
+		`},
+		// Both readings parse here. [PROPERTY] GRAPH and a brace are the
+		// keywords of a nested graph type specification, not a graph named
+		// PROPERTY or GRAPH.
+		{name: "root, graph, nested type", src: "CREATE GRAPH /g PROPERTY GRAPH {(a)}", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: RootSchemaReference @1:14
+			    Name: Identifier @1:15
+			      Name: "g"
+			      Form: regular
+			  Of: TypedNestedGraphTypeSpecification @1:17
+			    Graph: true
+			    Property: true
+			    Specification: NestedGraphTypeSpecification @1:32
+			      Body: ElementTypeList @1:33
+			        Elements: [1]
+			          [0] NodeTypePattern @1:33
+			            Alias: Identifier @1:34
+			              Name: "a"
+			              Form: regular
+		`},
+		// Where the type follows the second name, the longer parent stands.
+		{name: "schema g, graph gt, type gt", src: "CREATE GRAPH /g gt gt", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Parent: SchemaObjectParentReference @1:14
+			      Schema: AbsoluteDirectorySchemaReference @1:14
+			        Directory: AbsoluteDirectoryPath @1:14
+			        Schema: Identifier @1:15
+			          Name: "g"
+			          Form: regular
+			    Name: Identifier @1:17
+			      Name: "gt"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:20
+			    Reference: CatalogGraphTypeParentAndName @1:20
+			      Name: Identifier @1:20
+			        Name: "gt"
+			        Form: regular
+		`},
+		{name: "root and graph, no type", src: "CREATE GRAPH /g", err: `1:16: syntax error: found end of input, expected <open graph type> or <of graph type>`},
+	})
+}
+
 func TestParseOpenGraphType(t *testing.T) {
 	testProduction(t, (*parser).parseOpenGraphType, []productionCase{
 		{name: "any", src: "ANY", want: `OpenGraphType @1:1`},

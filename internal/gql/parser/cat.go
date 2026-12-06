@@ -205,7 +205,7 @@ func (p *parser) parseCreateGraphStatement() (*ast.CreateGraphStatement, error) 
 	if err != nil {
 		return nil, err
 	}
-	if stmt.Graph, err = p.parseCatalogGraphParentAndName(); err != nil {
+	if stmt.Graph, err = p.createdGraphName(); err != nil {
 		return nil, err
 	}
 	if stmt.Open, stmt.Of, err = p.createdGraphType(); err != nil {
@@ -217,6 +217,46 @@ func (p *parser) parseCreateGraphStatement() (*ast.CreateGraphStatement, error) 
 		}
 	}
 	return stmt, nil
+}
+
+// createdGraphName reads the <catalog graph parent and name> of a <create
+// graph statement>.
+//
+// gqlc's reading (bd gqlc-ie2fj.2.13): TYPED is optional in an <of graph
+// type>, so a graph type reference may follow the graph's name directly, and
+// ISO's grammar then lets the parent reference end in two places. In CREATE
+// GRAPH /g gt the parent is either the root, with graph g of type gt, or schema
+// g, with graph gt and no type, which the statement refuses. Area REF takes the
+// longer parent wherever its caller does not say otherwise (ref.go); here the
+// longer parent is taken only if the graph's type can open after the name it
+// leaves (graphNameThenTypeAhead), so /g gt is the root, graph g and type gt,
+// and /s g gt still schema s, graph g and type gt. Where both readings parse,
+// as in /g PROPERTY GRAPH { ... }, [PROPERTY] GRAPH before a brace is read as
+// the keywords of a nested graph type specification, not a graph named
+// PROPERTY or GRAPH. Pinned by TestCreateGraphParentEndsBeforeTheType.
+func (p *parser) createdGraphName() (*ast.CatalogGraphParentAndName, error) {
+	pos, parent, name, err := p.catalogParentAndNameThen("catalog graph parent and name", p.parseGraphName, p.graphNameThenTypeAhead)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.CatalogGraphParentAndName{Pos: pos, Parent: parent, Name: name}, nil
+}
+
+// graphNameThenTypeAhead reports whether a graph name can stand n tokens ahead
+// with the created graph's type after it: the name is not the [PROPERTY] GRAPH
+// that opens a nested graph type specification, and what follows it opens an
+// <open graph type> or an <of graph type>.
+func (p *parser) graphNameThenTypeAhead(n int) bool {
+	if p.nestedGraphTypeAhead(n) > 0 {
+		return false
+	}
+	n++
+	typed := p.peekSymbol(n, "::") || p.peekKeyword(n, "TYPED")
+	if typed {
+		n++
+	}
+	return p.peekKeyword(n, "ANY") || (!typed && p.peekKeyword(n, "LIKE")) ||
+		p.nestedGraphTypeAhead(n) >= 0 || p.catalogReferenceAhead(n)
 }
 
 // createGraphHead reads a <create graph statement> up to the graph: CREATE,
@@ -550,12 +590,19 @@ func (p *parser) parseCatalogProcedureParentAndName() (*ast.CatalogProcedurePare
 // When neither a parent nor a name opens here, the refusal expects prod; once a
 // parent has been read, the name's own refusal names what is missing.
 func (p *parser) catalogParentAndName(prod string, name func() (*ast.Identifier, error)) (ast.Pos, ast.CatalogObjectParentReference, *ast.Identifier, error) {
+	return p.catalogParentAndNameThen(prod, name, nil)
+}
+
+// catalogParentAndNameThen is catalogParentAndName, whose parent reference
+// takes the longer of two readings only if nameThen, when not nil, accepts the
+// name it leaves (catalogObjectParentReferenceThen, area REF).
+func (p *parser) catalogParentAndNameThen(prod string, name func() (*ast.Identifier, error), nameThen func(n int) bool) (ast.Pos, ast.CatalogObjectParentReference, *ast.Identifier, error) {
 	pos := p.pos()
 	var parent ast.CatalogObjectParentReference
 	switch {
 	case p.atCatalogObjectParentReference():
 		var err error
-		if parent, err = p.parseCatalogObjectParentReference(); err != nil {
+		if parent, err = p.catalogObjectParentReferenceThen(nameThen); err != nil {
 			return pos, nil, nil, err
 		}
 	case !p.atIdentifier():
