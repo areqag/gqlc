@@ -143,7 +143,7 @@ func TestTwoSpellingsOfOneNameCollide(t *testing.T) {
 }
 
 // TestDelimitedIdentifierEscapes walks the decoder over the forms
-// ESCAPED_CHARACTER admits (GQL.g4:3145-3186) and the doubled-delimiter rule
+// <escaped character> admits and the doubled-delimiter rule
 // beside it, one row per decision the byte walk makes.
 //
 // Each row asserts the DECODED name rather than merely that the source parses,
@@ -296,8 +296,8 @@ func TestDelimitedIdentifierRefusals(t *testing.T) {
 			gql.ErrNoEscapeIdentifier,
 		},
 		// The LABEL spelling is a SEPARATE read from every other label row above.
-		// labelSetPhrase has three alternatives (GQL.g4:1679) and only `LABEL
-		// labelName` reaches labelSet's single-name branch; `:A` and `:A&B` both
+		// <label set phrase> has three alternatives and only `LABEL
+		// <label name>` reaches <label set specification>'s single-name branch; `:A` and `:A&B` both
 		// route through labelSetSpecification's loop instead. So the four label
 		// rows above all exercise the loop, and reverting the single-name branch to
 		// GetText() left the entire module suite green. This row is the one that

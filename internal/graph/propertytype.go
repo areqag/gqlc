@@ -173,7 +173,7 @@ func UnionOf(members []UnionMember) PropertyType {
 		// nowhere to put its qualifier once its members are spliced in, and
 		// dropping it silently would be worse than leaving a union nested.
 		// The parser cannot produce that shape — neither closed-union
-		// alternative admits an outer NOT NULL (GQL.g4:1731-1732) — so this
+		// alternative admits an outer NOT NULL (<closed dynamic union type>) — so this
 		// arm exists for direct callers of the constructor.
 		if m.Type.Kind() == KindUnion && !m.NotNull {
 			flat = append(flat, m.Type.Members()...)
@@ -283,8 +283,8 @@ func bareFieldName(name string) bool {
 	return true
 }
 
-// quoteFieldName renders a field name for the encoding. GQL's fieldName admits
-// a delimited identifier (GQL.g4:2891, :2956-2958), so a legal field name can
+// quoteFieldName renders a field name for the encoding. GQL's <field name> admits
+// a <delimited identifier>, so a legal field name can
 // contain ",", "|", "<" and ">" — the encoding's own structure. Left bare,
 // such a name forges a field boundary and two unrelated record types collide
 // on one string, which, because == is how types unify, silently equates them.
@@ -409,7 +409,7 @@ const (
 	//
 	// It is not an ISO 39075 value type. The GQL grammar's <predefined type>
 	// has no UUID alternative and neither does Cypher 25; the bare keyword is
-	// gqlc's own (GQL.g4 uuidType). The three enrolled targets all carry
+	// gqlc's own (ADR 0047). The three enrolled targets all carry
 	// it, as the standard library's uuid.UUID over its RFC 9562 text
 	// (ADR 0047).
 	TypeUUID PropertyType = "UUID"

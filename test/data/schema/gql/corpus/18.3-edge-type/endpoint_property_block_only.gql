@@ -1,5 +1,5 @@
--- nodeTypeImpliedContent alternative 2 reached inside an endpoint filler
--- (GQL.g4:1528-1531): `({ })`, a filler that is a property block and nothing
+-- <node type implied content> alternative 2 reached inside an endpoint
+-- filler: `({ })`, a filler that is a property block and nothing
 -- else, so it carries no label set and names no node type.
 --
 -- The block has to be empty. A non-empty one is rejected earlier and for a

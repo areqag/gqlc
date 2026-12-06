@@ -1,4 +1,4 @@
--- fieldTypesSpecification with its `fieldTypeList?` elided (GQL.g4:1988): the empty
+-- <field types specification> with its <field type list> elided: the empty
 -- record `RECORD {}`. The braces are written and declare no fields.
 --
 -- It resolves to RECORD<>, which is a DIFFERENT type from the braceless RECORD in

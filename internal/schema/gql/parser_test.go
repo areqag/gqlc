@@ -623,7 +623,7 @@ func (s *ParserSuite) TestEndpointAliasDiagnostics() {
 // the ordering that fires the mismatch sentinel *before* the accepted-subset
 // ErrUndirectedEdge rejection when both would apply. The matrix covers both edge
 // forms — the pattern form (where edgeKind is optional) and the phrase form
-// (where edgeKind is mandatory, GQL.g4:1558) — because EnterEdgeTypePattern and
+// (where <edge kind> is mandatory, <edge type phrase>) — because EnterEdgeTypePattern and
 // EnterEdgeTypePhrase collect independently and each has to read the kind on
 // its own; dropping the check from either leaves that form silently reinterpreting.
 //
@@ -634,8 +634,8 @@ func (s *ParserSuite) TestEndpointAliasDiagnostics() {
 // mismatches. The DIRECTED+~ row pins the ordering: without the mismatch firing
 // first, that spelling reports ErrUndirectedEdge and names the wrong mistake.
 func TestEdgeKindArcConsistency(t *testing.T) {
-	// Pattern form. edgeTypeName is required whenever any of the prefix is
-	// present (GQL.g4:1553), so kind-with-name is the only pattern-form spelling
+	// Pattern form. <edge type name> is required whenever any of the prefix
+	// is present (<edge type pattern>), so kind-with-name is the only pattern-form spelling
 	// that reaches an edge-kind token; the bare-arc rows have no prefix at all.
 	patternCases := []struct {
 		name string

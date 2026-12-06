@@ -280,7 +280,7 @@ func qualified(s *fuzzkit.Stream, t string) string {
 }
 
 // qualifiable reports whether a NOT NULL may follow the spelling t. A closed
-// union admits none of its own (GQL.g4 closedDynamicUnionType); a trailing one
+// union admits none of its own (<closed dynamic union type>); a trailing one
 // would be read as the last member's, and the grammar then refuses it.
 func qualifiable(t string) bool {
 	return !strings.HasPrefix(t, "ANY<")

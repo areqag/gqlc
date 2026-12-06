@@ -99,7 +99,7 @@ const (
 	// duplicate a question with an answer.
 	// 137 → 138 under gqlc-eg4b: 18.9-value-type/scalar_uuid.gql, the first
 	// corpus file whose construct is not ISO's. The UUID keyword is gqlc's own
-	// addition to GQL.g4, so no earlier corpus author could have written this
+	// addition to the grammar, so no earlier corpus author could have written this
 	// file — the grammar would not have parsed it.
 	// 138 → 139 under gqlc-do1: 18.9-value-type/scalar_vector.gql, the
 	// second, for the same reason — VECTOR is gqlc's addition too.
@@ -707,8 +707,8 @@ var typeArgument = regexp.MustCompile(`\b([A-Z][A-Z_]*)\(([^()]*)\)`)
 //
 // It rewrites rather than removes (gqlc-w2o). Removal was the first shape and it left a
 // hole, because a bare spelling is not always grammatical and an ungrammatical variant
-// is silence rather than a verdict: `DECIMAL NOT NULL` is not GQL, notNull? sitting
-// inside the parenthesised group decimalExactNumericType spells (GQL.g4:1832), so a file
+// is silence rather than a verdict: `DECIMAL NOT NULL` is not GQL, <not null> sitting
+// inside the parenthesised group <decimal exact numeric type> spells, so a file
 // of that shape could discard its precision indefinitely and never be asked about it.
 // A rewrite leaves the argument's syntactic slot alone, so it is grammatical wherever
 // the original was. The technique is not new, only mechanical now —

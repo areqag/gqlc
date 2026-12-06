@@ -1,5 +1,5 @@
 -- nodeSynonym#1 (NODE) and edgeSynonym#1 (EDGE), the counterpart to synonyms.gql's
--- VERTEX and RELATIONSHIP. The productions themselves (nodeTypePattern, GQL.g4:1507)
+-- VERTEX and RELATIONSHIP. The productions themselves (<node type pattern>)
 -- have been covered all along by synonyms.gql's VERTEX spelling; what this file adds
 -- is the alternative each synonym rule takes.
 CREATE GRAPH TYPE Seed {

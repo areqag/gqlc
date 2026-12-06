@@ -491,7 +491,7 @@ func TestStorablePropertyRefusesAUnionWithAnUnstorableMember(t *testing.T) {
 	// rather than pass. graph.UnionOf splices an unqualified nested union
 	// into its parent, so only a NOT NULL one stays nested, and schema text
 	// cannot produce that: neither closed-union alternative admits an outer
-	// NOT NULL (GQL.g4:1731-1732) and resolveUnionMembers lowers every
+	// NOT NULL (<closed dynamic union type>) and resolveUnionMembers lowers every
 	// nested union nullable. The row is constructor-built for that reason
 	// and holds the recursion for StorableProperty's direct callers (bd
 	// gqlc-hpp6). It asserts only one axis: the nested union carries as

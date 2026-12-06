@@ -91,7 +91,7 @@ func TestAGERefusesAUnionParameterOutsideTheDeclaredMemberSet(t *testing.T) {
 		{
 			// Every closed-union property is nullable — neither
 			// closed-union alternative admits a notNull of its own
-			// (GQL.g4:1731-1732) — so nil is a legal bind, and it is
+			// (<closed dynamic union type>) — so nil is a legal bind, and it is
 			// agtypeEncodedNullable rather than the member switch that has
 			// to say so. A validation run BEFORE the nil check would refuse
 			// it here as carrying no member.

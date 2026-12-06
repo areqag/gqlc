@@ -1,4 +1,4 @@
--- bindingTableType with its `BINDING?` elided (GQL.g4:1713): `TABLE { ... }`.
+-- <binding table type> with its BINDING elided: `TABLE { ... }`.
 -- binding_table.gql writes the keyword, so the shorter spelling ISO also admits
 -- had never been parsed. The two are the same type, BINDING being optional rather
 -- than distinguishing.

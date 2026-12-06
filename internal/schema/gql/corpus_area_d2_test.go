@@ -153,7 +153,7 @@ var corpusAreaD2 = []corpusEntry{
 		sentinel: gql.ErrReferenceValueType,
 		feature:  "mandatory",
 		bead:     "gqlc-0ri",
-		reason:   "the BINDING-less spelling of the same type (GQL.g4:1713), declined for the reason binding_table.gql is; the keyword is optional rather than distinguishing, so nothing about the decline turns on it",
+		reason:   "the BINDING-less spelling of the same type (<binding table type>), declined for the reason binding_table.gql is; the keyword is optional rather than distinguishing, so nothing about the decline turns on it",
 	},
 	{
 		file:    "18.9-value-type/constructed_record_two_fields.gql",

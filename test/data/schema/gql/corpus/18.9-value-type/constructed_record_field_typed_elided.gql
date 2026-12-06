@@ -1,4 +1,4 @@
--- fieldType with its `typed?` elided (GQL.g4:1997): `f STRING` rather than
+-- <field type> with its <typed> elided: `f STRING` rather than
 -- `f :: STRING`. The field-type twin of 18.2's pattern_property_typed_elided.gql,
 -- and it has to be written here because clause 18.10 owns no files — a field type
 -- is spellable only inside a record or binding table type. See ownershipOnlyPrefixes.

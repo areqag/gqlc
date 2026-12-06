@@ -1,5 +1,5 @@
--- edgeTypePhraseFiller alternative 1 with its `edgeTypeFiller?` elided
--- (GQL.g4:1562): an edge type phrase that gives its name and goes straight to
+-- <edge type phrase filler> alternative 1 with its <edge type filler>
+-- elided: an edge type phrase that gives its name and goes straight to
 -- CONNECTING. phrase_form.gql takes the same alternative with a filler, and
 -- phrase_form_no_name.gql takes alternative 2, a filler with no name — so the two
 -- parts were always written together until this file.

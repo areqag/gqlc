@@ -1,5 +1,5 @@
--- nodeTypePhraseFiller alternative 1 with its `nodeTypeFiller?` elided
--- (GQL.g4:1516): a node type that gives its name and stops. phrase_form.gql
+-- <node type phrase filler> alternative 1 with its <node type filler>
+-- elided: a node type that gives its name and stops. phrase_form.gql
 -- takes the same alternative with a filler after the name, and phrase_unnamed.gql
 -- takes alternative 2, a filler with no name — so between them the name and the
 -- filler were always accompanied, and this is the first file to drop one.

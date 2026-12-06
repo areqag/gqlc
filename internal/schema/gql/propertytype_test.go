@@ -111,7 +111,7 @@ var typeMappingPins = []typePin{
 
 	// One row, not a family: ISO 39075 names no UUID value type, so there is
 	// no alias or verbose form to fold and the grammar admits only the bare
-	// keyword (GQL.g4 uuidType).
+	// keyword (ADR 0047).
 	{"UUID", graph.TypeUUID},
 
 	{"ANY VALUE", graph.TypeAnyPropertyValue},
@@ -187,9 +187,9 @@ var widthFoldPins = []typePin{
 // parenthetical folding onto the corresponding width constant, so `INT(8)` and
 // `INT8` resolve to the same PropertyType. The fold applies only where the
 // grammar makes the parenthesised form a sibling of an explicit width token
-// AND the parenthetical admits no scale: signedBinaryExactNumericType
-// (GQL.g4:1815), unsignedBinaryExactNumericType (:1828), and
-// verboseBinaryExactNumericType (:1841). A width between two constants rounds
+// AND the parenthetical admits no scale: <signed binary exact numeric type>,
+// <unsigned binary exact numeric type>, and
+// <verbose binary exact numeric type>. A width between two constants rounds
 // up to the wider one, TestPropertyBinaryWidthRoundsUp's subject; these are the
 // widths the lattice holds exactly. It does NOT apply to FLOAT(p), whose
 // parenthetical carries a scale slot (:1871) — that case is pinned in
@@ -327,7 +327,7 @@ func TestPropertyBinaryWidthRoundsUp(t *testing.T) {
 // large for uint64, which is still wider than 256. Zero bits is not a width and
 // is the one case that keeps the unqualified machine word. The digit separator
 // and the leading zero are the grammar's own spellings of a number
-// (UNSIGNED_DECIMAL_INTEGER, GQL.g4), so they are read for their value.
+// (<unsigned decimal integer>), so they are read for their value.
 func TestPropertyBinaryWidthOutsideTheLattice(t *testing.T) {
 	for _, tt := range []typePin{
 		{"INT(0)", graph.TypeInt},
@@ -355,7 +355,7 @@ func TestPropertyBinaryWidthOutsideTheLattice(t *testing.T) {
 
 // TestPropertyBinaryWidthIgnoresHiddenTokens pins that the width is read from
 // the tokens the parser saw, not from the source text between them. A comment
-// is a hidden-channel token (GQL.g4 BRACKETED_COMMENT), and NOT NULL needs no
+// is a <bracketed comment>, which separates tokens and is not one, and NOT NULL needs no
 // space before it after a closing paren; each of these once reached the
 // spelling table as text no row or width matched, and resolved to the machine
 // word or failed outright.
@@ -518,7 +518,7 @@ var verboseSignednessEquivalences = []typeEquivalence{
 }
 
 // TestPropertyVerboseIntegerSignedness covers the SIGNED / UNSIGNED prefix on
-// verboseBinaryExactNumericType (GQL.g4:1825 for SIGNED?, :1838 for UNSIGNED).
+// <verbose binary exact numeric type>.
 // Both signednesses are equivalent to their bare verbose counterpart under the
 // no-dialect principle: SIGNED INTEGER32 is INT32, UNSIGNED INTEGER8 is UINT8,
 // and so on across the six width slots plus the bare / SMALL / BIG spellings.
@@ -563,7 +563,7 @@ func TestPropertyBareDurationRejectedAtParse(t *testing.T) {
 }
 
 // TestRecordPropertyResolves pins the four record shapes the grammar admits
-// (GQL.g4:1977-1980) against the encoding gqlc-be1me settled on. The braceless
+// (<record type>) against the encoding gqlc-be1me settled on. The braceless
 // forms and the empty-brace form are DISTINCT types: `RECORD` declares fields
 // exist and does not say which, `RECORD { }` declares there are none, and
 // collapsing them would let a schema that promises nothing unify with one that
@@ -579,8 +579,8 @@ func TestRecordPropertyResolves(t *testing.T) {
 		{"{ }", "RECORD<>"},
 		{"RECORD { a :: INT }", "RECORD<a INT>"},
 		{"RECORD { a :: INT, b :: STRING }", "RECORD<a INT,b STRING>"},
-		// RECORD is optional before the brace (GQL.g4:1979) and `typed` is
-		// optional before the field's value type (:1997); neither spelling
+		// RECORD is optional before the brace (<record type>) and <typed> is
+		// optional before the field's value type (<field type>); neither spelling
 		// changes the type.
 		{"{ a :: INT, b :: STRING }", "RECORD<a INT,b STRING>"},
 		{"RECORD { a INT, b STRING }", "RECORD<a INT,b STRING>"},
@@ -613,8 +613,8 @@ func TestRecordFieldOrderCanonicalisedThroughParser(t *testing.T) {
 }
 
 // TestRecordNotNullBindsWhereItIsSpelled separates the record's own qualifier
-// from its fields'. They are different syntax positions (recordType's own
-// notNull? at GQL.g4:1979 versus the field's, inside its valueType) and reading
+// from its fields'. They are different syntax positions (<record type>'s own
+// <not null> versus the field's, inside its <value type>) and reading
 // the record's from a subtree scan would report a field's qualifier as the
 // property's — the defect the list alternatives were written around: the
 // `lt.NotNull() != nil` direct-child reads in func resolveValueType's
@@ -642,8 +642,8 @@ func TestRecordNotNullBindsWhereItIsSpelled(t *testing.T) {
 }
 
 // TestRecordDelimitedFieldNameQuoted is the forgery guard at the layer that can
-// actually be forged. fieldName is an identifier (GQL.g4:2891) and identifier
-// admits a delimited one, so a legal field name may contain the encoding's own
+// actually be forged. <field name> is an <identifier>, and an identifier
+// may be a <delimited identifier>, so a legal field name may contain the encoding's own
 // separators, and RecordOf's quoting is what keeps a,b>c one field rather than
 // three.
 //
@@ -675,7 +675,7 @@ func TestDuplicateFieldNameRejected(t *testing.T) {
 }
 
 // TestClosedUnionPropertyResolves pins both closed-union alternatives
-// (GQL.g4:1731-1732) and the set semantics gqlc-be1me chose for them: members
+// (<closed dynamic union type>) and the set semantics gqlc-be1me chose for them: members
 // sorted by their encoded spelling, exact duplicates dropped, and a lone
 // unqualified member collapsing to itself, since `ANY VALUE<STRING>` admits
 // precisely what `STRING` admits.
@@ -716,7 +716,7 @@ func TestClosedUnionMemberOrderCanonicalisedThroughParser(t *testing.T) {
 // TestClosedUnionTrailingNotNullBindsToTheRightMember records a reading a schema
 // author may well not expect, which is why it is pinned rather than left to
 // follow from the code. Neither closed-union alternative admits a notNull of its
-// own (GQL.g4:1731-1732), so the qualifier in `STRING | INT NOT NULL` is inside
+// own (<closed dynamic union type>), so the qualifier in `STRING | INT NOT NULL` is inside
 // the right member's valueType and belongs to that member. gqlc takes the
 // grammar's reading rather than the charitable one; ADR 0039 argues why.
 func TestClosedUnionTrailingNotNullBindsToTheRightMember(t *testing.T) {
@@ -848,9 +848,9 @@ func TestTypeSpellingsEveryRowPinned(t *testing.T) {
 			"or to an equivalence table if it is an alias of a row that already has one")
 }
 
-// TestPropertyUUIDIsNotReserved is cited by name from GQL.g4, above the
-// uuidType rule. ISO GQL has no UUID keyword, so a name spelled uuid is valid
-// ISO input and must keep parsing: UUID is in nonReservedWords (bd gqlc-dftpc),
+// TestPropertyUUIDIsNotReserved: ISO GQL has no UUID keyword, so a name
+// spelled uuid is valid ISO input and must keep parsing: UUID is a
+// non-reserved word (bd gqlc-dftpc),
 // as VECTOR is. Before that it was reserved and every bare row below failed
 // with "no viable alternative".
 //
@@ -995,8 +995,8 @@ func TestVectorDimensionIsMandatory(t *testing.T) {
 	}
 }
 
-// TestPropertyVectorIsNotReserved is cited by name from GQL.g4, above the
-// vectorType rule. VECTOR is in nonReservedWords, as UUID is, so adding the
+// TestPropertyVectorIsNotReserved: VECTOR is a non-reserved word, as UUID
+// is, so adding the
 // type cost a schema author no name: a property, a label and a variable spelled
 // vector all still parse, including beside the type itself, and the delimited
 // spellings still work too.
