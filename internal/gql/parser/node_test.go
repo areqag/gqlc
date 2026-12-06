@@ -2,10 +2,6 @@ package parser
 
 import (
 	"testing"
-
-	"github.com/stretchr/testify/require"
-
-	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
 // Area NODE's tests, and its registration with the ISO production gate
@@ -267,182 +263,149 @@ func TestParseLocalNodeTypeAlias(t *testing.T) {
 	})
 }
 
-// nodeDispatchCase is a row whose source reaches area LABEL's <label set
-// phrase> or <property types specification>. While that production is
-// unimplemented, the parse must report it unimplemented exactly at, which pins
-// the token this area handed over at and so which reading it chose. Once area
-// LABEL (or a later area below it) lands, the parse either succeeds, and check
-// pins the reading on the tree, or stops at a later unimplemented production.
-type nodeDispatchCase[N ast.Node] struct {
-	name    string
-	src     string
-	reaches string
-	at      ast.Pos
-	check   func(is *require.Assertions, n N)
-}
+// The rows below reach area LABEL's <label set phrase> or <property types
+// specification>. Each pending stop pins the token this area hands over at,
+// and so the reading it chose; want is the prefix of the tree this area shapes
+// once LABEL lands.
 
-func testNodeDispatch[N ast.Node](t *testing.T, parse func(*parser) (N, error), cases []nodeDispatchCase[N]) {
-	t.Helper()
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			p, err := newParser([]byte(c.src), nil)
-			require.NoError(t, err)
-			n, err := parse(p)
-			err = p.finish(err)
-			if err == nil {
-				require.True(t, p.atEOF(), "parse stopped short at %s", p.tok().describe())
-				c.check(require.New(t), n)
-				return
-			}
-			var u ErrUnimplemented
-			require.ErrorAs(t, err, &u, "want an unimplemented production")
-			if u.Production == c.reaches {
-				require.Equal(t, c.at, u.Pos, "where <%s> was reached", c.reaches)
-				return
-			}
-			require.Greater(t, u.Pos.Offset, c.at.Offset, "a later area's production must lie past the handover: %v", err)
-		})
-	}
-}
-
-// col is the position of column c of a one-line source.
-func nodeCol(c int) ast.Pos { return ast.Pos{Offset: c - 1, Line: 1, Column: c} }
-
-const (
-	nodeReachesLabels = "label set phrase"
-	nodeReachesProps  = "property types specification"
-)
-
-func nodePattern(is *require.Assertions, n ast.NodeTypeSpecification) *ast.NodeTypePattern {
-	pat, ok := n.(*ast.NodeTypePattern)
-	is.True(ok, "want a NodeTypePattern, got %T", n)
-	return pat
-}
-
-func nodePhrase(is *require.Assertions, n ast.NodeTypeSpecification) *ast.NodeTypePhrase {
-	ph, ok := n.(*ast.NodeTypePhrase)
-	is.True(ok, "want a NodeTypePhrase, got %T", n)
-	return ph
-}
-
-func nodeImplied(is *require.Assertions, f ast.NodeTypeFiller) *ast.NodeTypeImpliedContent {
-	c, ok := f.(*ast.NodeTypeImpliedContent)
-	is.True(ok, "want a NodeTypeImpliedContent, got %T", f)
-	return c
-}
-
-func nodeKeyed(is *require.Assertions, f ast.NodeTypeFiller) *ast.NodeTypeKeyedFiller {
-	k, ok := f.(*ast.NodeTypeKeyedFiller)
-	is.True(ok, "want a NodeTypeKeyedFiller, got %T", f)
-	return k
-}
-
-func TestNodeTypeSpecificationDispatch(t *testing.T) {
-	testNodeDispatch(t, (*parser).parseNodeTypeSpecification, []nodeDispatchCase[ast.NodeTypeSpecification]{
-		{name: "pattern labels", src: "(:A)", reaches: nodeReachesLabels, at: nodeCol(2), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			pat := nodePattern(is, n)
-			is.Nil(pat.Alias)
-			c := nodeImplied(is, pat.Filler)
-			is.NotNil(c.LabelSet)
-			is.Nil(c.PropertyTypes)
-		}},
-		{name: "pattern LABEL is a phrase", src: "(LABEL x)", reaches: nodeReachesLabels, at: nodeCol(2), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			pat := nodePattern(is, n)
-			is.Nil(pat.Alias)
-			is.NotNil(nodeImplied(is, pat.Filler).LabelSet)
-		}},
-		{name: "pattern alias LABEL then phrase", src: "(LABEL LABEL x)", reaches: nodeReachesLabels, at: nodeCol(8), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			pat := nodePattern(is, n)
-			is.Equal("LABEL", pat.Alias.Name)
-			is.NotNil(nodeImplied(is, pat.Filler).LabelSet)
-		}},
-		{name: "pattern alias LABELS then colon", src: "(LABELS :A)", reaches: nodeReachesLabels, at: nodeCol(9), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			is.Equal("LABELS", nodePattern(is, n).Alias.Name)
-		}},
-		{name: "pattern property types", src: "(n {})", reaches: nodeReachesProps, at: nodeCol(4), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			pat := nodePattern(is, n)
-			is.Equal("n", pat.Alias.Name)
-			c := nodeImplied(is, pat.Filler)
-			is.Nil(c.LabelSet)
-			is.NotNil(c.PropertyTypes)
-			is.Equal(nodeCol(4), c.Pos)
-		}},
-		{name: "pattern key and content", src: "(n IS A => {})", reaches: nodeReachesLabels, at: nodeCol(4), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			k := nodeKeyed(is, nodePattern(is, n).Filler)
-			is.Equal(nodeCol(4), k.Pos)
-			is.NotNil(k.Key.LabelSet)
-			is.Equal(nodeCol(9), k.Key.Implies.Pos)
-			is.Nil(k.ImpliedContent.LabelSet)
-			is.NotNil(k.ImpliedContent.PropertyTypes)
-		}},
-		{name: "pattern labels then properties", src: "(:A {})", reaches: nodeReachesLabels, at: nodeCol(2), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			c := nodeImplied(is, nodePattern(is, n).Filler)
-			is.NotNil(c.LabelSet)
-			is.NotNil(c.PropertyTypes)
-		}},
-		{name: "phrase TYPE then filler", src: "NODE TYPE {}", reaches: nodeReachesProps, at: nodeCol(11), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			ph := nodePhrase(is, n)
-			is.True(ph.Type)
-			is.Nil(ph.Filler.Name)
-		}},
-		{name: "phrase named LABEL", src: "NODE LABEL :A", reaches: nodeReachesLabels, at: nodeCol(12), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			is.Equal("LABEL", nodePhrase(is, n).Filler.Name.Name)
-		}},
-		{name: "phrase LABEL is a phrase", src: "NODE LABEL x", reaches: nodeReachesLabels, at: nodeCol(6), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			is.Nil(nodePhrase(is, n).Filler.Name)
-		}},
-		{name: "phrase named LABEL then phrase", src: "NODE LABEL LABEL x", reaches: nodeReachesLabels, at: nodeCol(12), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			is.Equal("LABEL", nodePhrase(is, n).Filler.Name.Name)
-		}},
-		{name: "phrase TYPE then LABEL phrase", src: "NODE TYPE LABEL x", reaches: nodeReachesLabels, at: nodeCol(11), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			ph := nodePhrase(is, n)
-			is.True(ph.Type)
-			is.Nil(ph.Filler.Name)
-		}},
-		{name: "phrase name labels alias", src: "VERTEX P :A AS p", reaches: nodeReachesLabels, at: nodeCol(10), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			ph := nodePhrase(is, n)
-			is.Equal("P", ph.Filler.Name.Name)
-			is.Equal("p", ph.Alias.Name)
-		}},
-		{name: "pattern head then properties", src: "NODE P (p {})", reaches: nodeReachesProps, at: nodeCol(11), check: func(is *require.Assertions, n ast.NodeTypeSpecification) {
-			pat := nodePattern(is, n)
-			is.Equal("P", pat.Name.Name)
-			is.Equal("p", pat.Alias.Name)
-		}},
+func TestNodeTypeSpecificationAcrossAreas(t *testing.T) {
+	testProduction(t, (*parser).parseNodeTypeSpecification, []productionCase{
+		{name: "pattern labels", src: "(:A)", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Filler: NodeTypeImpliedContent @1:2
+		`},
+		{name: "pattern LABEL is a phrase", src: "(LABEL x)", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Filler: NodeTypeImpliedContent @1:2
+		`},
+		{name: "pattern alias LABEL then phrase", src: "(LABEL LABEL x)", pending: []string{`1:8: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Alias: Identifier @1:2
+			    Name: "LABEL"
+			    Form: regular
+			  Filler: NodeTypeImpliedContent @1:8
+		`},
+		{name: "pattern alias LABELS then colon", src: "(LABELS :A)", pending: []string{`1:9: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Alias: Identifier @1:2
+			    Name: "LABELS"
+			    Form: regular
+			  Filler: NodeTypeImpliedContent @1:9
+		`},
+		{name: "pattern property types", src: "(n {})", pending: []string{`1:4: ISO production <property types specification> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Alias: Identifier @1:2
+			    Name: "n"
+			    Form: regular
+			  Filler: NodeTypeImpliedContent @1:4
+			    PropertyTypes: PropertyTypesSpecification @1:4
+		`},
+		{name: "pattern key and content", src: "(n IS A => {})", pending: []string{`1:4: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Alias: Identifier @1:2
+			    Name: "n"
+			    Form: regular
+			  Filler: NodeTypeKeyedFiller @1:4
+			    Key: NodeTypeKeyLabelSet @1:4
+		`},
+		{name: "pattern labels then properties", src: "(:A {})", pending: []string{`1:2: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Filler: NodeTypeImpliedContent @1:2
+		`},
+		{name: "pattern head then properties", src: "NODE P (p {})", pending: []string{`1:11: ISO production <property types specification> is not implemented`}, want: `
+			NodeTypePattern @1:1
+			  Synonym: NodeSynonym @1:1
+			  Name: Identifier @1:6
+			    Name: "P"
+			    Form: regular
+			  Alias: Identifier @1:9
+			    Name: "p"
+			    Form: regular
+			  Filler: NodeTypeImpliedContent @1:11
+			    PropertyTypes: PropertyTypesSpecification @1:11
+		`},
+		{name: "phrase TYPE then filler", src: "NODE TYPE {}", pending: []string{`1:11: ISO production <property types specification> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Type: true
+			  Filler: NodeTypePhraseFiller @1:11
+			    Filler: NodeTypeImpliedContent @1:11
+			      PropertyTypes: PropertyTypesSpecification @1:11
+		`},
+		{name: "phrase named LABEL", src: "NODE LABEL :A", pending: []string{`1:12: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypePhraseFiller @1:6
+			    Name: Identifier @1:6
+			      Name: "LABEL"
+			      Form: regular
+			    Filler: NodeTypeImpliedContent @1:12
+		`},
+		{name: "phrase LABEL is a phrase", src: "NODE LABEL x", pending: []string{`1:6: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypePhraseFiller @1:6
+			    Filler: NodeTypeImpliedContent @1:6
+		`},
+		{name: "phrase named LABEL then phrase", src: "NODE LABEL LABEL x", pending: []string{`1:12: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Filler: NodeTypePhraseFiller @1:6
+			    Name: Identifier @1:6
+			      Name: "LABEL"
+			      Form: regular
+			    Filler: NodeTypeImpliedContent @1:12
+		`},
+		{name: "phrase TYPE then LABEL phrase", src: "NODE TYPE LABEL x", pending: []string{`1:11: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			  Type: true
+			  Filler: NodeTypePhraseFiller @1:11
+			    Filler: NodeTypeImpliedContent @1:11
+		`},
+		{name: "phrase name labels alias", src: "VERTEX P :A AS p", pending: []string{`1:10: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypePhrase @1:1
+			  Synonym: NodeSynonym @1:1
+			    Vertex: true
+			  Filler: NodeTypePhraseFiller @1:8
+			    Name: Identifier @1:8
+			      Name: "P"
+			      Form: regular
+			    Filler: NodeTypeImpliedContent @1:10
+		`},
+		{name: "phrase alias after labels", src: "NODE :A AS", pending: []string{`1:6: ISO production <label set phrase> is not implemented`}, errAt: "1:11"},
 	})
 }
 
-func TestNodeTypeFillerDispatch(t *testing.T) {
-	testNodeDispatch(t, (*parser).parseNodeTypeFiller, []nodeDispatchCase[ast.NodeTypeFiller]{
-		{name: "key then labels", src: "=> :A", reaches: nodeReachesLabels, at: nodeCol(4), check: func(is *require.Assertions, n ast.NodeTypeFiller) {
-			k := nodeKeyed(is, n)
-			is.Nil(k.Key.LabelSet)
-			is.NotNil(k.ImpliedContent.LabelSet)
-		}},
-		{name: "properties alone", src: "{}", reaches: nodeReachesProps, at: nodeCol(1), check: func(is *require.Assertions, n ast.NodeTypeFiller) {
-			is.NotNil(nodeImplied(is, n).PropertyTypes)
-		}},
+func TestNodeTypeFillerAcrossAreas(t *testing.T) {
+	testProduction(t, (*parser).parseNodeTypeFiller, []productionCase{
+		{name: "key then labels", src: "=> :A", pending: []string{`1:4: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypeKeyedFiller @1:1
+			  Key: NodeTypeKeyLabelSet @1:1
+			    Implies: Implies @1:1
+			  ImpliedContent: NodeTypeImpliedContent @1:4
+		`},
+		{name: "properties alone", src: "{}", pending: []string{`1:1: ISO production <property types specification> is not implemented`}, want: `
+			NodeTypeImpliedContent @1:1
+			  PropertyTypes: PropertyTypesSpecification @1:1
+		`},
 	})
-	testNodeDispatch(t, (*parser).parseNodeTypeKeyLabelSet, []nodeDispatchCase[*ast.NodeTypeKeyLabelSet]{
-		{name: "labels then implies", src: "LABELS A =>", reaches: nodeReachesLabels, at: nodeCol(1), check: func(is *require.Assertions, n *ast.NodeTypeKeyLabelSet) {
-			is.NotNil(n.LabelSet)
-			is.Equal(nodeCol(10), n.Implies.Pos)
-		}},
+	testProduction(t, (*parser).parseNodeTypeKeyLabelSet, []productionCase{
+		{name: "labels then implies", src: "LABELS A =>", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypeKeyLabelSet @1:1
+		`},
 	})
-	testNodeDispatch(t, (*parser).parseNodeTypeImpliedContent, []nodeDispatchCase[*ast.NodeTypeImpliedContent]{
-		{name: "labels", src: ":A", reaches: nodeReachesLabels, at: nodeCol(1), check: func(is *require.Assertions, n *ast.NodeTypeImpliedContent) {
-			is.NotNil(n.LabelSet)
-			is.Nil(n.PropertyTypes)
-		}},
+	testProduction(t, (*parser).parseNodeTypeImpliedContent, []productionCase{
+		{name: "labels", src: ":A", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}, want: `
+			NodeTypeImpliedContent @1:1
+		`},
 	})
-	testNodeDispatch(t, (*parser).parseNodeTypeLabelSet, []nodeDispatchCase[ast.LabelSetPhrase]{
-		{name: "label set phrase", src: "IS A", reaches: nodeReachesLabels, at: nodeCol(1), check: func(is *require.Assertions, n ast.LabelSetPhrase) {
-			is.NotNil(n)
-		}},
+	testProduction(t, (*parser).parseNodeTypeLabelSet, []productionCase{
+		{name: "label set phrase", src: "IS A", pending: []string{`1:1: ISO production <label set phrase> is not implemented`}},
 	})
-	testNodeDispatch(t, (*parser).parseNodeTypePropertyTypes, []nodeDispatchCase[*ast.PropertyTypesSpecification]{
-		{name: "property types", src: "{}", reaches: nodeReachesProps, at: nodeCol(1), check: func(is *require.Assertions, n *ast.PropertyTypesSpecification) {
-			is.NotNil(n)
-		}},
+	testProduction(t, (*parser).parseNodeTypePropertyTypes, []productionCase{
+		{name: "property types", src: "{}", pending: []string{`1:1: ISO production <property types specification> is not implemented`}, want: `
+			PropertyTypesSpecification @1:1
+		`},
 	})
 }

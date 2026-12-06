@@ -84,7 +84,7 @@ func (p *parser) parseNodeTypePattern() (*ast.NodeTypePattern, error) {
 			return nil, err
 		}
 	}
-	if _, err := p.expectSymbol("("); err != nil {
+	if err := p.openBracket("("); err != nil {
 		return nil, err
 	}
 	if err := p.nodeTypePatternContent(n); err != nil {
@@ -99,7 +99,9 @@ func (p *parser) parseNodeTypePattern() (*ast.NodeTypePattern, error) {
 		}
 		return nil, p.unexpected(quoteSymbol(")"))
 	}
-	p.next()
+	if err := p.closeBracket(")"); err != nil {
+		return nil, err
+	}
 	return n, nil
 }
 
