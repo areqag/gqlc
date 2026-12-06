@@ -26,13 +26,13 @@ func TestStatementRefusals(t *testing.T) {
 		// ISO admits no statement after a session command, so the file is
 		// malformed rather than refused (before ADR 0052's cutover, ANTLR
 		// refused at SESSION before it parsed).
-		{"SESSION SET SCHEMA /s " + oneGraphType, errSyntax, ""},
+		{"SESSION SET SCHEMA /s " + oneGraphType, errSyntax, `1:22 near "CREATE"`},
 		{"VALUE x = 1 " + oneGraphType, gql.ErrUnsupportedStatement, `"VALUE" at 1:0`},
 		{"CALL p() " + oneGraphType, gql.ErrUnsupportedStatement, `"CALL" at 1:0`},
 		{oneGraphType + "NEXT RETURN 1", gql.ErrUnsupportedStatement, `"RETURN" at 2:5`},
 		// ISO separates two statements of different kinds with NEXT, so
 		// INSERT is out of place here.
-		{oneGraphType + "INSERT (:A)", errSyntax, ""},
+		{oneGraphType + "INSERT (:A)", errSyntax, `2:0 near "INSERT"`},
 		{oneGraphType + "NEXT INSERT (:A)", gql.ErrUnsupportedStatement, `"INSERT" at 2:5`},
 		{"CREATE GRAPH g ANY AS COPY OF h " + oneGraphType, gql.ErrUnsupportedStatement, `AS COPY OF at 1:19`},
 		{"CREATE GRAPH g ANY AS COPY OF h", gql.ErrUnsupportedStatement, `AS COPY OF at 1:19`},
@@ -48,7 +48,7 @@ func TestStatementRefusals(t *testing.T) {
 		{"DROP GRAPH TYPE T", gql.ErrNoGraphType, ""},
 		// ISO admits an end transaction command after START TRANSACTION only
 		// with a procedure between them.
-		{"START TRANSACTION COMMIT", errSyntax, ""},
+		{"START TRANSACTION COMMIT", errSyntax, `1:18 near "COMMIT"`},
 		{"-- nothing\n", gql.ErrNoGraphType, ""},
 		{"", gql.ErrNoGraphType, ""},
 	} {

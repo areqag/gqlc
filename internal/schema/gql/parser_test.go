@@ -929,17 +929,17 @@ func TestListPropertyResolves(t *testing.T) {
 	}
 }
 
-// TestNestedGraphTypeSpecificationElementsNotCollected pins that an element type
-// declared inside a graph type nested as a property value type (<closed graph
-// reference value type>) never reaches the outer graph type: the lowering
-// refuses the graph-typed property with ErrUnsupportedType before it reads any
-// element of the nested body. Under ANTLR the guard was a depth check in each
-// of the listener's four Enter methods, pinned by walking the listener; the
-// lowering has one place to refuse, and Parse is the door to it.
+// TestGraphTypedPropertyRefused pins that a property whose value type is a
+// nested graph type (<closed graph reference value type>) is refused with
+// ErrUnsupportedType, and that the refusal yields no schema at all, so no
+// element type of the nested body can reach the outer one. Under ANTLR this
+// test pinned a depth guard in each of the listener's four Enter methods, and
+// was named for elements not being collected; the lowering has no such guard,
+// only this refusal, so the name now says what is pinned.
 //
 // The four spellings (pattern/phrase × node/edge) and the twice-nested case are
 // kept from that test: each must still be refused, whichever element it nests.
-func TestNestedGraphTypeSpecificationElementsNotCollected(t *testing.T) {
+func TestGraphTypedPropertyRefused(t *testing.T) {
 	cases := []struct {
 		name string
 		src  string

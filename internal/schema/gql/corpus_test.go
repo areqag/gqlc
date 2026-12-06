@@ -996,6 +996,10 @@ func TestCorpusSpellingTraps(t *testing.T) {
 	_, err := gql.New().Parse(strings.NewReader("CREATE GRAPH TYPE t COPY OF $gt"))
 	require.True(t, isSyntaxError(err), "only a substituted parameter reference ($$) is a schema reference: %v", err)
 
+	_, err = gql.New().Parse(strings.NewReader("CREATE GRAPH TYPE t COPY OF s/gt"))
+	require.True(t, isSyntaxError(err), "an identifier is not a <schema reference>, so s/gt is not a path: %v", err)
+	require.ErrorContains(t, err, `1:29 near "/"`)
+
 	_, err = gql.New().Parse(strings.NewReader("CREATE GRAPH TYPE t COPY OF $$gt"))
 	require.ErrorIs(t, err, gql.ErrReferenceParameter, "$$gt parses, and is refused as a reference parameter")
 }
