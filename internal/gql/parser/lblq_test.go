@@ -424,6 +424,20 @@ func TestParseSimplifiedContents(t *testing.T) {
 			      Name: "C"
 			      Form: regular
 		`},
+		{name: "a later union term is a concatenation too", src: "A|B C", want: `
+			SimplifiedPathUnion @1:1
+			  Terms: [2]
+			    [0] Identifier @1:1
+			      Name: "A"
+			      Form: regular
+			    [1] SimplifiedConcatenation @1:3
+			      Left: Identifier @1:3
+			        Name: "B"
+			        Form: regular
+			      Right: Identifier @1:5
+			        Name: "C"
+			        Form: regular
+		`},
 		{name: "union does not mix with alternation", src: "A|B|+|C", err: `1:4: syntax error: found "|+|", expected end of input`},
 		{name: "alternation does not mix with union", src: "A|+|B|C", err: `1:6: syntax error: found "|", expected end of input`},
 		{name: "|| is not an empty union term", src: "A||B", err: `1:2: syntax error: found "||", expected end of input`},
@@ -456,6 +470,20 @@ func TestParseSimplifiedContents(t *testing.T) {
 			    [2] Identifier @1:13
 			      Name: "C"
 			      Form: regular
+		`},
+		{name: "a later alternation term is a concatenation too", src: "A|+|B C", want: `
+			SimplifiedMultisetAlternation @1:1
+			  Terms: [2]
+			    [0] Identifier @1:1
+			      Name: "A"
+			      Form: regular
+			    [1] SimplifiedConcatenation @1:5
+			      Left: Identifier @1:5
+			        Name: "B"
+			        Form: regular
+			      Right: Identifier @1:7
+			        Name: "C"
+			        Form: regular
 		`},
 		{name: "union is no alternation", src: "A|B", err: `1:2: syntax error: found "|", expected "|+|"`},
 	})
