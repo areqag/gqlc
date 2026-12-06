@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"fmt"
+
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
@@ -150,20 +152,20 @@ func (p *parser) statementStart() string {
 // parseStatement parses a <statement>, handing each alternative to the area
 // that owns it.
 //
-// Three kinds of opener stand in more than one alternative, and the token does
-// not say which (bd gqlc-ie2fj.6.18). Each is read once, and what was read,
-// with what follows it, decides:
+// Four kinds of opener stand in more than one alternative, and the token does
+// not say which (bd gqlc-ie2fj.6.18, gqlc-ie2fj.6.19). Each is read once, and
+// what was read, with what follows it, decides:
 //
 //   - A left brace opens a <nested query specification> or a <nested
 //     data-modifying procedure specification>; both hold a procedure body,
-//     spelled alike. nestedStatement reads the body, and it is data-modifying
-//     when any statement of its block is a linear data-modifying statement,
-//     and a query otherwise.
+//     spelled alike. The body is data-modifying when any statement of its
+//     block is a linear data-modifying statement, and a query otherwise.
 //   - CALL, OPTIONAL CALL, a <primitive data-modifying statement> and a
-//     <simple query statement> all open a <simple data-accessing statement>.
+//     <simple query statement> (MATCH, OPTIONAL, LET, FOR, FILTER, ORDER,
+//     LIMIT, OFFSET, SKIP) all open a <simple data-accessing statement>.
 //     dataAccessingStatement reads the run of them (area DML's <simple linear
-//     data-accessing statement>), then decides by its contents. With a
-//     primitive data-modifying statement among them it is a <linear
+//     data-accessing statement>), then decides by its contents (accessKinds).
+//     With a primitive data-modifying statement among them it is a <linear
 //     data-modifying statement>. Otherwise, with RETURN or FINISH next, it is
 //     a <composite query statement>, its CALLs <call query statement>s. With
 //     neither, CALLs alone, perhaps followed by more catalog-modifying
@@ -172,17 +174,23 @@ func (p *parser) statementStart() string {
 //     data-modifying statement, its CALLs data-modifying; and query
 //     statements alone are a composite query statement missing its result,
 //     which fails where the result should open.
+//   - USE opens a focused query or a focused data-modifying statement.
+//     focusedStatement reads the <use graph clause>, then decides as above
+//     from the brace or the statements after it. A focused query may chain
+//     another USE where a data-modifying statement cannot, so USE next also
+//     makes it a query; and nothing after USE is catalog-modifying, so CALLs
+//     without a result are data-modifying.
 //
 // A CALL's procedure, not its spelling, decides which alternative ISO means;
 // the tree says which reading the parser took, as area DML's atCall says.
-// USE opens a focused query or a focused data-modifying statement, and is
-// still sent to the query (bd gqlc-ie2fj.6.24).
 func (p *parser) parseStatement() (ast.Statement, error) {
 	switch {
 	case p.atSymbol("{"):
 		return p.nestedStatement()
 	case p.atSimpleDataAccessing():
 		return p.dataAccessingStatement()
+	case p.atKeyword("USE"):
+		return p.focusedStatement()
 	}
 	switch p.statementStart() {
 	case "linear catalog-modifying statement":
@@ -198,23 +206,36 @@ func (p *parser) parseStatement() (ast.Statement, error) {
 // nestedStatement reads a statement that opens with a left brace (the
 // parseStatement comment says how it decides).
 func (p *parser) nestedStatement() (ast.Statement, error) {
-	pos := p.pos()
-	if err := p.openBracket("{"); err != nil {
-		return nil, err
-	}
-	body, err := p.parseProcedureBody()
+	data, query, err := p.nestedEither()
 	if err != nil {
 		return nil, err
 	}
+	if data != nil {
+		return data, nil
+	}
+	return widen[ast.Statement](p.compositeQueryStatementAfter(query.Pos, query))
+}
+
+// nestedEither reads a procedure body in braces and returns it as a <nested
+// data-modifying procedure specification> when any statement of its block is
+// a linear data-modifying statement, else as a <nested query specification>.
+func (p *parser) nestedEither() (*ast.NestedDataModifyingProcedureSpecification, *ast.NestedQuerySpecification, error) {
+	pos := p.pos()
+	if err := p.openBracket("{"); err != nil {
+		return nil, nil, err
+	}
+	body, err := p.parseProcedureBody()
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := p.closeBracket("}"); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if modifiesData(body.Statements) {
 		proc := &ast.DataModifyingProcedureSpecification{Pos: body.Pos, Body: body}
-		return &ast.NestedDataModifyingProcedureSpecification{Pos: pos, Procedure: proc}, nil
+		return &ast.NestedDataModifyingProcedureSpecification{Pos: pos, Procedure: proc}, nil, nil
 	}
-	query := &ast.NestedQuerySpecification{Pos: pos, Query: &ast.QuerySpecification{Pos: body.Pos, Body: body}}
-	return widen[ast.Statement](p.compositeQueryStatementAfter(pos, query))
+	return nil, &ast.NestedQuerySpecification{Pos: pos, Query: &ast.QuerySpecification{Pos: body.Pos, Body: body}}, nil
 }
 
 // modifiesData reports whether any statement of block is a <linear
@@ -231,14 +252,10 @@ func modifiesData(block *ast.StatementBlock) bool {
 	return false
 }
 
-// dataAccessingStatement reads a statement that opens with a <simple
-// data-accessing statement> (the parseStatement comment says how it decides).
-func (p *parser) dataAccessingStatement() (ast.Statement, error) {
-	stmts, err := p.parseSimpleLinearDataAccessingStatement()
-	if err != nil {
-		return nil, err
-	}
-	primitive, calls, queries := false, false, false
+// accessKinds reports which kinds of statement stmts holds: a primitive
+// data-modifying statement, a CALL, and a simple query statement other than a
+// CALL.
+func accessKinds(stmts *ast.SimpleLinearDataAccessingStatement) (primitive, calls, queries bool) {
 	for _, s := range stmts.Statements {
 		switch s.(type) {
 		case *ast.CallDataModifyingProcedureStatement:
@@ -249,34 +266,95 @@ func (p *parser) dataAccessingStatement() (ast.Statement, error) {
 			primitive = true
 		}
 	}
+	return primitive, calls, queries
+}
+
+// dataAccessingStatement reads a statement that opens with a <simple
+// data-accessing statement> (the parseStatement comment says how it decides).
+func (p *parser) dataAccessingStatement() (ast.Statement, error) {
+	stmts, err := p.parseSimpleLinearDataAccessingStatement()
+	if err != nil {
+		return nil, err
+	}
+	primitive, calls, queries := accessKinds(stmts)
 	switch {
 	case primitive:
 		return widen[ast.Statement](p.ambientLinearDataModifyingBodyAfter(stmts))
 	case p.atPrimitiveResultStatement() || !calls:
-		return p.queryAfter(stmts)
+		primary, err := p.ambientLinearQueryAfter(stmts.Pos, asSimpleLinearQuery(stmts))
+		if err != nil {
+			return nil, err
+		}
+		return widen[ast.Statement](p.compositeQueryStatementAfter(stmts.Pos, primary))
 	case !queries:
 		return widen[ast.Statement](p.catalogModifyingAfter(stmts))
 	}
 	return widen[ast.Statement](p.ambientLinearDataModifyingBodyAfter(stmts))
 }
 
-// queryAfter finishes a <composite query statement> whose first <simple
-// linear query statement> was read as stmts, which hold no primitive
-// data-modifying statement; each CALL among them is a <call query statement>.
-func (p *parser) queryAfter(stmts *ast.SimpleLinearDataAccessingStatement) (ast.Statement, error) {
-	simple := &ast.SimpleLinearQueryStatement{Pos: stmts.Pos}
-	for _, s := range stmts.Statements {
-		if call, ok := s.(*ast.CallDataModifyingProcedureStatement); ok {
-			simple.Statements = append(simple.Statements, &ast.CallQueryStatement{Pos: call.Pos, Call: call.Call})
-			continue
-		}
-		simple.Statements = append(simple.Statements, s.(ast.SimpleQueryStatement))
-	}
-	primary, err := p.ambientLinearQueryAfter(stmts.Pos, simple)
+// focusedStatement reads a statement that opens with USE (the parseStatement
+// comment says how it decides).
+func (p *parser) focusedStatement() (ast.Statement, error) {
+	pos := p.pos()
+	use, err := p.parseUseGraphClause()
 	if err != nil {
 		return nil, err
 	}
-	return widen[ast.Statement](p.compositeQueryStatementAfter(stmts.Pos, primary))
+	switch {
+	case p.atSymbol("{"):
+		data, query, err := p.nestedEither()
+		if err != nil {
+			return nil, err
+		}
+		if data != nil {
+			return &ast.FocusedNestedDataModifyingProcedureSpecification{Pos: pos, UseGraph: use, Procedure: data}, nil
+		}
+		focused := &ast.FocusedNestedQuerySpecification{Pos: pos, UseGraph: use, Query: query}
+		return widen[ast.Statement](p.compositeQueryStatementAfter(pos, focused))
+	case p.atSimpleDataAccessing():
+		return p.focusedAccessingAfter(pos, use)
+	}
+	primary, err := p.focusedLinearQueryAfterUse(pos, use)
+	if err != nil {
+		return nil, err
+	}
+	return widen[ast.Statement](p.compositeQueryStatementAfter(pos, primary))
+}
+
+// focusedAccessingAfter finishes a statement at pos whose <use graph clause>
+// has been read and is followed by a <simple data-accessing statement>.
+func (p *parser) focusedAccessingAfter(pos ast.Pos, use *ast.UseGraphClause) (ast.Statement, error) {
+	stmts, err := p.parseSimpleLinearDataAccessingStatement()
+	if err != nil {
+		return nil, err
+	}
+	primitive, calls, _ := accessKinds(stmts)
+	if primitive || calls && !p.atPrimitiveResultStatement() && !p.atKeyword("USE") {
+		return widen[ast.Statement](p.focusedBodyAfterStatements(pos, use, stmts))
+	}
+	primary, err := p.focusedPartsAfter(pos, use, asSimpleLinearQuery(stmts))
+	if err != nil {
+		return nil, err
+	}
+	return widen[ast.Statement](p.compositeQueryStatementAfter(pos, primary))
+}
+
+// asSimpleLinearQuery returns stmts, which hold no primitive data-modifying
+// statement, as a <simple linear query statement>: each CALL among them is a
+// <call query statement>.
+func asSimpleLinearQuery(stmts *ast.SimpleLinearDataAccessingStatement) *ast.SimpleLinearQueryStatement {
+	simple := &ast.SimpleLinearQueryStatement{Pos: stmts.Pos}
+	for _, s := range stmts.Statements {
+		switch s := s.(type) {
+		case *ast.CallDataModifyingProcedureStatement:
+			simple.Statements = append(simple.Statements, &ast.CallQueryStatement{Pos: s.Pos, Call: s.Call})
+		case ast.SimpleQueryStatement:
+			simple.Statements = append(simple.Statements, s)
+		default:
+			panic(fmt.Sprintf("parser: asSimpleLinearQuery given a %T, which its callers rule out", s))
+		}
+	}
+	return simple
 }
 
 // catalogModifyingAfter finishes a <linear catalog-modifying statement> whose
@@ -285,7 +363,10 @@ func (p *parser) queryAfter(stmts *ast.SimpleLinearDataAccessingStatement) (ast.
 func (p *parser) catalogModifyingAfter(stmts *ast.SimpleLinearDataAccessingStatement) (*ast.LinearCatalogModifyingStatement, error) {
 	stmt := &ast.LinearCatalogModifyingStatement{Pos: stmts.Pos}
 	for _, s := range stmts.Statements {
-		call := s.(*ast.CallDataModifyingProcedureStatement)
+		call, ok := s.(*ast.CallDataModifyingProcedureStatement)
+		if !ok {
+			panic(fmt.Sprintf("parser: catalogModifyingAfter given a %T, which its callers rule out", s))
+		}
 		stmt.Statements = append(stmt.Statements, &ast.CallCatalogModifyingProcedureStatement{Pos: call.Pos, Call: call.Call})
 	}
 	for p.statementStart() == "linear catalog-modifying statement" {

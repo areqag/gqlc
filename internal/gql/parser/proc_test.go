@@ -534,6 +534,31 @@ func TestStatementDispatch(t *testing.T) {
 		{"MATCH (n) CALL p() RETURN *", "query[ambient[query call]+result]", 0},
 		{"MATCH (n) RETURN *", "query[ambient[query]+result]", 0},
 		{"MATCH (n) RETURN * UNION MATCH (m) RETURN *", "query[ambient[query]+result union ambient[query]+result]", 0},
+		// Every opener bd gqlc-ie2fj.6.19 lists, followed by a data-modifying
+		// statement. A past of -1 lets the row stop at any absent stub, where
+		// the parse has not reached INSERT yet; TestStatementDispatchOpeners
+		// shows today that those openers take the same path.
+		{"OPTIONAL MATCH (n) INSERT (m)", "data[query primitive]", 0},
+		{"LET x = 1 INSERT (n)", "data[query primitive]", -1},
+		{"FOR x IN [1] INSERT (n)", "data[query primitive]", -1},
+		{"FILTER true INSERT (n)", "data[query primitive]", -1},
+		{"ORDER BY x INSERT (n)", "data[query primitive]", -1},
+		{"LIMIT 1 INSERT (n)", "data[query primitive]", -1},
+		{"OFFSET 1 INSERT (n)", "data[query primitive]", -1},
+		{"SKIP 1 INSERT (n)", "data[query primitive]", -1},
+		// USE: the same, after the use graph clause.
+		{"USE g INSERT (n)", "focused data[primitive]", 0},
+		{"USE g MATCH (n) INSERT (m)", "focused data[query primitive]", 0},
+		{"USE g MATCH (n) INSERT (m) RETURN *", "focused data[query primitive]+result", 0},
+		{"USE g MATCH (n) CALL p()", "focused data[query call]", 0},
+		{"USE g { INSERT (n) }", "focused nested data", 0},
+		{"USE g MATCH (n) RETURN *", "query[focused parts[query]]", 0},
+		{"USE g CALL p() RETURN *", "query[focused parts[call]]", 0},
+		{"USE g MATCH (n) USE h MATCH (m) RETURN *", "query[focused parts[query][query]]", 0},
+		{"USE g CALL p() USE h MATCH (m) RETURN *", "query[focused parts[call][query]]", 0},
+		{"USE g RETURN *", "query[focused result]", 0},
+		{"USE g { RETURN * }", "query[focused nested]", 0},
+		{"USE g { RETURN * } UNION USE h RETURN *", "query[focused nested union focused result]", 0},
 		{"INSERT (n)", "data[primitive]", 0},
 		{"RETURN *", "query[ambient[]+result]", 0},
 	} {
@@ -545,7 +570,7 @@ func TestStatementDispatch(t *testing.T) {
 			err = p.unexpected("end of input")
 		}
 		if u := (ErrUnimplemented{}); c.past != 0 && errors.As(err, &u) {
-			mustTrue(t, u.Pos.Column > c.past, "%q stopped at <%s> at %s, not past column %d", c.src, u.Production, u.Pos, c.past)
+			mustTrue(t, c.past < 0 || u.Pos.Column > c.past, "%q stopped at <%s> at %s, not past column %d", c.src, u.Production, u.Pos, c.past)
 			in, loadErr := loadGate()
 			mustNoError(t, loadErr)
 			mustTrue(t, readPartition(t)[u.Production] != "PROC", "%q stopped at area PROC's own stub <%s>", c.src, u.Production)
@@ -610,6 +635,17 @@ func describeStatement(stmt ast.Statement) string {
 		return "data" + kinds(got)
 	case *ast.NestedDataModifyingProcedureSpecification:
 		return "nested data"
+	case *ast.FocusedLinearDataModifyingStatementBody:
+		var got []string
+		for _, a := range s.Statements.Statements {
+			got = append(got, accessing(a))
+		}
+		if s.Result != nil {
+			return "focused data" + kinds(got) + "+result"
+		}
+		return "focused data" + kinds(got)
+	case *ast.FocusedNestedDataModifyingProcedureSpecification:
+		return "focused nested data"
 	case *ast.CompositeQueryStatement:
 		return "query" + kinds(queryParts(s.Expression, accessing, kinds))
 	}
@@ -634,6 +670,47 @@ func queryParts(e *ast.CompositeQueryExpression, accessing func(ast.SimpleDataAc
 			}
 		}
 		return append(parts, "ambient"+kinds(got)+"+result")
+	case *ast.FocusedNestedQuerySpecification:
+		return append(parts, "focused nested")
+	case *ast.FocusedPrimitiveResultStatement:
+		return append(parts, "focused result")
+	case *ast.FocusedLinearQueryStatementParts:
+		part := "focused parts"
+		for _, p := range q.Parts {
+			part += kinds(statementKinds(p.Statement, accessing))
+		}
+		return append(parts, part+kinds(statementKinds(q.Last.Statement, accessing)))
 	}
 	return append(parts, fmt.Sprintf("%T", e.Primary))
+}
+
+// statementKinds names the kinds of a simple linear query statement's
+// statements, for queryParts.
+func statementKinds(s *ast.SimpleLinearQueryStatement, accessing func(ast.SimpleDataAccessingStatement) string) []string {
+	var got []string
+	for _, a := range s.Statements {
+		got = append(got, accessing(a))
+	}
+	return got
+}
+
+// TestStatementDispatchOpeners pins that every opener of a simple
+// data-accessing statement, the ones bd gqlc-ie2fj.6.19 lists included, sends
+// a statement to dataAccessingStatement, which reads the shared prefix before
+// it decides, and that USE and a left brace are read once too.
+func TestStatementDispatchOpeners(t *testing.T) {
+	for _, src := range []string{
+		"MATCH", "OPTIONAL MATCH", "OPTIONAL {", "OPTIONAL (", "OPTIONAL CALL", "CALL",
+		"LET", "FOR", "FILTER", "ORDER", "LIMIT", "OFFSET", "SKIP",
+		"INSERT", "SET", "REMOVE", "DELETE", "DETACH", "NODETACH",
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustTrue(t, p.atSimpleDataAccessing(), "%q does not open a simple data-accessing statement", src)
+	}
+	for _, src := range []string{"USE", "{", "RETURN", "FINISH", "SELECT", "CREATE", "DROP"} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustFalse(t, p.atSimpleDataAccessing(), "%q opens a simple data-accessing statement", src)
+	}
 }

@@ -99,7 +99,19 @@ func (p *parser) parseFocusedLinearDataModifyingStatementBody() (*ast.FocusedLin
 // focusedBodyAfter reads the rest of a <focused linear data-modifying statement
 // body> that opened at pos with use.
 func (p *parser) focusedBodyAfter(pos ast.Pos, use *ast.UseGraphClause) (*ast.FocusedLinearDataModifyingStatementBody, error) {
-	stmts, result, err := p.statementsAndResult()
+	stmts, err := p.parseSimpleLinearDataAccessingStatement()
+	if err != nil {
+		return nil, err
+	}
+	return p.focusedBodyAfterStatements(pos, use, stmts)
+}
+
+// focusedBodyAfterStatements finishes a <focused linear data-modifying
+// statement body> at pos whose <use graph clause> and <simple linear
+// data-accessing statement> have been read. Area PROC calls it (bd
+// gqlc-ie2fj.6.18).
+func (p *parser) focusedBodyAfterStatements(pos ast.Pos, use *ast.UseGraphClause, stmts *ast.SimpleLinearDataAccessingStatement) (*ast.FocusedLinearDataModifyingStatementBody, error) {
+	result, err := p.primitiveResultIfAny()
 	if err != nil {
 		return nil, err
 	}

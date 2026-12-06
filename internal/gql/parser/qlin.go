@@ -172,6 +172,12 @@ func (p *parser) parseFocusedLinearQueryStatement() (ast.FocusedLinearQueryState
 	if err != nil {
 		return nil, err
 	}
+	return p.focusedLinearQueryAfterUse(pos, use)
+}
+
+// focusedLinearQueryAfterUse finishes a <focused linear query statement> at
+// pos whose first <use graph clause> has been read. Area PROC calls it.
+func (p *parser) focusedLinearQueryAfterUse(pos ast.Pos, use *ast.UseGraphClause) (ast.FocusedLinearQueryStatement, error) {
 	switch {
 	case p.atSymbol("{"):
 		return widen[ast.FocusedLinearQueryStatement](p.focusedNestedQuerySpecification(pos, use))
@@ -188,13 +194,20 @@ func (p *parser) parseFocusedLinearQueryStatement() (ast.FocusedLinearQueryState
 // <focused linear query statement> at pos, whose first <use graph clause> has
 // been read and is followed by a <simple linear query statement>.
 func (p *parser) focusedLinearQueryStatementParts(pos ast.Pos, use *ast.UseGraphClause) (*ast.FocusedLinearQueryStatementParts, error) {
+	stmt, err := p.parseSimpleLinearQueryStatement()
+	if err != nil {
+		return nil, err
+	}
+	return p.focusedPartsAfter(pos, use, stmt)
+}
+
+// focusedPartsAfter finishes the first alternative of a <focused linear query
+// statement> at pos, whose first <use graph clause> and the <simple linear
+// query statement> after it have been read. Area PROC calls it.
+func (p *parser) focusedPartsAfter(pos ast.Pos, use *ast.UseGraphClause, stmt *ast.SimpleLinearQueryStatement) (*ast.FocusedLinearQueryStatementParts, error) {
 	parts := &ast.FocusedLinearQueryStatementParts{Pos: pos}
 	partPos := pos
 	for {
-		stmt, err := p.parseSimpleLinearQueryStatement()
-		if err != nil {
-			return nil, err
-		}
 		if p.atPrimitiveResultStatement() {
 			last, err := p.focusedLinearQueryAndPrimitiveResult(partPos, use, stmt)
 			if err != nil {
@@ -209,7 +222,11 @@ func (p *parser) focusedLinearQueryStatementParts(pos ast.Pos, use *ast.UseGraph
 		}
 		parts.Parts = append(parts.Parts, &ast.FocusedLinearQueryStatementPart{Pos: partPos, UseGraph: use, Statement: stmt})
 		partPos = p.pos()
+		var err error
 		if use, err = p.parseUseGraphClause(); err != nil {
+			return nil, err
+		}
+		if stmt, err = p.parseSimpleLinearQueryStatement(); err != nil {
 			return nil, err
 		}
 	}
