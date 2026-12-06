@@ -16,12 +16,14 @@ import (
 // setPrimary. A production that is a value expression of one of the engine's
 // operand sets is the engine at that set: <list value expression> and <path
 // value expression> at setStringValueExpression, <numeric value expression>
-// at setNumericValueExpression, <value expression primary> (and <list
-// primary>, <path value primary>, the reference value expressions) at
-// setPrimary, and <value expression> at setValueExpression. The primaries
-// build at bpPrimary: the list value functions are <list primary>s, which
-// setPrimary covers. The engine's primaries are every area's, so those reach
-// other areas' productions through the rules those areas register.
+// at setNumericValueExpression, <value expression primary> (and <path value
+// primary>, the reference value expressions) at setPrimary, <list primary> at
+// setNumericPrimary, and <value expression> at setValueExpression. The
+// primaries build at bpPrimary but for the list value functions, which build
+// at bpValueFunction: a <list primary> but not a <value expression primary>,
+// so TRIM(l, n).x and TRIM(l, n) IS NULL are errors. The engine's primaries
+// are every area's, so those reach other areas' productions through the rules
+// those areas register.
 //
 // Two of ISO's ambiguities are decided here, on the engine's rule that
 // primaries must not overlap:
@@ -46,7 +48,7 @@ func init() {
 	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 		return primary(p.parseElementIDFunction())
 	}})
-	registerPrimary(primaryRule{production: "list value function", at: func(p *parser) bool {
+	registerPrimary(primaryRule{production: "list value function", level: bpValueFunction, at: func(p *parser) bool {
 		return p.atTrimListFunction() || p.atElementsFunction()
 	}, parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 		return primary(p.parseListValueFunction())
@@ -437,10 +439,10 @@ func (p *parser) parseListValueExpression1() (ast.ValueExpression, error) {
 }
 
 // parseListPrimary parses a <list primary>: a list value function or a value
-// expression primary. The list value functions are primaries of the engine,
-// so both are read as one.
+// expression primary. The list value functions are primaries of the engine at
+// bpValueFunction, so both are read as one, the set setNumericPrimary.
 func (p *parser) parseListPrimary() (ast.ValueExpression, error) {
-	return p.valueExpressionPrimary()
+	return p.expression(setNumericPrimary)
 }
 
 // atTrimListFunction reports whether a <trim list function> opens at the
@@ -530,14 +532,6 @@ func (s *commaScan) keyword(kw string) {
 			s.keywords--
 		}
 	}
-}
-
-// openingBrackets are the bracketTokens that open a bracket; the rest close
-// one.
-var openingBrackets = map[string]bool{
-	"(": true, "[": true, "{": true,
-	"-[": true, "~[": true, "<-[": true, "<~[": true,
-	"-/": true, "~/": true, "<-/": true, "<~/": true,
 }
 
 // atElementsFunction reports whether an <elements function> opens at the

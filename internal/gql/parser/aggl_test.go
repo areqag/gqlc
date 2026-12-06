@@ -1090,6 +1090,28 @@ func TestAGGLInValueExpressions(t *testing.T) {
 			pending: []string{"1:1: ISO production <list value type name> is not implemented"},
 			want:    "BinaryExpression @1:1\n  Operator: \"||\"\n  Left: ListValueConstructor @1:1",
 		},
+		{name: "a list value function is no property source", src: "TRIM(l, n).x", err: `1:11: syntax error: found ".", expected end of input`},
+		{name: "a list value function is a list primary", src: "l || ELEMENTS(p)", want: `
+			BinaryExpression @1:1
+			  Operator: "||"
+			  Left: BindingVariableReference @1:1
+			    Variable: Identifier @1:1
+			      Name: "l"
+			      Form: regular
+			  Right: ElementsFunction @1:6
+			    Path: BindingVariableReference @1:15
+			      Variable: Identifier @1:15
+			        Name: "p"
+			        Form: regular
+		`},
+		{name: "a TRIM without a top-level comma is area STR's", src: "TRIM(s)", want: `
+			SingleCharacterTrimFunction @1:1
+			  Operands: TrimOperands @1:6
+			    Source: BindingVariableReference @1:6
+			      Variable: Identifier @1:6
+			        Name: "s"
+			        Form: regular
+		`},
 		{name: "property of nothing", src: ".a", err: `1:1: syntax error: found ".", expected <value expression primary>`},
 	})
 }
