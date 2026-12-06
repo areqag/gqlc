@@ -632,11 +632,57 @@ func TestAtCatalogObjectParentReference(t *testing.T) {
 	}
 }
 
-// TestGraphTypeReference pins the alternative area REF reads itself. The other,
-// <catalog graph type parent and name>, is area STMT's, and its rows belong
-// with it once it lands (gqlc-ie2fj.2.9).
+// TestGraphTypeReference pins both alternatives: the <reference parameter
+// specification> area REF reads, and area STMT's <catalog graph type parent and
+// name>, whose parent reference is REF's again.
 func TestGraphTypeReference(t *testing.T) {
 	testProduction(t, (*parser).parseGraphTypeReference, []productionCase{
+		{name: "name", src: "gt", want: `
+			CatalogGraphTypeParentAndName @1:1
+			  Name: Identifier @1:1
+			    Name: "gt"
+			    Form: regular
+		`},
+		{name: "schema and name", src: "/s/gt", want: `
+			CatalogGraphTypeParentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: AbsoluteCatalogSchemaReference @1:1
+			      Directory: AbsoluteDirectoryPath @1:1
+			      Schema: Identifier @1:2
+			        Name: "s"
+			        Form: regular
+			    Solidus: true
+			  Name: Identifier @1:4
+			    Name: "gt"
+			    Form: regular
+		`},
+		{name: "parameter schema and name", src: "$$p/gt", want: `
+			CatalogGraphTypeParentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: ReferenceParameterSpecification @1:1
+			      Parameter: SubstitutedParameterReference @1:1
+			        Name: Identifier @1:3
+			          Name: "p"
+			          Form: extended
+			    Solidus: true
+			  Name: Identifier @1:5
+			    Name: "gt"
+			    Form: regular
+		`},
+		{name: "objects and name", src: "a.b.gt", want: `
+			CatalogGraphTypeParentAndName @1:1
+			  Parent: ObjectParentReference @1:1
+			    Objects: [2]
+			      [0] Identifier @1:1
+			        Name: "a"
+			        Form: regular
+			      [1] Identifier @1:3
+			        Name: "b"
+			        Form: regular
+			  Name: Identifier @1:5
+			    Name: "gt"
+			    Form: regular
+		`},
 		{name: "parameter", src: "$$gt", want: `
 			ReferenceParameterSpecification @1:1
 			  Parameter: SubstitutedParameterReference @1:1
@@ -649,8 +695,7 @@ func TestGraphTypeReference(t *testing.T) {
 
 // TestGraphTypeReferenceDispatch checks that a $$ parameter followed by a
 // solidus or a name is not read as a <reference parameter specification>: it
-// is the schema of area STMT's <catalog graph type parent and name>. It holds
-// whether STMT has landed or not, so it pins neither STMT's tree nor its stub.
+// is the schema of area STMT's <catalog graph type parent and name>.
 func TestGraphTypeReferenceDispatch(t *testing.T) {
 	for _, src := range []string{"$$p/g", "$$p g", "$$p o.g", "g", "/s/g"} {
 		p, err := newParser([]byte(src), nil)
