@@ -250,7 +250,7 @@ func TestDedent(t *testing.T) {
 
 // testStubs calls each stub, named by its production, on empty input, where
 // it must report that production as unimplemented at 1:1.
-func testStubs(t *testing.T, stubs map[string]func(*parser) error) {
+func testStubs(t *testing.T, stubs map[string]func(*parser) error) { //nolint:unused // pins the stubs of an area that has some; none is left once area QLIN lands
 	t.Helper()
 	for name, call := range stubs {
 		p, err := newParser(nil, nil)
