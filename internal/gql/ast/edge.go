@@ -8,11 +8,13 @@ package ast
 // and <source node type alias> and <destination node type alias> are the
 // Identifier they wrap.
 //
-// <edge type filler>, <edge type implied content>, <edge type phrase filler>,
-// <source node type reference> and <destination node type reference> are
-// choices in ISO's BNF, but each alternative is the other's parts with one
-// more made optional, so a sealed interface would split one shape in two. Each
-// is a struct whose optional fields say which alternative the source took.
+// Choices are sealed interfaces, shaped as area NODE's mirror productions in
+// 18.2 are. <edge type filler> is an EdgeTypeKeyedFiller or an
+// EdgeTypeImpliedContent, as <node type filler> is. A node type reference is a
+// NodeTypeReferenceAlias or a NodeTypeReferenceFiller, so no tree holds both an
+// alias and a filler. <edge type implied content> and <edge type phrase
+// filler> are structs at least one of whose fields is set, as their 18.2
+// mirrors are: their alternatives are one sequence with each part optional.
 
 // EdgeSynonym is an <edge synonym>: EDGE, or RELATIONSHIP when Relationship is
 // set.
@@ -69,61 +71,74 @@ type EdgeTypePatternDirected interface {
 // (source)-[filler]->(destination).
 type EdgeTypePatternPointingRight struct {
 	Pos
-	Source      *SourceNodeTypeReference
+	Source      SourceNodeTypeReference
 	Arc         *ArcTypePointingRight
-	Destination *DestinationNodeTypeReference
+	Destination DestinationNodeTypeReference
 }
 
 // EdgeTypePatternPointingLeft is an <edge type pattern pointing left>:
 // (destination)<-[filler]-(source). The destination comes first, as written.
 type EdgeTypePatternPointingLeft struct {
 	Pos
-	Destination *DestinationNodeTypeReference
+	Destination DestinationNodeTypeReference
 	Arc         *ArcTypePointingLeft
-	Source      *SourceNodeTypeReference
+	Source      SourceNodeTypeReference
 }
 
 // EdgeTypePatternUndirected is an <edge type pattern undirected>:
 // (source)~[filler]~(destination).
 type EdgeTypePatternUndirected struct {
 	Pos
-	Source      *SourceNodeTypeReference
+	Source      SourceNodeTypeReference
 	Arc         *ArcTypeUndirected
-	Destination *DestinationNodeTypeReference
+	Destination DestinationNodeTypeReference
 }
 
 // ArcTypePointingRight is an <arc type pointing right>: -[ filler ]->.
 type ArcTypePointingRight struct {
 	Pos
-	Filler *EdgeTypeFiller
+	Filler EdgeTypeFiller
 }
 
 // ArcTypePointingLeft is an <arc type pointing left>: <-[ filler ]-.
 type ArcTypePointingLeft struct {
 	Pos
-	Filler *EdgeTypeFiller
+	Filler EdgeTypeFiller
 }
 
 // ArcTypeUndirected is an <arc type undirected>: ~[ filler ]~.
 type ArcTypeUndirected struct {
 	Pos
-	Filler *EdgeTypeFiller
+	Filler EdgeTypeFiller
 }
 
-// SourceNodeTypeReference is a <source node type reference>: in parentheses,
-// a <source node type alias>, or a <node type filler>, or nothing. At most one
-// of Alias and Filler is set, and neither for ().
-type SourceNodeTypeReference struct {
-	Pos
-	Alias  *Identifier
-	Filler NodeTypeFiller
+// SourceNodeTypeReference is a <source node type reference>: a
+// NodeTypeReferenceAlias or a NodeTypeReferenceFiller.
+type SourceNodeTypeReference interface {
+	Node
+	isSourceNodeTypeReference()
 }
 
-// DestinationNodeTypeReference is a <destination node type reference>, shaped
-// as SourceNodeTypeReference is.
-type DestinationNodeTypeReference struct {
+// DestinationNodeTypeReference is a <destination node type reference>: a
+// NodeTypeReferenceAlias or a NodeTypeReferenceFiller.
+type DestinationNodeTypeReference interface {
+	Node
+	isDestinationNodeTypeReference()
+}
+
+// NodeTypeReferenceAlias is the first alternative of <source node type
+// reference> and of <destination node type reference>, which ISO does not
+// name: the endpoint's alias in parentheses, as in (a).
+type NodeTypeReferenceAlias struct {
 	Pos
-	Alias  *Identifier
+	Alias *Identifier
+}
+
+// NodeTypeReferenceFiller is the second alternative of <source node type
+// reference> and of <destination node type reference>, which ISO does not
+// name: an optional <node type filler> in parentheses, as in (:Person) or ().
+type NodeTypeReferenceFiller struct {
+	Pos
 	Filler NodeTypeFiller
 }
 
@@ -139,20 +154,27 @@ type EdgeTypePhrase struct {
 	Endpoints *EndpointPairPhrase
 }
 
-// EdgeTypePhraseFiller is an <edge type phrase filler>: an <edge type name>, an
-// <edge type filler>, or the name and then the filler. At least one is set.
+// EdgeTypePhraseFiller is an <edge type phrase filler>: an <edge type name>
+// with an optional filler, or a filler alone. At least one of Name and Filler
+// is set.
 type EdgeTypePhraseFiller struct {
 	Pos
 	Name   *Identifier
-	Filler *EdgeTypeFiller
+	Filler EdgeTypeFiller
 }
 
-// EdgeTypeFiller is an <edge type filler>: an <edge type key label set>, an
-// <edge type implied content>, or the key label set and then the implied
-// content. At least one is set.
-type EdgeTypeFiller struct {
+// EdgeTypeFiller is an <edge type filler>: an EdgeTypeKeyedFiller, its first
+// alternative, or an EdgeTypeImpliedContent, its second.
+type EdgeTypeFiller interface {
+	Node
+	isEdgeTypeFiller()
+}
+
+// EdgeTypeKeyedFiller is the first alternative of <edge type filler>, which ISO
+// does not name: an <edge type key label set> and optional implied content.
+type EdgeTypeKeyedFiller struct {
 	Pos
-	KeyLabelSet    *EdgeTypeKeyLabelSet
+	Key            *EdgeTypeKeyLabelSet
 	ImpliedContent *EdgeTypeImpliedContent
 }
 
@@ -166,7 +188,8 @@ type EdgeTypeKeyLabelSet struct {
 
 // EdgeTypeImpliedContent is an <edge type implied content>: an <edge type label
 // set>, an <edge type property types>, or the label set and then the property
-// types. At least one is set.
+// types. ISO spells those as three alternatives; the node is one struct, at
+// least one of whose fields is set.
 type EdgeTypeImpliedContent struct {
 	Pos
 	LabelSet      LabelSetPhrase
@@ -248,6 +271,14 @@ func (*EdgeTypePatternPointingLeft) isEdgeTypePatternEndpoints()  {}
 func (*EdgeTypePatternUndirected) isEdgeTypePatternEndpoints()    {}
 func (*EdgeTypePatternPointingRight) isEdgeTypePatternDirected()  {}
 func (*EdgeTypePatternPointingLeft) isEdgeTypePatternDirected()   {}
+
+func (*NodeTypeReferenceAlias) isSourceNodeTypeReference()       {}
+func (*NodeTypeReferenceFiller) isSourceNodeTypeReference()      {}
+func (*NodeTypeReferenceAlias) isDestinationNodeTypeReference()  {}
+func (*NodeTypeReferenceFiller) isDestinationNodeTypeReference() {}
+
+func (*EdgeTypeKeyedFiller) isEdgeTypeFiller()    {}
+func (*EdgeTypeImpliedContent) isEdgeTypeFiller() {}
 
 func (*EndpointPairPointingRight) isEndpointPair()         {}
 func (*EndpointPairPointingLeft) isEndpointPair()          {}

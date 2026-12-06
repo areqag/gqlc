@@ -11,11 +11,21 @@ import (
 // by a rule that looks ahead, never by which alternative is tried first:
 //
 //   - TYPE after the <edge synonym> is optional, and TYPE is a non-reserved
-//     word, so it can also be the <edge type name>. It is the name when what
-//     follows it can only follow a name (typeIsName); otherwise it is the
-//     keyword. So EDGE TYPE (a)-[=>]->(b) names the edge type TYPE, and
+//     word, so it can also be the <edge type name>. Once the production is
+//     known it is the name only where the keyword reading cannot go on: in a
+//     pattern, whose name is followed by the parenthesis of a node type
+//     reference, TYPE is the name right before ( (patternTypeIsName); in a
+//     phrase, which cannot go from its synonym straight to CONNECTING, TYPE is
+//     the name right before CONNECTING ( (phraseTypeIsName). So
+//     EDGE TYPE (a)-[=>]->(b) names the edge type TYPE, and
 //     DIRECTED EDGE TYPE {..} CONNECTING (a -> b), which parses either way, has
 //     no name: an edge type called TYPE is still written EDGE TYPE TYPE.
+//   - Which production it is, after an <edge kind> and a synonym, is
+//     edgeTypeIsPattern's decision: a pattern has its name and then a
+//     parenthesis. CONNECTING is non-reserved too, so DIRECTED EDGE TYPE
+//     CONNECTING ( opens either a pattern named CONNECTING or a phrase named
+//     TYPE; the token after the parenthesis closes settles it, an arc for the
+//     pattern and anything else for the phrase.
 //   - An <edge type phrase filler> may open with an <edge type name> or with an
 //     <edge type filler>, and LABEL and LABELS open a <label set phrase> but are
 //     also non-reserved words that can be the name. The phrase has no name when
@@ -48,14 +58,35 @@ func (p *parser) parseEdgeTypeSpecification() (ast.EdgeTypeSpecification, error)
 	if !p.peekEdgeSynonym(1) {
 		return nil, p.unexpectedAhead(1, "EDGE", "RELATIONSHIP")
 	}
-	n := 2
-	if p.peekKeyword(n, "TYPE") && !p.typeIsName(n) {
-		n++
-	}
-	if isIdentifier(p.peek(n)) && p.peekSymbol(n+1, "(") {
+	if p.edgeTypeIsPattern(2) {
 		return widen[ast.EdgeTypeSpecification](p.parseEdgeTypePattern())
 	}
 	return widen[ast.EdgeTypeSpecification](p.parseEdgeTypePhrase())
+}
+
+// edgeTypeIsPattern reports whether the <edge type specification> whose <edge
+// kind> and <edge synonym> come before offset n is a pattern. A pattern goes on
+// with an optional TYPE, its name, and the parenthesis of a node type
+// reference; a phrase never puts a parenthesis there, except in TYPE
+// CONNECTING (, a phrase named TYPE with no filler, which a pattern named
+// CONNECTING also opens with. The arc that follows a pattern's node type
+// reference tells the two apart.
+func (p *parser) edgeTypeIsPattern(n int) bool {
+	if isIdentifier(p.peek(n)) && p.peekSymbol(n+1, "(") {
+		return true
+	}
+	if !p.peekKeyword(n, "TYPE") || !isIdentifier(p.peek(n+1)) || !p.peekSymbol(n+2, "(") {
+		return false
+	}
+	if !p.peekKeyword(n+1, "CONNECTING") {
+		return true
+	}
+	return p.peekArc(p.nodeTypeReferenceEnd(n + 2))
+}
+
+// peekArc reports whether the token n places ahead opens an arc type.
+func (p *parser) peekArc(n int) bool {
+	return p.peekSymbol(n, "-[") || p.peekSymbol(n, "<-[") || p.peekSymbol(n, "~[")
 }
 
 // parseEdgeTypePattern parses an <edge type pattern>.
@@ -71,7 +102,10 @@ func (p *parser) parseEdgeTypePattern() (*ast.EdgeTypePattern, error) {
 		if n.Synonym, err = p.parseEdgeSynonym(); err != nil {
 			return nil, err
 		}
-		n.Type = p.acceptTypeKeyword()
+		n.Type = p.atKeyword("TYPE") && !p.patternTypeIsName()
+		if n.Type {
+			p.next()
+		}
 		if n.Name, err = p.parseEdgeTypeName(); err != nil {
 			return nil, err
 		}
@@ -92,10 +126,10 @@ func (p *parser) edgeTypePatternEndpoints() (ast.EdgeTypePatternEndpoints, error
 	if !p.atSymbol("(") {
 		return nil, p.unexpected(quoteSymbol("("))
 	}
-	switch arc := p.peek(p.nodeTypeReferenceEnd(0)); {
-	case isSymbol(arc, "~["):
+	switch arc := p.nodeTypeReferenceEnd(0); {
+	case p.peekSymbol(arc, "~["):
 		return widen[ast.EdgeTypePatternEndpoints](p.parseEdgeTypePatternUndirected())
-	case isSymbol(arc, "-["), isSymbol(arc, "<-["):
+	case p.peekArc(arc):
 		return widen[ast.EdgeTypePatternEndpoints](p.parseEdgeTypePatternDirected())
 	}
 	// Not an arc: parse the reference, which either fails where it goes wrong
@@ -219,7 +253,7 @@ func (p *parser) parseArcTypeUndirected() (*ast.ArcTypeUndirected, error) {
 
 // arcType parses the three arc types' shared shape: the opening symbol, an
 // <edge type filler>, and the closing symbol.
-func (p *parser) arcType(open, closing string) (ast.Pos, *ast.EdgeTypeFiller, error) {
+func (p *parser) arcType(open, closing string) (ast.Pos, ast.EdgeTypeFiller, error) {
 	pos := p.pos()
 	if err := p.openBracket(open); err != nil {
 		return ast.Pos{}, nil, err
@@ -235,53 +269,47 @@ func (p *parser) arcType(open, closing string) (ast.Pos, *ast.EdgeTypeFiller, er
 }
 
 // parseSourceNodeTypeReference parses a <source node type reference>.
-func (p *parser) parseSourceNodeTypeReference() (*ast.SourceNodeTypeReference, error) {
-	pos, alias, filler, err := p.nodeTypeReference(true)
-	if err != nil {
-		return nil, err
-	}
-	return &ast.SourceNodeTypeReference{Pos: pos, Alias: alias, Filler: filler}, nil
+func (p *parser) parseSourceNodeTypeReference() (ast.SourceNodeTypeReference, error) {
+	return widen[ast.SourceNodeTypeReference](p.nodeTypeReference(p.parseSourceNodeTypeAlias))
 }
 
 // parseDestinationNodeTypeReference parses a <destination node type reference>.
-func (p *parser) parseDestinationNodeTypeReference() (*ast.DestinationNodeTypeReference, error) {
-	pos, alias, filler, err := p.nodeTypeReference(false)
-	if err != nil {
-		return nil, err
-	}
-	return &ast.DestinationNodeTypeReference{Pos: pos, Alias: alias, Filler: filler}, nil
+func (p *parser) parseDestinationNodeTypeReference() (ast.DestinationNodeTypeReference, error) {
+	return widen[ast.DestinationNodeTypeReference](p.nodeTypeReference(p.parseDestinationNodeTypeAlias))
 }
 
-// nodeTypeReference parses the shape the source and destination node type
-// references share: in parentheses, an alias, a <node type filler>, or
-// nothing. A <node type filler> never is a lone <regular identifier>, so one
-// alone is the alias.
-func (p *parser) nodeTypeReference(source bool) (ast.Pos, *ast.Identifier, ast.NodeTypeFiller, error) {
+// nodeTypeReference parses what the source and destination node type
+// references share: in parentheses, an alias, which parseAlias reads, or an
+// optional <node type filler>. A <node type filler> never is a lone <regular
+// identifier>, so one alone is the alias. The node is a
+// *ast.NodeTypeReferenceAlias or a *ast.NodeTypeReferenceFiller, which are
+// both alternatives of both references.
+func (p *parser) nodeTypeReference(parseAlias func() (*ast.Identifier, error)) (ast.Node, error) {
 	pos := p.pos()
 	if err := p.openBracket("("); err != nil {
-		return ast.Pos{}, nil, nil, err
+		return nil, err
 	}
-	var alias *ast.Identifier
-	var filler ast.NodeTypeFiller
-	var err error
+	var n ast.Node
 	switch {
 	case p.atSymbol(")"):
+		n = &ast.NodeTypeReferenceFiller{Pos: pos}
 	case isRegularIdentifier(p.tok()) && p.peekSymbol(1, ")"):
-		if source {
-			alias, err = p.parseSourceNodeTypeAlias()
-		} else {
-			alias, err = p.parseDestinationNodeTypeAlias()
+		alias, err := parseAlias()
+		if err != nil {
+			return nil, err
 		}
+		n = &ast.NodeTypeReferenceAlias{Pos: pos, Alias: alias}
 	default:
-		filler, err = p.parseNodeTypeFiller()
-	}
-	if err != nil {
-		return ast.Pos{}, nil, nil, err
+		filler, err := p.parseNodeTypeFiller()
+		if err != nil {
+			return nil, err
+		}
+		n = &ast.NodeTypeReferenceFiller{Pos: pos, Filler: filler}
 	}
 	if err := p.closeBracket(")"); err != nil {
-		return ast.Pos{}, nil, nil, err
+		return nil, err
 	}
-	return pos, alias, filler, nil
+	return n, nil
 }
 
 // parseEdgeTypePhrase parses an <edge type phrase>.
@@ -294,7 +322,10 @@ func (p *parser) parseEdgeTypePhrase() (*ast.EdgeTypePhrase, error) {
 	if n.Synonym, err = p.parseEdgeSynonym(); err != nil {
 		return nil, err
 	}
-	n.Type = p.acceptTypeKeyword()
+	n.Type = p.atKeyword("TYPE") && !p.phraseTypeIsName()
+	if n.Type {
+		p.next()
+	}
 	if n.Filler, err = p.parseEdgeTypePhraseFiller(); err != nil {
 		return nil, err
 	}
@@ -331,19 +362,20 @@ func (p *parser) parseEdgeTypePhraseFiller() (*ast.EdgeTypePhraseFiller, error) 
 // set>, an <edge type implied content>, or both. A key label set is the one
 // that ends in <implies>, so whether one comes first is whether an <implies>
 // follows the optional <label set phrase> at the start.
-func (p *parser) parseEdgeTypeFiller() (*ast.EdgeTypeFiller, error) {
-	n := &ast.EdgeTypeFiller{Pos: p.pos()}
+func (p *parser) parseEdgeTypeFiller() (ast.EdgeTypeFiller, error) {
 	if !p.atEdgeTypeFiller() {
 		return nil, p.unexpected(production("edge type filler"))
 	}
+	if e := labelSetPhraseEnd(p, 0); !p.atImplies() && (e < 0 || !p.peekImplies(e)) {
+		return widen[ast.EdgeTypeFiller](p.parseEdgeTypeImpliedContent())
+	}
+	n := &ast.EdgeTypeKeyedFiller{Pos: p.pos()}
 	var err error
-	if e := labelSetPhraseEnd(p, 0); p.atImplies() || (e > 0 && p.peekImplies(e)) {
-		if n.KeyLabelSet, err = p.parseEdgeTypeKeyLabelSet(); err != nil {
-			return nil, err
-		}
-		if !p.atLabelSetPhrase() && !p.atSymbol("{") {
-			return n, nil
-		}
+	if n.Key, err = p.parseEdgeTypeKeyLabelSet(); err != nil {
+		return nil, err
+	}
+	if !p.atLabelSetPhrase() && !p.atSymbol("{") {
+		return n, nil
 	}
 	if n.ImpliedContent, err = p.parseEdgeTypeImpliedContent(); err != nil {
 		return nil, err
@@ -578,24 +610,21 @@ func (p *parser) peekEdgeSynonym(n int) bool {
 	return p.peekKeyword(n, "EDGE") || p.peekKeyword(n, "RELATIONSHIP")
 }
 
-// acceptTypeKeyword consumes TYPE after an <edge synonym> when it is the
-// keyword rather than the <edge type name>, and reports whether it did.
-func (p *parser) acceptTypeKeyword() bool {
-	if p.atKeyword("TYPE") && !p.typeIsName(0) {
-		p.next()
-		return true
-	}
-	return false
-}
+// patternTypeIsName reports whether TYPE, the current token, just after an
+// <edge type pattern>'s synonym, is its <edge type name> rather than the
+// optional keyword. A pattern's name is followed by the parenthesis of its
+// first node type reference, so TYPE is the name right before (, and the
+// keyword anywhere else: EDGE TYPE CONNECTING (a)-[=>]->(b) names the edge
+// type CONNECTING.
+func (p *parser) patternTypeIsName() bool { return p.peekSymbol(1, "(") }
 
-// typeIsName reports whether TYPE, n tokens ahead and just after an <edge
-// synonym>, is the <edge type name> rather than the optional keyword. It is
-// the name when what follows can only follow a name: the opening parenthesis
-// of a pattern's node type reference, or a phrase's CONNECTING (, since the
-// phrase then has no filler and a <edge type phrase filler> cannot be empty.
-// Anywhere else it is the keyword, including where both readings parse.
-func (p *parser) typeIsName(n int) bool {
-	return p.peekSymbol(n+1, "(") || (p.peekKeyword(n+1, "CONNECTING") && p.peekSymbol(n+2, "("))
+// phraseTypeIsName reports whether TYPE, the current token, just after an
+// <edge type phrase>'s synonym, is the name in its <edge type phrase filler>
+// rather than the optional keyword. A phrase filler is not empty, so TYPE is
+// the name right before CONNECTING (, and the keyword anywhere else, including
+// where both readings parse.
+func (p *parser) phraseTypeIsName() bool {
+	return p.peekKeyword(1, "CONNECTING") && p.peekSymbol(2, "(")
 }
 
 // phraseHasName reports whether the <edge type phrase filler> at the current
