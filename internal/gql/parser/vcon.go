@@ -31,12 +31,22 @@ import (
 //  3. GROUP continues a value type only when LIST or ARRAY follows it, so INT
 //     GROUP BY leaves GROUP BY to the caller.
 //  4. After a [ ANY ] node or edge synonym, the reference is closed (a node or
-//     edge type specification) when the next token can continue one: TYPE, an
-//     identifier, a left parenthesis, LABEL, LABELS, IS before an identifier,
-//     a colon, a left brace, or an <implies>. Otherwise it is open. ANY never
-//     opens a closed one. A bare left parenthesis opens an edge type pattern
-//     when the parenthesis it opens is followed by -[, <-[ or ~[, and a node
-//     type pattern otherwise.
+//     edge type specification) when the next token can continue a node type
+//     specification: TYPE, an identifier, a left parenthesis, LABEL, LABELS,
+//     IS before an identifier, a colon, a left brace, or an <implies>.
+//     Otherwise it is open. ANY never opens a closed one. Edges take the same
+//     set although fewer of it can continue an edge: an <edge type phrase>
+//     puts an <edge kind> before its synonym, which makes the reference closed
+//     before the synonym is reached, and an <edge type pattern> puts TYPE or a
+//     name after it. So after a bare EDGE or RELATIONSHIP, a colon, a brace,
+//     a parenthesis, IS or an <implies> opens the closed form, which then
+//     fails at that token for want of an <edge type name>; LABEL and LABELS
+//     are not reserved, so there they are read as that name. Open would fail
+//     at the same token, with a less telling message, so the set is not
+//     narrowed for edges. A bare left parenthesis is read as area NEST
+//     reads one in a graph type (parenthesizedElementType, nest.go): as a
+//     node type pattern, which an arc after its right parenthesis turns into
+//     an edge type pattern's first node type reference.
 //
 // Each component after a vertical bar is read as a whole <value type>. That
 // value type continues with any further bars, so the components nest as they
@@ -81,15 +91,6 @@ func init() {
 	})
 }
 
-// vconNotNull reads the [ <not null> ] that ends most of this area's
-// types. NOT with no NULL after it is not one, and is left to the caller.
-func (p *parser) vconNotNull() (*ast.NotNull, error) {
-	if !p.atKeyword("NOT") || !p.peekKeyword(1, "NULL") {
-		return nil, nil
-	}
-	return p.parseNotNull()
-}
-
 // angled reads a production between angle brackets: the < at the current
 // token, then inner, then the >. The pair counts one level against MaxDepth.
 func (p *parser) angled(inner func() error) error {
@@ -123,7 +124,7 @@ func (p *parser) parsePathValueType() (*ast.PathValueType, error) {
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +241,7 @@ func (p *parser) listValueTypeTail(l *ast.ListValueType) (*ast.ListValueType, er
 		}
 		l.MaxLength = ml
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +301,7 @@ func (p *parser) parseRecordType() (*ast.RecordType, error) {
 		}
 		r.Fields = fs
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -385,7 +386,7 @@ func (p *parser) parseOpenDynamicUnionType() (*ast.OpenDynamicUnionType, error) 
 		return nil, err
 	}
 	u := &ast.OpenDynamicUnionType{Pos: t.pos, Value: p.acceptKeyword("VALUE")}
-	if u.NotNull, err = p.vconNotNull(); err != nil {
+	if u.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return u, nil
@@ -397,7 +398,7 @@ func (p *parser) parseDynamicPropertyValueType() (*ast.DynamicPropertyValueType,
 	if _, err := p.expectKeywords("PROPERTY", "VALUE"); err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -493,6 +494,7 @@ const (
 	refBindingTable
 	refNode
 	refEdge
+	refParenthesized
 )
 
 // parseReferenceValueType parses a <reference value type>. Area VPRE calls
@@ -508,6 +510,8 @@ func (p *parser) parseReferenceValueType() (ast.ReferenceValueType, error) {
 		return widen[ast.ReferenceValueType](p.parseNodeReferenceValueType())
 	case refEdge:
 		return widen[ast.ReferenceValueType](p.parseEdgeReferenceValueType())
+	case refParenthesized:
+		return widen[ast.ReferenceValueType](p.parenthesizedReferenceValueType())
 	}
 	return nil, p.unexpectedAhead(at, production("reference value type"))
 }
@@ -534,10 +538,7 @@ func (p *parser) referenceKind() (kind, at int) {
 	case isKeyword(t, "DIRECTED"), isKeyword(t, "UNDIRECTED"):
 		return refEdge, at
 	case isSymbol(t, "("):
-		if p.atEdgeTypePattern() {
-			return refEdge, at
-		}
-		return refNode, at
+		return refParenthesized, at
 	}
 	return refNone, at
 }
@@ -545,26 +546,28 @@ func (p *parser) referenceKind() (kind, at int) {
 func isNodeSynonym(t token) bool { return isKeyword(t, "NODE") || isKeyword(t, "VERTEX") }
 func isEdgeSynonym(t token) bool { return isKeyword(t, "EDGE") || isKeyword(t, "RELATIONSHIP") }
 
-// atEdgeTypePattern reports whether the left parenthesis at the current token
-// opens an edge type pattern: whether the parenthesis it opens is followed
-// by -[, <-[ or ~[ (decision 4).
-func (p *parser) atEdgeTypePattern() bool {
-	depth := 0
-	for i := 0; ; i++ {
-		t := p.peek(i)
-		switch {
-		case t.kind == tokEOF:
-			return false
-		case isSymbol(t, "("):
-			depth++
-		case isSymbol(t, ")"):
-			depth--
-			if depth == 0 {
-				n := p.peek(i + 1)
-				return isSymbol(n, "-[") || isSymbol(n, "<-[") || isSymbol(n, "~[")
-			}
-		}
+// parenthesizedReferenceValueType parses a <closed node reference value type>
+// or a <closed edge reference value type> that opens with a bare left
+// parenthesis, which area NEST's parenthesizedElementType reads as a node type
+// pattern or an edge type pattern (decision 4).
+func (p *parser) parenthesizedReferenceValueType() (ast.ReferenceValueType, error) {
+	pos := p.pos()
+	spec, err := p.parenthesizedElementType()
+	if err != nil {
+		return nil, err
 	}
+	nn, err := p.optionalNotNull()
+	if err != nil {
+		return nil, err
+	}
+	if edge, ok := spec.(*ast.EdgeTypePattern); ok {
+		return &ast.ClosedEdgeReferenceValueType{Pos: pos, Spec: edge, NotNull: nn}, nil
+	}
+	node, err := widen[ast.NodeTypeSpecification](spec, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &ast.ClosedNodeReferenceValueType{Pos: pos, Spec: node, NotNull: nn}, nil
 }
 
 // atClosedAfterSynonym reports whether the token after a node or edge
@@ -614,7 +617,7 @@ func (p *parser) parseClosedGraphReferenceValueType() (*ast.ClosedGraphReference
 	if g.Spec, err = p.parseNestedGraphTypeSpecification(); err != nil {
 		return nil, err
 	}
-	if g.NotNull, err = p.vconNotNull(); err != nil {
+	if g.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -628,7 +631,7 @@ func (p *parser) parseOpenGraphReferenceValueType() (*ast.OpenGraphReferenceValu
 		return nil, err
 	}
 	var err error
-	if g.NotNull, err = p.vconNotNull(); err != nil {
+	if g.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -641,7 +644,7 @@ func (p *parser) parseBindingTableReferenceValueType() (*ast.BindingTableReferen
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -679,7 +682,7 @@ func (p *parser) parseClosedNodeReferenceValueType() (*ast.ClosedNodeReferenceVa
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -693,7 +696,7 @@ func (p *parser) parseOpenNodeReferenceValueType() (*ast.OpenNodeReferenceValueT
 	if n.Synonym, err = p.parseNodeSynonym(); err != nil {
 		return nil, err
 	}
-	if n.NotNull, err = p.vconNotNull(); err != nil {
+	if n.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return n, nil
@@ -717,7 +720,7 @@ func (p *parser) parseClosedEdgeReferenceValueType() (*ast.ClosedEdgeReferenceVa
 	if err != nil {
 		return nil, err
 	}
-	nn, err := p.vconNotNull()
+	nn, err := p.optionalNotNull()
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +734,7 @@ func (p *parser) parseOpenEdgeReferenceValueType() (*ast.OpenEdgeReferenceValueT
 	if e.Synonym, err = p.parseEdgeSynonym(); err != nil {
 		return nil, err
 	}
-	if e.NotNull, err = p.vconNotNull(); err != nil {
+	if e.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
 	}
 	return e, nil

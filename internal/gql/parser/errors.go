@@ -74,7 +74,8 @@ var (
 	// ErrIdentifierEscape classifies a delimited identifier whose \u or \U escape
 	// denotes no character: an unpaired surrogate, or a value above U+10FFFF.
 	// Writing it out as U+FFFD would give it a name it shares with every other
-	// unreadable escape.
+	// unreadable escape. A double-quoted sequence, which may be a string
+	// literal, carries it under a neutral wording (quotedError, lexer.go).
 	ErrIdentifierEscape = errors.New("escape in a delimited identifier denotes no character")
 
 	// ErrNoEscapeIdentifier classifies a delimited identifier after a <no

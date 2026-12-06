@@ -897,3 +897,35 @@ func TestConnectorsAndAliases(t *testing.T) {
 		{name: "reserved", src: `NULL`, err: `1:1: syntax error: found "NULL", expected <destination node type alias>`},
 	})
 }
+
+// TestTypeConnectingWindow pins how a kinded TYPE CONNECTING ( is told apart
+// within a fixed window (edgeTypeIsPattern): a phrase named TYPE when an
+// identifier, a connector and an identifier follow the parenthesis, a pattern
+// named CONNECTING otherwise, including when the connector keyword TO, which is
+// not reserved, is a label or a property name in the reference's filler.
+func TestTypeConnectingWindow(t *testing.T) {
+	const pattern, phrase = "*ast.EdgeTypePattern", "*ast.EdgeTypePhrase"
+	for _, c := range []struct{ src, want string }{
+		{"DIRECTED EDGE TYPE CONNECTING (a -> b)", phrase},
+		{"DIRECTED EDGE TYPE CONNECTING (a <- b)", phrase},
+		{"DIRECTED EDGE TYPE CONNECTING (a TO b)", phrase},
+		{"UNDIRECTED EDGE TYPE CONNECTING (a ~ b)", phrase},
+		{"DIRECTED EDGE TYPE CONNECTING (a)-[=>]->(b)", pattern},
+		{"DIRECTED EDGE TYPE CONNECTING ()-[=>]->(b)", pattern},
+		{"DIRECTED EDGE TYPE CONNECTING (:TO)-[=>]->(b)", pattern},
+		{"DIRECTED EDGE TYPE CONNECTING (LABEL TO)-[=>]->(b)", pattern},
+		{"DIRECTED EDGE TYPE CONNECTING ({TO INT})-[=>]->(b)", pattern},
+		// UUID is not reserved, so TO UUID is identifier, identifier: only
+		// the parenthesis' first token, a brace, keeps this from the window
+		// (review of PR #3270, round 2, finding 2).
+		{"DIRECTED EDGE TYPE CONNECTING ({TO UUID})-[=>]->(b)", pattern},
+		{"DIRECTED EDGE TYPE CONNECTING (:A {a INT})<-[=>]-(b)", pattern},
+	} {
+		p, err := newParser([]byte(c.src), nil)
+		mustNoError(t, err)
+		got, err := p.parseEdgeTypeSpecification()
+		mustNoError(t, err, "%q", c.src)
+		mustEqual(t, c.want, fmt.Sprintf("%T", got), "%q", c.src)
+		mustEqual(t, tokEOF, p.tok().kind, "%q: read whole", c.src)
+	}
+}

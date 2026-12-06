@@ -258,13 +258,14 @@ func TestLexerErrors(t *testing.T) {
 		err string
 		is  error
 	}{
-		{`"\uD800"`, `1:2: syntax error: escape in a delimited identifier denotes no character: found "\\uD800"`, ErrIdentifierEscape},
+		{`"\uD800"`, `1:2: syntax error: escape in a double-quoted sequence denotes no character: found "\\uD800"`, ErrIdentifierEscape},
 		{"`\\U110000`", "1:2: syntax error: escape in a delimited identifier denotes no character: found \"\\\\U110000\"", ErrIdentifierEscape},
-		{`a "\q"`, `1:4: syntax error: unrecognised escape in a delimited identifier: found "\\q"`, nil},
-		{`"\u12"`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\u"`, nil},
-		{`"\uzzzz"`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\u"`, nil},
-		{`"\`, `1:2: syntax error: unrecognised escape in a delimited identifier: found "\\"`, nil},
-		{"\"open\nx\"", `1:1: syntax error: delimited identifier is not closed on its line: found "\""`, nil},
+		{`a "\q"`, `1:4: syntax error: unrecognised escape in a double-quoted sequence: found "\\q"`, nil},
+		{"a `\\q`", "1:4: syntax error: unrecognised escape in a delimited identifier: found \"\\\\q\"", nil},
+		{`"\u12"`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\u"`, nil},
+		{`"\uzzzz"`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\u"`, nil},
+		{`"\`, `1:2: syntax error: unrecognised escape in a double-quoted sequence: found "\\"`, nil},
+		{"\"open\nx\"", `1:1: syntax error: double-quoted sequence is not closed on its line: found "\""`, nil},
 		{"`open", "1:1: syntax error: delimited identifier is not closed on its line: found \"`\"", nil},
 		{"a /* never", `1:3: syntax error: bracketed comment is not closed: found "/*"`, nil},
 		{"a\n #", `2:2: syntax error: character cannot begin a token: found "#"`, nil},
@@ -407,7 +408,7 @@ var lexerReadings = map[string][]readingCase{
 		{src: `"a\nb"`, toks: []token{dq(`"a\nb"`, "a\nb")}},
 		{src: "'a\\'b'", toks: []token{str("'a\\'b'")}},
 		{src: "@'a\\'", toks: []token{str("@'a\\'")}},
-		{src: "\"a\nb\"", err: `1:1: syntax error: delimited identifier is not closed on its line: found "\""`},
+		{src: "\"a\nb\"", err: `1:1: syntax error: double-quoted sequence is not closed on its line: found "\""`},
 		{src: "\"a\xffb\"", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
 		{src: "'a\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
 		{src: "'\\\xff'", err: `1:3: syntax error: source is not valid UTF-8: found "\xff"`},
@@ -524,5 +525,5 @@ func TestLexerNoEscape(t *testing.T) {
 		mustEqual(t, want, toks[0], "%q", src)
 	}
 	toks := lex(`x @"a`)
-	mustErrorText(t, toks[len(toks)-1].err, `1:4: syntax error: delimited identifier is not closed on its line: found "\""`)
+	mustErrorText(t, toks[len(toks)-1].err, `1:4: syntax error: double-quoted sequence is not closed on its line: found "\""`)
 }

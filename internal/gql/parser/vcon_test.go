@@ -555,6 +555,38 @@ func TestReferenceSynonymDecision(t *testing.T) {
 			ClosedNodeReferenceValueType @1:1`},
 		{name: "synonym then implies is closed", src: "NODE => :Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
 			ClosedNodeReferenceValueType @1:1`},
+		{name: "synonym then IMPLIES is closed", src: "NODE IMPLIES :Person", want: `
+			ClosedNodeReferenceValueType @1:1
+			  Spec: NodeTypePhrase @1:1
+			    Synonym: NodeSynonym @1:1
+			    Filler: NodeTypeFillerKeyLabelSet @1:6
+			      Key: NodeTypeKeyLabelSet @1:6
+			        Implies: Implies @1:6
+			          Keyword: true
+			      ImpliedContent: NodeTypeLabelSet @1:14
+			        LabelSet: LabelSetPhraseIsOrColon @1:14
+			          IsOrColon: IsOrColon @1:14
+			          Labels: LabelSetSpecification @1:15
+			            Names: [1]
+			              [0] Identifier @1:15
+			                Name: "Person"
+			                Form: regular`},
+		{
+			name: "edge synonym then a colon is closed, and fails there", src: "EDGE :L",
+			err: `1:6: syntax error: found ":", expected <edge type name>`,
+		},
+		{
+			name: "edge synonym then a brace is closed, and fails there", src: "RELATIONSHIP {p INT}",
+			err: `1:14: syntax error: found "{", expected <edge type name>`,
+		},
+		{
+			name: "edge synonym then implies is closed, and fails there", src: "EDGE => :L",
+			err: `1:6: syntax error: found "=>", expected <edge type name>`,
+		},
+		{
+			name: "edge synonym then LABEL takes LABEL as the edge type name", src: "EDGE LABEL Knows",
+			err: `1:12: syntax error: found "Knows", expected "("`,
+		},
 		{name: "synonym then IS and a name is closed", src: "NODE IS Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
 			ClosedNodeReferenceValueType @1:1`},
 		{
