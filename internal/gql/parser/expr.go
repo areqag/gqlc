@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"math/bits"
+
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
 )
 
@@ -20,14 +22,16 @@ import (
 // NULL and the property reference's . name. An area adds one by calling
 // registerPrimary or registerPostfix from an init function in its own source
 // file, so no two areas edit one list. An area's production such as <numeric
-// value expression> is then p.expression at that production's level.
+// value expression> is then p.expression of that production's operand set,
+// setNumericValueExpression.
 
 // bindingPower is an operator level, loosest first. Each names the ISO
 // productions whose operator it is.
 type bindingPower int
 
 const (
-	bpNone bindingPower = iota
+	// Level 0 is no level, so an operandSet's zero value is empty.
+	_ bindingPower = iota
 	// bpDisjunction is OR and XOR: <boolean value expression>.
 	bpDisjunction
 	// bpConjunction is AND: <boolean term>.
@@ -60,44 +64,157 @@ const (
 	// bpPostfix is the postfix forms that bind to a primary and give a primary,
 	// such as <property reference>'s . name, which area AGGL registers.
 	bpPostfix
-	// bpPrimary is the level of a primary, as a primary rule reads it. An
-	// operand at bpPostfix or tighter is a <value expression primary>.
+	// bpParenthesizedValue is a parenthesized expression that is not a
+	// <parenthesized boolean value expression>, such as (a + b): a <value
+	// expression primary> but not a <boolean predicand>, so NOT (a + b) is an
+	// error. parenthesizedLevel gives it.
+	bpParenthesizedValue
+	// bpPrimary is the level of a primary, as a primary rule reads it, and of a
+	// parenthesized boolean value expression. An operand at bpPostfix or
+	// tighter is a <value expression primary>.
 	bpPrimary
+)
+
+// operandSet is a set of levels: the levels an operand may have been built at
+// for an operator or postfix form to apply to it. ISO's operand rules are not
+// monotone in binding power, so a floor cannot state them: a <boolean
+// primary> is a <predicate> or a primary but not a sum, though + binds more
+// tightly than a predicate, and the right operand of || is a primary, not a
+// <term>. Each set below transcribes one ISO production's alternatives as
+// levels. The engine cannot tell operand types apart, so where one operator
+// serves several families, as + serves the numeric, datetime and duration
+// ones, its set is the union over them.
+type operandSet uint32
+
+// levels returns the set of the given levels.
+func levels(bps ...bindingPower) operandSet {
+	var s operandSet
+	for _, bp := range bps {
+		s |= 1 << bp
+	}
+	return s
+}
+
+// has reports whether level is in s.
+func (s operandSet) has(level bindingPower) bool { return s&(1<<level) != 0 }
+
+// loosest returns the loosest level in s, which the engine climbs from to read
+// an operand of s.
+func (s operandSet) loosest() bindingPower {
+	return bindingPower(bits.TrailingZeros32(uint32(s)))
+}
+
+// The operand sets, named for the ISO productions they transcribe. An area
+// states a postfix form's operands, or reads one of its own productions with
+// expression, by naming one of these.
+var (
+	// setPrimary is <value expression primary>, and every production that is
+	// one or a function an area registers as a primary: <numeric primary>,
+	// <character string primary>, <byte string primary>, <datetime primary>,
+	// <duration primary>, <list primary>, <path value primary> and <record
+	// expression>.
+	setPrimary = levels(bpPostfix, bpParenthesizedValue, bpPrimary)
+	// setBooleanPredicand is <boolean predicand>: a <non-parenthesized value
+	// expression primary> or a <parenthesized boolean value expression>, so a
+	// primary but not (a + b).
+	setBooleanPredicand = levels(bpPostfix, bpPrimary)
+	// setFactor is <factor> and <duration factor>: [ <sign> ] and a primary.
+	setFactor = setPrimary | levels(bpSign)
+	// setTerm is <term> and <duration term>.
+	setTerm = setFactor | levels(bpMultiplicative)
+	// setNumericValueExpression is <numeric value expression>, <datetime value
+	// expression> and <duration value expression>.
+	setNumericValueExpression = setTerm | levels(bpAdditive)
+	// setStringValueExpression is <character string value expression>, <byte
+	// string value expression>, <list value expression> and <path value
+	// expression>: a concatenation or a primary, never a sum.
+	setStringValueExpression = setPrimary | levels(bpConcatenation)
+	// setComparisonPredicand is <comparison predicand>: a <common value
+	// expression> or a <boolean predicand>, never a predicate.
+	setComparisonPredicand = setNumericValueExpression | setStringValueExpression | setBooleanPredicand
+	// setBooleanPrimary is <boolean primary>: a <predicate> or a <boolean
+	// predicand>, never a sum, a concatenation or a parenthesized one.
+	setBooleanPrimary = setBooleanPredicand | levels(bpComparison)
+	// setBooleanTest is <boolean test>.
+	setBooleanTest = setBooleanPrimary | levels(bpTest)
+	// setBooleanFactor is <boolean factor>.
+	setBooleanFactor = setBooleanTest | levels(bpNegation)
+	// setBooleanTerm is <boolean term>.
+	setBooleanTerm = setBooleanFactor | levels(bpConjunction)
+	// setBooleanValueExpression is <boolean value expression>.
+	setBooleanValueExpression = setBooleanTerm | levels(bpDisjunction)
+	// setValueExpression is <value expression>: every level.
+	setValueExpression = setComparisonPredicand | setBooleanValueExpression
 )
 
 // infixOperator is an infix operator of the engine's.
 type infixOperator struct {
-	bp             bindingPower
-	nonAssociative bool
+	// bp is the level the operator binds at, and the level of what it builds.
+	bp bindingPower
+	// left and right are the operands it admits. A non-associative operator's
+	// left set leaves out its own level.
+	left, right operandSet
 }
 
 // infixOperators are ISO's infix value operators, keyed by spelling; a keyword
 // is upper case.
-var infixOperators = map[string]infixOperator{
-	"OR": {bp: bpDisjunction}, "XOR": {bp: bpDisjunction},
-	"AND": {bp: bpConjunction},
-	"=":   {bp: bpComparison, nonAssociative: true}, "<>": {bp: bpComparison, nonAssociative: true},
-	"<": {bp: bpComparison, nonAssociative: true}, ">": {bp: bpComparison, nonAssociative: true},
-	"<=": {bp: bpComparison, nonAssociative: true}, ">=": {bp: bpComparison, nonAssociative: true},
-	"||": {bp: bpConcatenation},
-	"+":  {bp: bpAdditive}, "-": {bp: bpAdditive},
-	"*": {bp: bpMultiplicative}, "/": {bp: bpMultiplicative},
+var infixOperators = func() map[string]infixOperator {
+	disjunction := infixOperator{bp: bpDisjunction, left: setBooleanValueExpression, right: setBooleanTerm}
+	comparison := infixOperator{bp: bpComparison, left: setComparisonPredicand, right: setComparisonPredicand}
+	additive := infixOperator{bp: bpAdditive, left: setNumericValueExpression, right: setTerm}
+	multiplicative := infixOperator{bp: bpMultiplicative, left: setTerm, right: setFactor}
+	return map[string]infixOperator{
+		"OR": disjunction, "XOR": disjunction,
+		"AND": {bp: bpConjunction, left: setBooleanTerm, right: setBooleanFactor},
+		"=":   comparison, "<>": comparison, "<": comparison, ">": comparison, "<=": comparison, ">=": comparison,
+		"||": {bp: bpConcatenation, left: setStringValueExpression, right: setPrimary},
+		"+":  additive, "-": additive,
+		"*": multiplicative, "/": multiplicative,
+	}
+}()
+
+// prefixOperator is a prefix operator of the engine's.
+type prefixOperator struct {
+	// bp is the level the operator binds at, and the level of what it builds.
+	bp bindingPower
+	// operand is the operand it admits.
+	operand operandSet
 }
 
-// prefixOperators are ISO's prefix value operators and the level each binds
-// its operand at.
-var prefixOperators = map[string]bindingPower{"NOT": bpNegation, "+": bpSign, "-": bpSign}
+// prefixOperators are ISO's prefix value operators: NOT of <boolean factor>,
+// and the <sign> of <factor> and <duration factor>.
+var prefixOperators = map[string]prefixOperator{
+	"NOT": {bp: bpNegation, operand: setBooleanTest},
+	"+":   {bp: bpSign, operand: setPrimary}, "-": {bp: bpSign, operand: setPrimary},
+}
 
 // primaryRule is a primary an area adds to the engine.
 type primaryRule struct {
 	// production is the ISO production the rule reads, for diagnostics.
 	production string
+	// level is the level the primary is built at, and the engine tries the
+	// rule only where an operand at that level could stand. The zero value is
+	// bpPrimary. A predicate that opens with a keyword, such as <exists
+	// predicate>, is bpComparison: it is a <boolean primary> and nothing
+	// tighter, so x = EXISTS {...} and - EXISTS {...} are refused at EXISTS.
+	level bindingPower
 	// at reports whether the primary opens at the current token. The rules of
 	// all areas must not overlap: the first registered that matches is taken,
 	// and registration runs in source file order.
 	at func(p *parser) bool
-	// parse reads the primary.
-	parse func(p *parser) (ast.ValueExpression, error)
+	// parse reads the primary and returns the level it built, or zero for the
+	// rule's level. Only a primary that encloses an expression returns another
+	// level: a parenthesized expression returns parenthesizedLevel of the level
+	// expressionAt reports for the expression inside.
+	parse func(p *parser) (ast.ValueExpression, bindingPower, error)
+}
+
+// builds returns the level r builds at, its zero value resolved.
+func (r primaryRule) builds() bindingPower {
+	if r.level == 0 {
+		return bpPrimary
+	}
+	return r.level
 }
 
 // postfixRule is a postfix form an area adds to the engine: something that
@@ -107,16 +224,31 @@ type postfixRule struct {
 	// bp is the level the form binds at, and the level of what it gives:
 	// bpTest, bpComparison or bpPostfix.
 	bp bindingPower
-	// operand is the loosest level the operand may have been built at: for
-	// <null predicate> ::= <value expression primary> <null predicate part 2>
-	// it is bpPostfix, so a + b IS NULL and a IS NULL IS NULL are errors.
-	// bpNone admits any operand the form's bp admits.
-	operand bindingPower
+	// operands is the operands the form admits, one of the sets above: for
+	// <normalized predicate> ::= <string value expression> <normalized
+	// predicate part 2> it is setStringValueExpression. The zero value is the
+	// set ISO gives most forms at bp: setBooleanPrimary for the truth test
+	// (<boolean test>), and setPrimary for a predicate's second part (<null
+	// predicate> ::= <value expression primary> <null predicate part 2>) and
+	// for a postfix primary. So a + b IS NULL and a IS NULL IS NULL are errors.
+	operands operandSet
 	// at reports whether the form opens at the current token. As for primaries,
 	// the rules must not overlap.
 	at func(p *parser) bool
 	// parse reads the form, given the operand it follows.
 	parse func(p *parser, operand ast.ValueExpression) (ast.ValueExpression, error)
+}
+
+// admits returns the operands r admits, its zero value resolved.
+func (r postfixRule) admits() operandSet {
+	switch {
+	case r.operands != 0:
+		return r.operands
+	case r.bp == bpTest:
+		return setBooleanPrimary
+	default:
+		return setPrimary
+	}
 }
 
 var (
@@ -131,30 +263,64 @@ func registerPrimary(r primaryRule) { primaryRules = append(primaryRules, r) }
 // function.
 func registerPostfix(r postfixRule) { postfixRules = append(postfixRules, r) }
 
-// expression reads a value expression whose operators all bind at least as
-// tightly as floor; expression(bpDisjunction) reads a whole <value expression>.
+// expression reads a value expression in the operand set s:
+// expression(setValueExpression) reads a whole <value expression>, and
+// expression(setNumericValueExpression) a <numeric value expression>. It
+// refuses an expression built at a level outside s at the token after it,
+// where an operator that would have brought it into s, such as a comparison
+// after NOT a + b, was wanted.
+func (p *parser) expression(s operandSet) (ast.ValueExpression, error) {
+	e, _, err := p.expressionAt(s)
+	return e, err
+}
+
+// expressionAt reads as expression does, and returns the level the expression
+// was built at, for a primary that encloses one to report its own level from.
+func (p *parser) expressionAt(s operandSet) (ast.ValueExpression, bindingPower, error) {
+	e, level, err := p.climb(s.loosest())
+	if err == nil && !s.has(level) {
+		return nil, level, p.unexpected()
+	}
+	return e, level, err
+}
+
+// parenthesizedLevel returns the level of an expression in parentheses, given
+// the level inside: bpPrimary for a <parenthesized boolean value expression>,
+// which is a <boolean predicand>, and bpParenthesizedValue for any other
+// <parenthesized value expression>, such as (a + b), which is not.
+func parenthesizedLevel(inside bindingPower) bindingPower {
+	if setBooleanValueExpression.has(inside) {
+		return bpPrimary
+	}
+	return bpParenthesizedValue
+}
+
+// climb reads a value expression whose operators all bind at least as tightly
+// as floor, and returns the level it was built at.
 //
 // Each operand is built at a level: the level of the operator that built it,
-// or bpPrimary for a primary. An operator applies to an operand built at its
-// own level or tighter, so ISO's left-recursive productions read left to
-// right: a - b - c is (a - b) - c. A non-associative operator wants its left
-// operand strictly tighter. A prefix operator reads its operand one level
-// tighter than its own, so it does not repeat.
+// or bpPrimary for a primary. An operator applies to a left operand only when
+// its level is in the operator's left set, so ISO's left-recursive productions
+// read left to right (a - b - c is (a - b) - c), a comparison does not
+// associate, and a + b AND c is refused at AND. It reads its right operand,
+// and a prefix operator its operand, with expression at the operand's set, so
+// a || b + c is refused at +, where the right operand of || ends, and NOT a +
+// b at the end, where a comparison could still have made a + b a predicate.
 //
 // The engine recurses only to read a right operand or a prefix operator's
 // operand, and each recursion is to a tighter level, so its own depth is
 // bounded by the number of levels. Unbounded nesting comes only through the
 // primaries, such as a parenthesised expression, which count it with
 // openBracket.
-func (p *parser) expression(floor bindingPower) (ast.ValueExpression, error) {
+func (p *parser) climb(floor bindingPower) (ast.ValueExpression, bindingPower, error) {
 	left, level, err := p.prefixExpression(floor)
 	if err != nil {
-		return nil, err
+		return nil, level, err
 	}
 	for {
 		var more bool
 		if left, level, more, err = p.extend(left, level, floor); err != nil || !more {
-			return left, err
+			return left, level, err
 		}
 	}
 }
@@ -163,7 +329,7 @@ func (p *parser) expression(floor bindingPower) (ast.ValueExpression, error) {
 // after left, which was built at level, when one binding at least as tightly
 // as floor follows. It reports whether it read one.
 func (p *parser) extend(left ast.ValueExpression, level, floor bindingPower) (ast.ValueExpression, bindingPower, bool, error) {
-	if r, ok := p.postfixAhead(); ok && r.bp >= floor && level >= r.operand {
+	if r, ok := p.postfixAhead(); ok && r.bp >= floor && r.admits().has(level) {
 		e, err := r.parse(p, left)
 		return e, r.bp, err == nil, err
 	}
@@ -171,11 +337,11 @@ func (p *parser) extend(left ast.ValueExpression, level, floor bindingPower) (as
 	if !ok || op.bp < floor {
 		return left, level, false, nil
 	}
-	if level < op.bp || (op.nonAssociative && level == op.bp) {
+	if !op.left.has(level) {
 		return nil, level, false, p.unexpected()
 	}
 	p.next()
-	right, err := p.expression(op.bp + 1)
+	right, err := p.expression(op.right)
 	if err != nil {
 		return nil, level, false, err
 	}
@@ -185,18 +351,21 @@ func (p *parser) extend(left ast.ValueExpression, level, floor bindingPower) (as
 // prefixExpression reads a prefix operator that binds at least as tightly as
 // floor, and its operand, or a primary. It returns the level it was built at.
 func (p *parser) prefixExpression(floor bindingPower) (ast.ValueExpression, bindingPower, error) {
-	if name, bp, ok := p.prefixAhead(); ok && bp >= floor {
+	if name, op, ok := p.prefixAhead(); ok && op.bp >= floor {
 		t := p.next()
-		operand, err := p.expression(bp + 1)
+		operand, err := p.expression(op.operand)
 		if err != nil {
-			return nil, bp, err
+			return nil, op.bp, err
 		}
-		return &ast.UnaryExpression{Pos: t.pos, Operator: name, Operand: operand}, bp, nil
+		return &ast.UnaryExpression{Pos: t.pos, Operator: name, Operand: operand}, op.bp, nil
 	}
 	for _, r := range primaryRules {
-		if r.at(p) {
-			e, err := r.parse(p)
-			return e, bpPrimary, err
+		if r.builds() >= floor && r.at(p) {
+			e, level, err := r.parse(p)
+			if level == 0 {
+				level = r.builds()
+			}
+			return e, level, err
 		}
 	}
 	return nil, bpPrimary, p.unexpected(production("value expression primary"))
@@ -221,10 +390,10 @@ func (p *parser) infixAhead() (string, infixOperator, bool) {
 	return name, op, ok
 }
 
-func (p *parser) prefixAhead() (string, bindingPower, bool) {
+func (p *parser) prefixAhead() (string, prefixOperator, bool) {
 	name := operatorName(p.tok())
-	bp, ok := prefixOperators[name]
-	return name, bp, ok
+	op, ok := prefixOperators[name]
+	return name, op, ok
 }
 
 func (p *parser) postfixAhead() (postfixRule, bool) {
