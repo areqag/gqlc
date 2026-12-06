@@ -157,6 +157,25 @@ func TestParseStatementBlock(t *testing.T) {
 	})
 }
 
+// TestStatementBlockChain pins the repetition of <next statement> in a
+// <statement block>: every NEXT is read, in order, at its position. Its
+// statements are ones that parse in full today (areas STMT and DML), so it
+// does not wait on any other area to land, and a prefix of the dump could not
+// reach Next past the first statement's subtree anyway.
+func TestStatementBlockChain(t *testing.T) {
+	p, err := newParser([]byte("DROP GRAPH TYPE t\nNEXT INSERT ()\n  NEXT INSERT ()"), nil)
+	mustNoError(t, err)
+	block, err := p.parseStatementBlock()
+	mustNoError(t, p.finish(err))
+	mustTrue(t, p.atEOF(), "the block stops before %s", p.tok().describe())
+	mustEqual(t, "1:1", block.First.Position().String())
+	mustLen(t, block.Next, 2)
+	for i, want := range []struct{ next, statement string }{{"2:1", "2:6"}, {"3:3", "3:8"}} {
+		mustEqual(t, want.next, block.Next[i].String(), "NEXT %d", i)
+		mustEqual(t, want.statement, block.Next[i].Statement.Position().String(), "statement %d", i)
+	}
+}
+
 func TestParseNextStatement(t *testing.T) {
 	testProduction(t, (*parser).parseNextStatement, []productionCase{
 		{name: "statement", src: "NEXT CREATE SCHEMA /s", want: `
@@ -390,9 +409,11 @@ func TestParseBindingTableExpression(t *testing.T) {
 		{name: "literal", src: "1", pending: specialStop("1:1")},
 		{name: "variable", src: "VARIABLE a.b", want: `
 			VariablePrimary @1:1
+			  Primary: PropertyReference @1:10
 		`, pending: []string{`1:10: ISO production <value expression primary> is not implemented`}},
 		{name: "parenthesized", src: "(a)", want: `
 			ParenthesizedObjectExpression @1:1
+			  Expression: BindingVariableReference @1:2
 		`, pending: []string{`1:1: ISO production <parenthesized value expression> is not implemented`}},
 		{name: "nothing", src: "", errAt: "1:1", pending: specialStop("1:1")},
 		{name: "reserved word", src: "CREATE", errAt: "1:1", pending: specialStop("1:1")},
@@ -403,10 +424,12 @@ func TestParseObjectExpressionPrimary(t *testing.T) {
 	testProduction(t, (*parser).parseObjectExpressionPrimary, []productionCase{
 		{name: "variable", src: "VARIABLE x", want: `
 			VariablePrimary @1:1
+			  Primary: BindingVariableReference @1:10
 		`, pending: []string{`1:10: ISO production <value expression primary> is not implemented`}},
 		{name: "variable alone", src: "VARIABLE", errAt: "1:9", pending: []string{`1:9: ISO production <value expression primary> is not implemented`}},
 		{name: "parenthesized", src: "(1 + 2)", want: `
 			ParenthesizedObjectExpression @1:1
+			  Expression: BinaryExpression @1:2
 		`, pending: []string{`1:1: ISO production <parenthesized value expression> is not implemented`}},
 		{name: "special case", src: "CAST(x AS INT)", pending: []string{`1:1: ISO production <non-parenthesized value expression primary special case> is not implemented`}},
 	})

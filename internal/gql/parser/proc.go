@@ -483,11 +483,14 @@ func (p *parser) parseCurrentGraph() (*ast.CurrentGraph, error) {
 //   - Any other regular identifier is an <object name or binding variable>.
 //   - Anything else is left to the <object expression primary>.
 //
-// So a.b is a binding table reference, b in the catalog object a, and never a
-// <property reference> of the binding variable a, which is an <object
-// expression primary> too: VARIABLE a.b reads it as one. ISO's VARIABLE exists
-// to make that choice, and a parser that reads a.b as a reference to a
-// property would leave no way to write the catalog object.
+// ISO's BNF is ambiguous at a.b: a <binding table reference> to b under the
+// catalog object a, or a <property reference> to the property b of the
+// binding variable a, which is an <object expression primary> too. gqlc reads
+// the bare form as the binding table reference, and VARIABLE a.b as the
+// property reference: ISO's VARIABLE is the explicit way to the value reading.
+// This is a decision, not a forced one: "a".b and ./a.b reach the catalog
+// object either way. Area STMT decides <graph expression>'s identical overlap
+// the same way (graphExpressionAhead).
 func (p *parser) parseBindingTableExpression() (ast.BindingTableExpression, error) {
 	t := p.tok()
 	switch {
