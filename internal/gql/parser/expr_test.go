@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -488,4 +490,27 @@ func TestValueFunctionLevel(t *testing.T) {
 		mustTrue(t, p.atEOF(), "%q stopped at %v", src, p.tok())
 		mustEqual(t, want, render(e), "%q", src)
 	}
+}
+
+// TestBareNameFallback holds that a bare name no rule reads is read through
+// area AGGL's parseBindingVariableReference: the parse stops there with
+// ErrUnimplemented until AGGL lands, the stop a row across areas expects, and
+// builds AGGL's node after. A reserved word is still a syntax error.
+func TestBareNameFallback(t *testing.T) {
+	withRules(t, nil, nil)
+	p, err := newParser([]byte("a"), nil)
+	mustNoError(t, err)
+	e, err := p.expression(setValueExpression)
+	if u := (ErrUnimplemented{}); errors.As(err, &u) {
+		mustEqual(t, "1:1: ISO production <binding variable reference> is not implemented", u.Error())
+	} else {
+		mustNoError(t, err)
+		if d := ast.Dump(e); !strings.HasPrefix(d, "BindingVariableReference @1:1\n") {
+			t.Fatalf("dump:\n%s\nwant a BindingVariableReference at 1:1", d)
+		}
+	}
+	p, err = newParser([]byte("MATCH"), nil)
+	mustNoError(t, err)
+	_, err = p.expression(setValueExpression)
+	mustErrorText(t, err, `1:1: syntax error: found "MATCH", expected <value expression primary>`)
 }

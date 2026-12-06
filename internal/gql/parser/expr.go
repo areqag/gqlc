@@ -385,6 +385,14 @@ func (p *parser) prefixExpression(floor bindingPower) (ast.ValueExpression, bind
 		}
 		return e, level, err
 	}
+	if p.tok().kind == tokWord && !isReserved(p.tok().text) {
+		// A bare name is a <binding variable reference>, read through its
+		// owner's parse function while no rule reads it: until that area
+		// lands, the parse stops there with ErrUnimplemented, the stop a
+		// row across areas expects, rather than with a syntax error.
+		e, err := widen[ast.ValueExpression](p.parseBindingVariableReference())
+		return e, bpPrimary, err
+	}
 	return nil, bpPrimary, p.unexpected(production("value expression primary"))
 }
 
