@@ -50,6 +50,12 @@ type parser struct {
 	// depth is how many levels of nesting the productions have opened
 	// (openBracket, descend).
 	depth int
+
+	// selectMatchDepth is one more than the depth at which a <select graph
+	// match> reads its <match statement>, and 0 outside one. Area QRES keeps
+	// it (qres.go): at that depth, a comma after a <graph pattern yield item>
+	// may open the next select graph match rather than another item.
+	selectMatchDepth int
 }
 
 func newParser(src []byte, opts []Option) (*parser, error) {
