@@ -864,6 +864,72 @@ func TestParseCatalogProcedureParentAndName(t *testing.T) {
 	testProduction(t, (*parser).parseCatalogProcedureParentAndName, catalogParentRows("CatalogProcedureParentAndName", "procedure name"))
 }
 
+// TestCatalogParentAndNameFields pins the fields of the parent-and-name nodes
+// that their rows' dump prefixes cannot reach: in a dump, the parent area REF
+// shapes stands between the node's first line and its Name. A parse that stops
+// at an absent area's stub is accepted here, as the rows pin where it stops.
+// One that succeeds must keep its parent or directory, and name the object
+// that stands last in src.
+func TestCatalogParentAndNameFields(t *testing.T) {
+	type parsed struct {
+		parent bool
+		name   *ast.Identifier
+	}
+	parses := map[string]func(*parser) (parsed, error){
+		"catalog graph parent and name": func(p *parser) (parsed, error) {
+			n, err := p.parseCatalogGraphParentAndName()
+			if err != nil {
+				return parsed{}, err
+			}
+			return parsed{n.Parent != nil, n.Name}, nil
+		},
+		"catalog binding table parent and name": func(p *parser) (parsed, error) {
+			n, err := p.parseCatalogBindingTableParentAndName()
+			if err != nil {
+				return parsed{}, err
+			}
+			return parsed{n.Parent != nil, n.Name}, nil
+		},
+		"catalog procedure parent and name": func(p *parser) (parsed, error) {
+			n, err := p.parseCatalogProcedureParentAndName()
+			if err != nil {
+				return parsed{}, err
+			}
+			return parsed{n.Parent != nil, n.Name}, nil
+		},
+		"catalog schema parent and name": func(p *parser) (parsed, error) {
+			n, err := p.parseCatalogSchemaParentAndName()
+			if err != nil {
+				return parsed{}, err
+			}
+			return parsed{n.Directory != nil, n.Name}, nil
+		},
+	}
+	srcs := map[string][]string{"catalog schema parent and name": {"/x", "/a/x", "/a/b/x", "/`a`/x"}}
+	for _, c := range catalogParentRows("", "") {
+		if c.err == "" {
+			for _, prod := range []string{"catalog graph parent and name", "catalog binding table parent and name", "catalog procedure parent and name"} {
+				srcs[prod] = append(srcs[prod], c.src)
+			}
+		}
+	}
+	for prod, list := range srcs {
+		for _, src := range list {
+			p, err := newParser([]byte(src), nil)
+			mustNoError(t, err)
+			got, err := parses[prod](p)
+			if errors.As(err, new(ErrUnimplemented)) {
+				continue
+			}
+			mustNoError(t, err, "<%s> %q", prod, src)
+			mustTrue(t, got.parent, "<%s> %q keeps its parent", prod, src)
+			at := ast.Pos{Offset: len(src) - 1, Line: 1, Column: len(src)}
+			mustEqual(t, "x", got.name.Name, "<%s> %q names x", prod, src)
+			mustEqual(t, at, got.name.Pos, "<%s> %q: the name stands last", prod, src)
+		}
+	}
+}
+
 // TestCatalogParentAhead pins where a <catalog object parent reference> is
 // taken to open, before a name, and so whether the parent-and-name forms hand
 // the input to area REF.
