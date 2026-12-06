@@ -545,7 +545,7 @@ func TestReferenceSynonymDecision(t *testing.T) {
 			ClosedNodeReferenceValueType @1:1`},
 		{name: "synonym then TYPE is closed", src: "NODE TYPE Person (p)", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
 			ClosedNodeReferenceValueType @1:1`},
-		{name: "synonym then a delimited name is closed", src: `EDGE "knows" (a)-[]->(b)`, pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
+		{name: "synonym then a delimited name is closed", src: `EDGE "knows" (a)-[:knows]->(b)`, pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
 			ClosedEdgeReferenceValueType @1:1`},
 		{name: "synonym then a colon is closed", src: "NODE :Person", pending: []string{"1:1: ISO production <node type specification> is not implemented"}, want: `
 			ClosedNodeReferenceValueType @1:1`},
@@ -565,9 +565,9 @@ func TestReferenceSynonymDecision(t *testing.T) {
 			name: "ANY is never closed", src: "ANY NODE Person", pending: []string{"1:5: ISO production <node synonym> is not implemented"},
 			err: `1:10: syntax error: found "Person", expected end of input`,
 		},
-		{name: "a parenthesis then an arc is an edge", src: "(a :L (x))<-[e]-(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
+		{name: "a parenthesis then an arc is an edge", src: "(:L {p STRING(10)})<-[:e]-(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
 			ClosedEdgeReferenceValueType @1:1`},
-		{name: "an undirected arc is an edge", src: "(a)~[e]~(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
+		{name: "an undirected arc is an edge", src: "(a)~[:e]~(b)", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
 			ClosedEdgeReferenceValueType @1:1`},
 		{
 			name: "a parenthesis then anything else is a node", src: "(a) | (b)", pending: []string{"1:1: ISO production <node type specification> is not implemented"},
@@ -656,7 +656,7 @@ func TestEdgeReferenceValueType(t *testing.T) {
 			  Any: true`},
 	})
 	testProduction(t, (*parser).parseClosedEdgeReferenceValueType, []productionCase{
-		{name: "pattern", src: "()-[]->()", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
+		{name: "pattern", src: "()-[:E]->()", pending: []string{"1:1: ISO production <edge type specification> is not implemented"}, want: `
 			ClosedEdgeReferenceValueType @1:1`},
 	})
 }
