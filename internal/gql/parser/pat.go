@@ -21,6 +21,27 @@ import (
 //   - SHORTEST opens a counted shortest path search or a counted shortest group
 //     search, which differ only in a trailing GROUP or GROUPS; the parts
 //     between are each one token, so shortestIsGroupSearch looks ahead for it.
+//   - A comma after a path pattern may open the next <select graph match>
+//     (area QRES) instead of another path pattern, since a select graph match
+//     list and a path pattern list both separate with commas, and a select
+//     graph match ends in a graph pattern. pathPatternAfterComma settles it
+//     with at most four tokens past the comma, and only directly inside a
+//     select graph match, the one place where a graph expression can follow
+//     (bd gqlc-ie2fj.6.7.1). A word followed by MATCH, OPTIONAL or a period
+//     opens a graph expression and its match statement, since no path
+//     pattern opens that way: FROM g MATCH (n), h MATCH (m) is two matches.
+//     A left paren, one token and a right paren are both a node pattern and
+//     a parenthesized graph expression, as in FROM g MATCH (n), (h) MATCH
+//     (m). There MATCH or OPTIONAL after the right paren decides it: nothing
+//     in a <select statement> lets a match statement follow a graph pattern,
+//     so the path pattern reading can never complete, and the select graph
+//     match wins. Followed by anything else, (h) is a node pattern. A
+//     parenthesized graph expression longer than one token, as in (s.h)
+//     MATCH, is read as a path pattern and fails, because telling it apart
+//     would take unbounded lookahead to the matching paren; written without
+//     the parens, it parses. Past those, the comma goes on to a path pattern
+//     whenever what follows can open one, and otherwise leaves the comma to
+//     the select graph match list.
 //
 // ISO's left-recursive levels are read iteratively: a <path term> is read as
 // a run of path factors, a <path concatenation> when there is more than one,
@@ -245,10 +266,48 @@ func (p *parser) parsePathPatternList() (*ast.PathPatternList, error) {
 			return nil, err
 		}
 		n.Patterns = append(n.Patterns, pp)
-		if !p.acceptSymbol(",") {
+		if !p.atSymbol(",") || !p.pathPatternAfterComma() {
 			return n, nil
 		}
+		p.next()
 	}
+}
+
+// pathPatternAfterComma reports whether the comma at the current token goes on
+// to another path pattern rather than to the next <select graph match> (the
+// file comment says how it decides).
+func (p *parser) pathPatternAfterComma() bool {
+	if p.selectMatchDepth != p.depth+1 {
+		return true
+	}
+	t := p.peek(1)
+	switch {
+	case isIdentifierToken(t) || t.kind == tokWord:
+		return p.wordAfterCommaOpensPathPattern(t)
+	case p.parenthesizedGraphAfterComma():
+		return false
+	}
+	return isPathPrimaryOpener(t)
+}
+
+// wordAfterCommaOpensPathPattern reports whether t, the word after a comma,
+// opens a path pattern: a path variable declaration or a path pattern prefix,
+// and not a graph expression followed by MATCH, OPTIONAL or a period.
+func (p *parser) wordAfterCommaOpensPathPattern(t token) bool {
+	if p.peekKeyword(2, "MATCH") || p.peekKeyword(2, "OPTIONAL") || p.peekSymbol(2, ".") {
+		return false
+	}
+	if isRegularWord(t) && p.peekSymbol(2, "=") {
+		return true
+	}
+	return isPathPatternPrefixOpener(t)
+}
+
+// parenthesizedGraphAfterComma reports whether a left paren, one token that is
+// not a symbol, a right paren, and MATCH or OPTIONAL follow a comma.
+func (p *parser) parenthesizedGraphAfterComma() bool {
+	return p.peekSymbol(1, "(") && p.peek(2).kind != tokSymbol && p.peekSymbol(3, ")") &&
+		(p.peekKeyword(4, "MATCH") || p.peekKeyword(4, "OPTIONAL"))
 }
 
 // parsePathPattern parses a <path pattern>.
@@ -323,8 +382,10 @@ func (p *parser) whereClause() (ast.Pos, ast.ValueExpression, error) {
 // keywords that are non-reserved (the path modes, SHORTEST) cannot be read as
 // anything else where a prefix may stand, because a path pattern expression
 // opens with a symbol.
-func (p *parser) atPathPatternPrefix() bool {
-	t := p.tok()
+func (p *parser) atPathPatternPrefix() bool { return isPathPatternPrefixOpener(p.tok()) }
+
+// isPathPatternPrefixOpener reports whether t can open a <path pattern prefix>.
+func isPathPatternPrefixOpener(t token) bool {
 	return isPathMode(t) || isKeyword(t, "ALL") || isKeyword(t, "ANY") || isKeyword(t, "SHORTEST")
 }
 

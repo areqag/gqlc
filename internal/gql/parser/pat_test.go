@@ -1,6 +1,13 @@
 package parser
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/chibidi-io/gqlc/internal/gql/ast"
+)
 
 // Area PAT's tests, and its registration with the ISO production gate
 // (gate_test.go). Area PAT owns this file: it adds its per-production table
@@ -477,6 +484,9 @@ func TestPATPathPatternList(t *testing.T) {
 			                    Name: "c"
 			                    Form: regular`},
 		{name: "missing pattern", src: "(a), , (b)", err: "1:6: syntax error: found \",\", expected <path primary>"},
+		// Outside a select graph match a comma always goes on to a path
+		// pattern (pathPatternAfterComma).
+		{name: "graph after comma", src: "(a), h MATCH (m)", err: "1:6: syntax error: found \"h\", expected <path primary>"},
 	})
 }
 
@@ -1639,4 +1649,129 @@ func TestPATBracketsPair(t *testing.T) {
 	mustNoError(t, err)
 	_, err = p.parsePathPrimary()
 	mustErrorText(t, p.finish(err), `1:2: syntax error: brackets nested too deep: found "-["`)
+}
+
+// TestPATPathPatternAfterComma pins the fourth choice of pat.go's file comment:
+// directly inside a select graph match, a comma after a path pattern goes on to
+// another path pattern only when what follows it can open one and is not a
+// graph expression and MATCH or OPTIONAL (bd gqlc-ie2fj.6.7.1).
+func TestPATPathPatternAfterComma(t *testing.T) {
+	cases := []struct {
+		src           string
+		selectMatch   bool
+		bracketsAbove int
+		want          bool
+	}{
+		{src: ", (m)", selectMatch: true, want: true},
+		{src: ", (m) -> (o)", selectMatch: true, want: true},
+		{src: ", (m:L) MATCH", selectMatch: true, want: true},
+		{src: ", -> (m)", selectMatch: true, want: true},
+		{src: ", -/ :L /-> (m)", selectMatch: true, want: true},
+		{src: ", p = (m)", selectMatch: true, want: true},
+		{src: ", WALK (m)", selectMatch: true, want: true},
+		{src: ", ANY SHORTEST (m)", selectMatch: true, want: true},
+		{src: ", h MATCH", selectMatch: true, want: false},
+		{src: ", h OPTIONAL", selectMatch: true, want: false},
+		{src: ", `h` MATCH", selectMatch: true, want: false},
+		{src: ", walk MATCH", selectMatch: true, want: false},
+		{src: ", walk OPTIONAL", selectMatch: true, want: false},
+		{src: ", trail.g MATCH", selectMatch: true, want: false},
+		{src: ", s.h MATCH", selectMatch: true, want: false},
+		{src: ", (h) MATCH", selectMatch: true, want: false},
+		{src: ", (h) OPTIONAL", selectMatch: true, want: false},
+		{src: ", ($g) MATCH", selectMatch: true, want: false},
+		{src: ", /g MATCH", selectMatch: true, want: false},
+		{src: ", $g MATCH", selectMatch: true, want: false},
+		{src: ", CURRENT_GRAPH MATCH", selectMatch: true, want: false},
+		{src: ",", selectMatch: true, want: false},
+		// Outside a select graph match no graph expression can follow the
+		// comma, so it always goes on to a path pattern.
+		{src: ", h MATCH", want: true},
+		{src: ", (h) MATCH", want: true},
+		// Inside a bracket the select graph match opened, as in an OPTIONAL
+		// { ... } block, the same holds.
+		{src: ", (h) MATCH", selectMatch: true, bracketsAbove: 1, want: true},
+	}
+	for _, c := range cases {
+		p, err := newParser([]byte(c.src), nil)
+		mustNoError(t, err)
+		if c.selectMatch {
+			p.selectMatchDepth = p.depth + 1
+		}
+		p.depth += c.bracketsAbove
+		mustEqual(t, c.want, p.pathPatternAfterComma(), "%q, select match %v, brackets above %d", c.src, c.selectMatch, c.bracketsAbove)
+	}
+}
+
+// TestPATSelectMatchComma pins, through a whole select statement body, where
+// the comma after a select graph match's last path pattern goes (bd
+// gqlc-ie2fj.6.7.1): matches lists how many path patterns each select graph
+// match reads, -1 for one that is not a simple match statement. A row whose
+// second graph expression is parenthesized may stop at another area's absent
+// stub, but only at graph, where that graph expression starts: a stop there
+// already shows the comma went to the select graph match list, since the path
+// pattern reading would read (h) and fail at MATCH.
+func TestPATSelectMatchComma(t *testing.T) {
+	cases := []struct {
+		src     string
+		matches []int
+		graph   string
+		err     string
+	}{
+		{src: "FROM g MATCH (n), h MATCH (m)", matches: []int{1, 1}},
+		{src: "FROM g MATCH (n), `h` OPTIONAL MATCH (m)", matches: []int{1, 1}},
+		// (h) is a node pattern and a parenthesized graph expression; only
+		// the reading with two select graph matches completes.
+		{src: "FROM g MATCH (n), (h) MATCH (m)", matches: []int{1, 1}, graph: "1:19"},
+		{src: "FROM g MATCH (n), (h), k MATCH (m)", matches: []int{2, 1}},
+		{src: "FROM g MATCH (n), (h) -> (m)", matches: []int{2}},
+		{src: "FROM g MATCH (n), h MATCH (m), (o)", matches: []int{1, 2}},
+		{src: "FROM g OPTIONAL MATCH (n), h MATCH (m)", matches: []int{1, 1}},
+		// Inside an OPTIONAL block the comma cannot open a select graph match.
+		{src: "FROM g OPTIONAL { MATCH (n), h MATCH (m) }", err: `1:30: syntax error: found "h", expected <path primary>`},
+		// The stated limit: a parenthesized graph expression of more than
+		// one token reads as a path pattern.
+		{src: "FROM g MATCH (n), (s.h) MATCH (m)", err: `1:21: syntax error: found ".", `},
+	}
+	for _, c := range cases {
+		t.Run(c.src, func(t *testing.T) {
+			p, err := newParser([]byte(c.src), nil)
+			mustNoError(t, err)
+			body, err := p.parseSelectStatementBody()
+			err = p.finish(err)
+			if err == nil && !p.atEOF() {
+				err = p.unexpected("end of input")
+			}
+			if c.err != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), c.err) {
+					t.Fatalf("got error %v, want one starting %q", err, c.err)
+				}
+				return
+			}
+			if u := (ErrUnimplemented{}); c.graph != "" && errors.As(err, &u) {
+				mustEqual(t, c.graph, u.Pos.String(), "the parse stopped at <%s>", u.Production)
+				in, loadErr := loadGate()
+				mustNoError(t, loadErr)
+				mustTrue(t, readPartition(t)[u.Production] != "PAT", "the parse stopped at area PAT's own stub <%s>", u.Production)
+				mustFalse(t, implemented(in, u.Production), "<%s> has landed, so the parse must get past it, not %q", u.Production, err)
+				t.Logf("the rest of the check waits for <%s>", u.Production)
+				return
+			}
+			mustNoError(t, err)
+			var got []int
+			for _, m := range body.Matches.Matches {
+				stmt := ast.Node(m.Match)
+				if opt, ok := m.Match.(*ast.OptionalMatchStatement); ok {
+					stmt = opt.Operand
+				}
+				s, ok := stmt.(*ast.SimpleMatchStatement)
+				if !ok {
+					got = append(got, -1)
+					continue
+				}
+				got = append(got, len(s.Pattern.Pattern.Paths.Patterns))
+			}
+			mustEqual(t, fmt.Sprint(c.matches), fmt.Sprint(got))
+		})
+	}
 }
