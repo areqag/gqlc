@@ -13,14 +13,15 @@ Written 2026-12-05 on the owner's ruling, under epic `gqlc-ie2fj`.
 
 What ANTLR costs here can be read off the tree as of `62abf5d7`:
 
-- **Memory.** `internal/grammar/dfacache` caps the ANTLR prediction DFA at 4096
-  states. Under fuzzing, distinct nested inputs grew it to 12 GB (bd
-  `gqlc-jjot2.49`).
+- **Memory.** Without a bound, the ANTLR prediction DFA keeps every state that
+  distinct nested inputs build: 1500 unclosed 110-deep property types parsed in
+  one process grew it to 12 GB (measured 2026-12-05 at `6aba78d8`, bd
+  `gqlc-jjot2.49`). `internal/grammar/dfacache` now caps it at 4096 states.
 - **Time.** In `GQL.g4`, query, expression and session rules cost about 0.1 to
   0.4 ms a token in prediction (bd `gqlc-jjot2.34`, `.35`, `.37`). So the schema
   parser refuses, statement by statement, everything that reaches them
-  (`ErrUnsupportedStatement`). That refusal also takes `LIKE`'s graph
-  expression and `AS COPY OF`.
+  (`ErrUnsupportedStatement`). That refusal also takes `CREATE GRAPH`'s
+  `AS COPY OF <graph expression>`.
 - **Bounds checked from outside.** `nesting` and `pathrun` scan the lexed tokens
   before the parser runs, so that the parser never sees the input that would
   blow it up.
@@ -30,8 +31,9 @@ What ANTLR costs here can be read off the tree as of `62abf5d7`:
   prose (`internal/grammar/gql/SOURCE.md`, adaptation 2).
 - **Provenance.** `GQL.g4` is a community transcription, and nothing records
   how it was made or checked (`SOURCE.md`). The normative artefact, ISO's
-  814-production BNF, is free, and its names are already vendored in
-  `internal/schema/gql/isobnf` (ADR 0014).
+  814-production BNF, is free, and the names of the 200 productions reachable
+  from graph-type DDL are already vendored in `internal/schema/gql/isobnf`
+  (ADR 0014).
 
 A recursive-descent parser has none of these failure shapes. Its memory is
 bounded by the input, its time is linear in the input, its bounds are ordinary
@@ -163,9 +165,12 @@ properties depend on.
 - The `GQL.g4`-denominator coverage gate (ADR 0014's "both are kept") loses its
   subject at cutover and is removed with it. The ISO-denominator gate stays.
 - Statements the schema parser now refuses for cost reasons
-  (`ErrUnsupportedStatement`, `LIKE`, `COPY OF`) become cheap to parse.
-  Whether gqlc then supports any of them is a separate decision, not one this
-  ADR makes.
+  (`ErrUnsupportedStatement`) become cheap to parse. Whether gqlc then supports
+  any of them is a separate decision, not one this ADR makes. The graph type
+  source refusals are not cost refusals and do not move: `LIKE` stays refused
+  under `ErrLikeGraphSource` for the semantic reason ADR 0016 records, and
+  `COPY OF` stays a `Parse` refusal resolved by the `Loader` (ADR 0034). Both
+  now parse into the tree and are refused by the schema layer.
 
 ## Falsifiers
 
