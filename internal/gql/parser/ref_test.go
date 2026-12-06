@@ -53,6 +53,30 @@ func TestSchemaReference(t *testing.T) {
 			    Name: "s"
 			    Form: regular
 		`},
+		// gqlc's reading of <relative directory path> (bd gqlc-ie2fj.2.23, see
+		// relativeDirectoryPath): a single double period may also end in a
+		// solidus, and directories may follow it.
+		{name: "parent, solidus, schema", src: "../s", want: `
+			RelativeDirectorySchemaReference @1:1
+			  Directory: RelativeDirectoryPath @1:1
+			    Parents: 1
+			  Schema: Identifier @1:4
+			    Name: "s"
+			    Form: regular
+		`},
+		{name: "parent, directory, schema", src: "../a/s", want: `
+			RelativeDirectorySchemaReference @1:1
+			  Directory: RelativeDirectoryPath @1:1
+			    Parents: 1
+			    Path: SimpleDirectoryPath @1:4
+			      Directories: [1]
+			        [0] Identifier @1:4
+			          Name: "a"
+			          Form: regular
+			  Schema: Identifier @1:6
+			    Name: "s"
+			    Form: regular
+		`},
 		{name: "grandparent then schema", src: "../../s", want: `
 			RelativeDirectorySchemaReference @1:1
 			  Directory: RelativeDirectoryPath @1:1
@@ -102,7 +126,6 @@ func TestSchemaReference(t *testing.T) {
 		{name: "reserved schema name", src: "/a/create", err: `1:4: syntax error: found "create", expected <schema name>`},
 		// ISO allows a solidus after a double period only before another double
 		// period: ../s is not a relative catalog schema reference.
-		{name: "parent then solidus", src: "../s", err: `1:3: syntax error: found "/", expected <schema name>`},
 		{name: "grandparent without solidus", src: "../.. s", err: `1:7: syntax error: found "s", expected "/"`},
 		{name: "relative without schema", src: "../../", err: `1:7: syntax error: found end of input, expected <schema name>`},
 		{name: "period then name", src: ". s", err: `1:3: syntax error: found "s", expected end of input`},
@@ -237,9 +260,23 @@ func TestRelativeDirectoryPath(t *testing.T) {
 			        Form: regular
 		`},
 		{name: "grandparent without solidus", src: "../..", err: `1:6: syntax error: found end of input, expected "/"`},
-		// ISO allows a solidus after a double period only before another double
-		// period, so a directory cannot follow a single one.
-		{name: "parent then directory", src: "../a/", err: `1:3: syntax error: found "/", expected end of input`},
+		// ISO's BNF, read literally, allows a solidus after a single double
+		// period only before another double period. gqlc reads it as allowing
+		// the solidus, and directories after it, after one double period too
+		// (bd gqlc-ie2fj.2.23, see relativeDirectoryPath).
+		{name: "parent and solidus", src: "../", want: `
+			RelativeDirectoryPath @1:1
+			  Parents: 1
+		`},
+		{name: "parent then directory", src: "../a/", want: `
+			RelativeDirectoryPath @1:1
+			  Parents: 1
+			  Path: SimpleDirectoryPath @1:4
+			    Directories: [1]
+			      [0] Identifier @1:4
+			        Name: "a"
+			        Form: regular
+		`},
 		{name: "period", src: ".", err: `1:1: syntax error: found ".", expected ".."`},
 	})
 }
@@ -477,6 +514,39 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			    Name: "g"
 			    Form: regular
 		`},
+		{name: "parent, solidus, schema, solidus", src: "../s/g", want: `
+			parentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
+			      Directory: RelativeDirectoryPath @1:1
+			        Parents: 1
+			      Schema: Identifier @1:4
+			        Name: "s"
+			        Form: regular
+			    Solidus: true
+			  Name: Identifier @1:6
+			    Name: "g"
+			    Form: regular
+		`},
+		{name: "parent, directory, schema", src: "../a/s/g", want: `
+			parentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: RelativeDirectorySchemaReference @1:1
+			      Directory: RelativeDirectoryPath @1:1
+			        Parents: 1
+			        Path: SimpleDirectoryPath @1:4
+			          Directories: [1]
+			            [0] Identifier @1:4
+			              Name: "a"
+			              Form: regular
+			      Schema: Identifier @1:6
+			        Name: "s"
+			        Form: regular
+			    Solidus: true
+			  Name: Identifier @1:8
+			    Name: "g"
+			    Form: regular
+		`},
 		{name: "grandparent, schema, solidus", src: "../../s/g", want: `
 			parentAndName @1:1
 			  Parent: SchemaObjectParentReference @1:1
@@ -569,6 +639,7 @@ func TestCatalogObjectParentReference(t *testing.T) {
 		// A relative catalog schema reference always names a schema, so in
 		// ../../g there is no name left for the object.
 		{name: "relative path leaves no name", src: "../../g", err: `1:8: syntax error: found end of input, expected <object name>`},
+		{name: "one-level relative path leaves no name", src: "../g", err: `1:5: syntax error: found end of input, expected <object name>`},
 		{name: "schema leaves no name", src: "/a/", err: `1:4: syntax error: found end of input, expected <object name>`},
 		{name: "trailing period", src: "/s/o.", err: `1:6: syntax error: found end of input, expected <object name>`},
 		{name: "reserved name", src: "/s/match", err: `1:4: syntax error: found "match", expected <object name>`},

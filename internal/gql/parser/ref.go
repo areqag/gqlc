@@ -221,26 +221,39 @@ func (p *parser) parseRelativeDirectoryPath() (*ast.RelativeDirectoryPath, error
 // relativeDirectoryPath parses a <relative directory path> whose simple
 // directory path takes at most limit directories, or every one there is when
 // limit is negative.
+//
+// gqlc's reading (bd gqlc-ie2fj.2.23): ISO's BNF, read literally, lets the
+// solidus that ends the path, and the <simple directory path> after it, follow
+// only two double periods or more, so a one-level climb to a schema s under
+// directory a would be spelled ..a/s and ../a/s would be refused. The parser
+// also takes the solidus, and directories, after a single double period: ../s,
+// ../a/s and ../s/g read as one parent, as the schema parser's ANTLR grammar
+// and the schema corpus spell them (test/data/schema/gql/corpus/17-references).
+// ..s, the literal spelling, still parses, to the same tree as ../s. Pinned by
+// the one-level rows of TestRelativeDirectoryPath, TestSchemaReference and
+// TestCatalogObjectParentReference.
 func (p *parser) relativeDirectoryPath(run *pathRun, limit int) (*ast.RelativeDirectoryPath, error) {
 	t, err := p.pathSeparator(run, "..")
 	if err != nil {
 		return nil, err
 	}
 	dir := &ast.RelativeDirectoryPath{Pos: t.pos, Parents: 1}
-	if !p.atSymbol("/") || !p.peekSymbol(1, "..") {
-		return dir, nil
-	}
 	for p.atSymbol("/") && p.peekSymbol(1, "..") {
 		if err := p.parentStep(run); err != nil {
 			return nil, err
 		}
 		dir.Parents++
 	}
-	if _, err := p.pathSeparator(run, "/"); err != nil {
+	open, err := p.acceptPathSeparator(run, "/")
+	switch {
+	case err != nil:
 		return nil, err
-	}
-	if dir.Path, err = p.optionalSimpleDirectoryPath(run, limit); err != nil {
-		return nil, err
+	case !open && dir.Parents > 1:
+		return nil, p.unexpected(quoteSymbol("/"))
+	case open:
+		if dir.Path, err = p.optionalSimpleDirectoryPath(run, limit); err != nil {
+			return nil, err
+		}
 	}
 	return dir, nil
 }
@@ -471,10 +484,10 @@ func (p *parser) directoryPairsAhead(n int) int {
 
 // relativeHeadAhead looks at the <relative directory path> that opens at the
 // current token, a double period, without consuming it. It reports whether the
-// path ends in the solidus after which a <simple directory path> may follow,
-// which ISO allows after two double periods or more, and if so the offset just
-// past that solidus. It looks no further than MaxPathLength allows, and
-// reports a longer path as not open: the parse then refuses it at the bound.
+// path ends in the solidus after which a <simple directory path> may follow
+// (relativeDirectoryPath), and if so the offset just past that solidus. It
+// looks no further than MaxPathLength allows, and reports a longer path as not
+// open: the parse then refuses it at the bound.
 func (p *parser) relativeHeadAhead() (n int, open bool) {
 	n = 1
 	for p.peekSymbol(n, "/") && p.peekSymbol(n+1, "..") {
@@ -482,9 +495,6 @@ func (p *parser) relativeHeadAhead() (n int, open bool) {
 			return n, false
 		}
 		n += 2
-	}
-	if n == 1 {
-		return n, false
 	}
 	if !p.peekSymbol(n, "/") {
 		return n, false
