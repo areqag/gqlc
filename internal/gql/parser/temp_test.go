@@ -146,6 +146,16 @@ func TestParseDatetimeValueExpression(t *testing.T) {
 			LocaldatetimeFunction @1:1
 			  Name: "LOCAL_DATETIME"
 		`},
+		// The sum starts at the left parenthesis (bd gqlc-ie2fj.6.9.1).
+		{name: "a parenthesized duration plus a datetime", src: "(d) + CURRENT_DATE", want: `
+			BinaryExpression @1:1
+			  Operator: "+"
+			  Left: testPrimary @1:2
+			    UnaryExpression: UnaryExpression @1:2
+			      Operator: "d"
+			  Right: DateFunction @1:7
+			    Name: "CURRENT_DATE"
+		`},
 		{name: "plus a duration term", src: "CURRENT_DATE + d * x", want: `
 			BinaryExpression @1:1
 			  Operator: "+"

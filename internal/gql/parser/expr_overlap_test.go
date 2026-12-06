@@ -26,10 +26,10 @@ import (
 // the corpus holds instead of the overlap. An entry whose rule is no longer
 // registered fails TestPrimaryRulesDoNotOverlap, so the list cannot outlive its
 // rule.
-var sanctionedOverlaps = map[string]string{
-	// VEXP's bridge to AGGL's and LIT's primaries (vexp.go), registered last.
-	"non-parenthesized value expression primary": "gqlc-ie2fj.6.21",
-}
+//
+// None is sanctioned today: VEXP's bridge to AGGL's and LIT's primaries, the
+// one entry this list had, was retired (bd gqlc-ie2fj.6.21).
+var sanctionedOverlaps = map[string]string{}
 
 // overlapVocabulary is the tokens the corpus is built from.
 func overlapVocabulary() []string {

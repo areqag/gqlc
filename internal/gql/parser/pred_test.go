@@ -106,8 +106,10 @@ func TestPREDEngine(t *testing.T) {
 			  Part2: NullPredicatePart2 @1:3
 			    Not: true
 		`},
+		// A node's Pos is its first token, the left parenthesis around its
+		// operand (bd gqlc-ie2fj.6.9.1).
 		{name: "null predicate of a parenthesised sum", src: "(a + 1) IS NULL", want: `
-			NullPredicate @1:2
+			NullPredicate @1:1
 			  Operand: BinaryExpression @1:2
 			    Operator: "+"
 			    Left: BindingVariableReference @1:2
@@ -125,8 +127,14 @@ func TestPREDEngine(t *testing.T) {
 			  Part2: NormalizedPredicatePart2 @1:8
 			    Not: true
 		`},
+		// Twice parenthesized: the outermost left parenthesis.
+		{name: "null predicate of a twice-parenthesised variable", src: "((a)) IS NULL", want: `
+			NullPredicate @1:1
+			  Operand: BindingVariableReference @1:3
+			  Part2: NullPredicatePart2 @1:7
+		`},
 		{name: "normalized predicate of a parenthesised sum", src: "(a + b) IS NORMALIZED", want: `
-			NormalizedPredicate @1:2
+			NormalizedPredicate @1:1
 			  Operand: BinaryExpression @1:2
 			    Operator: "+"
 			    Left: BindingVariableReference @1:2
@@ -237,6 +245,13 @@ func TestPREDEngine(t *testing.T) {
 		{name: "source predicate of a literal", src: "1 IS SOURCE OF e", err: `1:3: syntax error: found "IS"`},
 		{name: "destination predicate of a literal", src: "1 IS NOT DESTINATION OF e", err: `1:3: syntax error: found "IS"`},
 		{name: "directed predicate of a sum", src: "a + b IS DIRECTED", err: `1:7: syntax error: found "IS", expected end of input`},
+		// A parenthesised variable is a <parenthesized value expression>, not an
+		// element variable reference (bd gqlc-ie2fj.6.9.1).
+		{name: "directed predicate of a parenthesised variable", src: "(a) IS DIRECTED", err: `1:5: syntax error: found "IS"`},
+		{name: "labeled predicate of a parenthesised variable", src: "(a):L", err: `1:4: syntax error: found ":"`},
+		{name: "labeled predicate of a parenthesised variable with IS", src: "(a) IS LABELED L", err: `1:5: syntax error: found "IS"`},
+		{name: "source predicate of a parenthesised variable", src: "(a) IS SOURCE OF e", err: `1:5: syntax error: found "IS"`},
+		{name: "destination predicate of a twice-parenthesised variable", src: "((a)) IS DESTINATION OF e", err: `1:7: syntax error: found "IS"`},
 		{
 			name: "a keyword predicate's brackets count towards MaxDepth", src: "(SAME(a, b))", opts: []Option{MaxDepth(1)},
 			err: `1:6: syntax error: brackets nested too deep: found "("`,
@@ -322,7 +337,7 @@ func TestComparisonPredicate(t *testing.T) {
 			  Right: BindingVariableReference @1:10
 		`},
 		{name: "parenthesised boolean operand", src: "(a = b) = c", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "="
 			  Left: BinaryExpression @1:2
 			    Operator: "="

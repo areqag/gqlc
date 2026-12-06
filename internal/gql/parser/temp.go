@@ -107,7 +107,7 @@ func (p *parser) parseDatetimeValueExpression() (ast.ValueExpression, error) {
 		// duration plus a datetime primary is one. Anything else is a
 		// duration: a duration plus or minus a duration term.
 		datetime = datetime || (op.text == "+" && setNumericPrimary.has(level))
-		left = &ast.BinaryExpression{Pos: left.Position(), Operator: op.text, Left: left, Right: right}
+		left = &ast.BinaryExpression{Pos: p.startOf(left), Operator: op.text, Left: left, Right: right}
 	}
 	if !datetime {
 		return nil, p.unexpected(quoteSymbol("+"))

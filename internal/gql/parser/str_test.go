@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -48,6 +50,15 @@ func withSTR(t *testing.T) {
 func TestSTREngine(t *testing.T) {
 	withSTR(t)
 	testProduction(t, parseExpression, []productionCase{
+		// A sign's operand is a <numeric primary>, which a value function is
+		// (bd gqlc-ie2fj.6.13.1).
+		{name: "function as operand of a plus sign", src: "+UPPER(a)", want: `
+			UnaryExpression @1:1
+			  Operator: "+"
+			  Operand: Fold @1:2
+			    Function: "UPPER"
+			    Operand: BindingVariableReference @1:8
+		`},
 		{name: "function as left operand of ||", src: "UPPER(a) || b", want: `
 			BinaryExpression @1:1
 			  Operator: "||"
@@ -90,7 +101,10 @@ func TestSTREngine(t *testing.T) {
 		{name: "function keyword without parenthesis", src: "UPPER", err: `1:1: syntax error: found "UPPER", expected <value expression primary>`},
 		// TRIM ( with a top-level comma is area AGGL's <trim list function>,
 		// whose rule this test leaves out.
-		{name: "no comma in a single-character trim", src: "TRIM(a, n)", err: `1:7: syntax error: found ",", expected ")"`},
+		// TRIM( with a top-level comma is area AGGL's trim list function, which
+		// this test's rules leave out; STR's rule declines it (bd
+		// gqlc-ie2fj.6.13.2).
+		{name: "no comma in a single-character trim", src: "TRIM(a, n)", err: `1:1: syntax error: found "TRIM", expected <value expression primary>`},
 	})
 }
 
@@ -138,7 +152,7 @@ func TestCharacterStringConcatenation(t *testing.T) {
 	withSTR(t)
 	testProduction(t, (*parser).parseCharacterStringConcatenation, []productionCase{
 		{name: "concatenation", src: "(a) || TRIM(b)", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "||"
 			  Left: BindingVariableReference @1:2
 			  Right: SingleCharacterTrimFunction @1:8
@@ -578,4 +592,41 @@ func TestTrimByteString(t *testing.T) {
 		`},
 		{name: "not a comparison", src: "a <> b", err: `1:3: syntax error: found "<>", expected end of input`},
 	})
+}
+
+// TestPrimaryRulesDoNotDependOnOrder parses each source with the engine's
+// primary rules in registration order and reversed, and wants the same tree:
+// the rules must not overlap (expr.go primaryRule.at), so which file
+// registers first must not decide what a primary is. TRIM ( opens both area
+// AGGL's <trim list function> and area STR's <single-character trim
+// function>, and STR's rule declines a trim list function (bd
+// gqlc-ie2fj.6.13.2).
+func TestPrimaryRulesDoNotDependOnOrder(t *testing.T) {
+	sources := []string{
+		"TRIM(l, n)", "TRIM(l || m, a + b)", "TRIM(a)", "TRIM(BOTH 'x' FROM a)", "TRIM(CASE WHEN a THEN [b, c] END)",
+		"UPPER(a)", "a", "a.b", "(a).b", "1", `"x"`, "'s'", "TRUE", "NULL", "DATE '2024-01-01'", "[1, 2]", "{a: 1}",
+		"LIST [1]", "RECORD {a: 1}", "PATH [a]", "COUNT(*)", "ELEMENT_ID(a)", "ELEMENTS(p)", "$p", "SESSION_USER",
+		"CASE a WHEN 1 THEN 2 END", "CAST(a AS INT)", "GRAPH g", "TABLE t", "ABS(a)", "CARDINALITY(a)",
+		"CURRENT_DATE", "DURATION_BETWEEN(a, b)", "EXISTS {(a)}", "SAME(a, b)",
+	}
+	parse := func(src string) string {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		e, err := parseExpression(p)
+		if err = p.finish(err); err != nil {
+			return "error: " + err.Error()
+		}
+		return ast.Dump(e)
+	}
+	inOrder := map[string]string{}
+	for _, src := range sources {
+		inOrder[src] = parse(src)
+		mustFalse(t, strings.HasPrefix(inOrder[src], "error"), src, inOrder[src])
+	}
+	reversed := slices.Clone(primaryRules)
+	slices.Reverse(reversed)
+	withRules(t, reversed, postfixRules)
+	for _, src := range sources {
+		mustEqual(t, inOrder[src], parse(src), src)
+	}
 }

@@ -750,8 +750,12 @@ func (p *parser) atCatalogReference() bool {
 // whatever opens with neither VARIABLE nor a left parenthesis.
 //
 // A <property reference> whose source is parenthesized, as in (a).b, is a
-// special case that opens with a left parenthesis; this reads its
-// parenthesized source alone (bd gqlc-ie2fj.6.17).
+// special case that opens with a left parenthesis too. So a left parenthesis
+// opens a <value expression primary>, which the engine reads with its postfix
+// forms: one a postfix form extended is the special case, and one none did is
+// the parenthesized value expression (bd gqlc-ie2fj.6.17). The binding table
+// expression and the graph expression both reach (a).b here, so they read it
+// alike; a.b without parentheses stays theirs to decide.
 func (p *parser) parseObjectExpressionPrimary() (ast.ObjectExpressionPrimary, error) {
 	pos := p.pos()
 	switch {
@@ -762,11 +766,28 @@ func (p *parser) parseObjectExpressionPrimary() (ast.ObjectExpressionPrimary, er
 		}
 		return &ast.VariablePrimary{Pos: pos, Primary: primary}, nil
 	case p.atSymbol("("):
-		expr, err := p.parseParenthesizedValueExpression()
-		if err != nil {
-			return nil, err
-		}
-		return &ast.ParenthesizedObjectExpression{Pos: pos, Expression: expr}, nil
+		return p.parenthesizedObjectExpressionPrimary()
 	}
 	return widen[ast.ObjectExpressionPrimary](p.parseNonParenthesizedValueExpressionPrimarySpecialCase())
+}
+
+// parenthesizedObjectExpressionPrimary reads an <object expression primary>
+// that opens with a left parenthesis: a <parenthesized value expression>, or
+// a special case whose first primary is one, such as (a).b.
+func (p *parser) parenthesizedObjectExpressionPrimary() (ast.ObjectExpressionPrimary, error) {
+	t := p.tok()
+	e, level, err := p.expressionAt(setPrimary)
+	if err != nil {
+		return nil, err
+	}
+	if level != bpPostfix {
+		return &ast.ParenthesizedObjectExpression{Pos: t.pos, Expression: e}, nil
+	}
+	// Every postfix form at bpPostfix gives a special case today; one that did
+	// not would be no object expression primary.
+	s, ok := e.(ast.NonParenthesizedValueExpressionPrimarySpecialCase)
+	if !ok {
+		return nil, &SyntaxError{Pos: t.pos, Found: t.describe(), Expected: []string{production("object expression primary")}}
+	}
+	return s, nil
 }

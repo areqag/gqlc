@@ -326,6 +326,34 @@ func parenthesizedLevel(inside bindingPower) bindingPower {
 	return bpParenthesizedValue
 }
 
+// parenthesized records that e was read in parentheses opening at pos. The
+// call for the outermost parentheses comes last, so its position stays.
+func (p *parser) parenthesized(e ast.ValueExpression, pos ast.Pos) {
+	if p.parenStart == nil {
+		p.parenStart = map[ast.ValueExpression]ast.Pos{}
+	}
+	p.parenStart[e] = pos
+}
+
+// isParenthesized reports whether e was read in parentheses, so that (a) is
+// not the bare variable a, though both give the same node.
+func (p *parser) isParenthesized(e ast.ValueExpression) bool {
+	_, ok := p.parenStart[e]
+	return ok
+}
+
+// startOf returns the position of the first token of an operand: the left
+// parenthesis around it if it was read in parentheses, and its own position
+// otherwise. A node built on an operand, such as (a + b) * c or (a) IS NULL,
+// takes this as its Pos, so that its Pos is its first token as ast/doc.go
+// says, though the parentheses have no node (bd gqlc-ie2fj.6.9.1).
+func (p *parser) startOf(e ast.ValueExpression) ast.Pos {
+	if pos, ok := p.parenStart[e]; ok {
+		return pos
+	}
+	return e.Position()
+}
+
 // climb reads a value expression whose operators all bind at least as tightly
 // as floor, and returns the level it was built at.
 //
@@ -376,7 +404,7 @@ func (p *parser) extend(left ast.ValueExpression, level, floor bindingPower) (as
 	if err != nil {
 		return nil, level, false, err
 	}
-	return &ast.BinaryExpression{Pos: left.Position(), Operator: name, Left: left, Right: right}, op.bp, true, nil
+	return &ast.BinaryExpression{Pos: p.startOf(left), Operator: name, Left: left, Right: right}, op.bp, true, nil
 }
 
 // prefixExpression reads a prefix operator that binds at least as tightly as

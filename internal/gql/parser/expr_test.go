@@ -82,27 +82,14 @@ var isTrue = postfixRule{
 	},
 }
 
-// parenPrimary is a parenthesised expression, as areas VEXP and BNUM's
-// <parenthesized value expression> and <parenthesized boolean value
-// expression> would register it between them: one rule, since both open at
-// (, reporting the level of what it read inside with parenthesizedLevel. It
-// counts its nesting with openBracket.
+// parenPrimary is a parenthesised expression: area VEXP's rule, which is
+// also BNUM's <parenthesized boolean value expression>, both opening at (. It
+// reports the level of what it read inside with parenthesizedLevel, counts its
+// nesting with openBracket, and records where it opens for startOf.
 var parenPrimary = primaryRule{
 	production: "parenthesized value expression",
 	at:         func(p *parser) bool { return p.atSymbol("(") },
-	parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
-		if err := p.openBracket("("); err != nil {
-			return nil, 0, err
-		}
-		e, inside, err := p.expressionAt(setValueExpression)
-		if err != nil {
-			return nil, 0, err
-		}
-		if err := p.closeBracket(")"); err != nil {
-			return nil, 0, err
-		}
-		return e, parenthesizedLevel(inside), nil
-	},
+	parse:      (*parser).parenthesizedPrimary,
 }
 
 // dotName is a postfix primary, as area AGGL's <property reference> would
@@ -465,6 +452,7 @@ func TestValueFunctionLevel(t *testing.T) {
 	for src, want := range map[string]string{
 		"F(a) + b":       "((F a) + b)",
 		"-F(a) * b":      "((- (F a)) * b)",
+		"+F(a) * b":      "((+ (F a)) * b)",
 		"a || F(b)":      "(a || (F b))",
 		"F(a) || b":      "((F a) || b)",
 		"F(a) = b":       "((F a) = b)",

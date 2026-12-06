@@ -61,54 +61,31 @@ func init() {
 		at:         func(p *parser) bool { return p.atGraphReferenceKeyword() || p.atBindingTableReferenceKeyword() },
 		parse:      (*parser).referenceValuePrimary,
 	})
-	// Registered last, so every other rule is tried first.
-	registerPrimary(primaryRule{
-		production: "non-parenthesized value expression primary",
-		at:         func(p *parser) bool { return p.otherAreaPrimaryAt(0) != nil },
-		parse:      func(p *parser) (ast.ValueExpression, bindingPower, error) { return p.otherAreaPrimaryAt(0)(p) },
-	})
 }
 
-// primaryParse is a primaryRule's parse.
-type primaryParse = func(*parser) (ast.ValueExpression, bindingPower, error)
-
-// otherAreaPrimaryAt returns the parse function of the alternative of a
-// <non-parenthesized value expression primary> that areas AGGL and LIT own
-// and that opens at the token n ahead, or nil: a <binding variable
-// reference>, an <unsigned literal>, an <aggregate function>, an <element_id
-// function>, or a list, record or path value constructor.
+// otherAreaPrimaryAt reports whether the token n ahead opens an alternative
+// of a <non-parenthesized value expression primary> that areas AGGL and LIT
+// own: a <binding variable reference>, an <unsigned literal>, an <aggregate
+// function>, an <element_id function>, or a list, record or path value
+// constructor. referenceOperandAt asks it, since each of these opens an
+// <object expression primary> too.
 //
-// It is this area's dispatch from <non-parenthesized value expression
-// primary>, its special case and <unsigned value specification> to their
-// alternatives in those areas, registered as the last primary rule. Their own
-// rules come from files that sort before this one, so they are tried first and
-// take these tokens once registered; before then, a value expression reaches
-// their stubs and reports them unimplemented, rather than failing as if the
-// text were not GQL (productionCase's pending). Follow-up gqlc-ie2fj.6.21
-// decides its fate once both have landed. referenceOperandAt reuses it, since
-// each of these opens an <object expression primary> too.
-func (p *parser) otherAreaPrimaryAt(n int) primaryParse {
+// It looks ahead and reads nothing. This area once registered it as a primary
+// rule of its own, a bridge to those areas' stubs until they landed; their
+// rules have landed and take every token it took, so it is no rule now (bd
+// gqlc-ie2fj.6.21's decision). As a rule it matched every non-reserved word
+// ahead of the fallback rules, so ELEMENTS(p) read as a variable whenever it
+// was offered first (TestPrimaryRulesDoNotDependOnOrder).
+func (p *parser) otherAreaPrimaryAt(n int) bool {
 	t := p.peek(n)
 	switch {
-	case t.kind == tokWord && !isReserved(t.text):
-		return asPrimary((*parser).parseBindingVariableReference)
-	case isLiteralToken(t):
-		return unsignedLiteralPrimary
-	case isSymbol(t, "["):
-		return asPrimary((*parser).parseListValueConstructor)
-	case isSymbol(t, "{"):
-		return asPrimary((*parser).parseRecordConstructor)
+	case t.kind == tokWord && !isReserved(t.text), isLiteralToken(t), isSymbol(t, "["), isSymbol(t, "{"):
+		return true
+	case t.kind != tokWord:
+		return false
 	}
-	return p.otherAreaKeywordPrimaryAt(n)
-}
-
-// otherAreaKeywordPrimaryAt is otherAreaPrimaryAt for a reserved word.
-func (p *parser) otherAreaKeywordPrimaryAt(n int) primaryParse {
-	t := p.peek(n)
-	if k, ok := otherAreaKeywordPrimaries[operatorName(t)]; ok && t.kind == tokWord && k.opens(p.peek(n+1)) {
-		return k.parse
-	}
-	return nil
+	opens, ok := otherAreaKeywordPrimaries[operatorName(t)]
+	return ok && opens(p.peek(n+1))
 }
 
 // isLiteralToken reports whether t is a literal token: a number, or a
@@ -117,42 +94,24 @@ func isLiteralToken(t token) bool {
 	return t.kind == tokInteger || t.kind == tokNumber || t.kind == tokString || t.kind == tokByteString
 }
 
-// keywordPrimary is a primary of another area's that opens with a reserved
-// word: the word, then a token opens accepts.
-type keywordPrimary struct {
-	opens func(token) bool
-	parse primaryParse
-}
-
-// otherAreaKeywordPrimaries are the keyword-led alternatives otherAreaPrimaryAt
-// dispatches, keyed by the word.
-var otherAreaKeywordPrimaries = func() map[string]keywordPrimary {
+// otherAreaKeywordPrimaries are the alternatives otherAreaPrimaryAt knows that
+// open with a reserved word, keyed by the word: each reports whether the token
+// after the word completes the opening.
+var otherAreaKeywordPrimaries = func() map[string]func(token) bool {
 	anything := func(token) bool { return true }
 	paren := func(t token) bool { return isSymbol(t, "(") }
+	bracket := func(t token) bool { return isSymbol(t, "[") }
+	brace := func(t token) bool { return isSymbol(t, "{") }
 	str := func(t token) bool { return t.kind == tokString }
-	aggregate := keywordPrimary{paren, asPrimary((*parser).parseAggregateFunction)}
-	list := keywordPrimary{func(t token) bool { return isSymbol(t, "[") }, asPrimary((*parser).parseListValueConstructor)}
-	literal := keywordPrimary{anything, unsignedLiteralPrimary}
-	temporal := keywordPrimary{str, unsignedLiteralPrimary}
-	return map[string]keywordPrimary{
-		"TRUE": literal, "FALSE": literal, "UNKNOWN": literal, "NULL": literal,
-		"DATE": temporal, "TIME": temporal, "DATETIME": temporal, "TIMESTAMP": temporal, "DURATION": temporal,
-		"COUNT": aggregate, "AVG": aggregate, "MAX": aggregate, "MIN": aggregate, "SUM": aggregate,
-		"COLLECT_LIST": aggregate, "STDDEV_SAMP": aggregate, "STDDEV_POP": aggregate,
-		"PERCENTILE_CONT": aggregate, "PERCENTILE_DISC": aggregate,
-		"ELEMENT_ID": {paren, asPrimary((*parser).parseElementIDFunction)},
-		"PATH":       {func(t token) bool { return isSymbol(t, "[") }, asPrimary((*parser).parsePathValueConstructor)},
-		"RECORD":     {func(t token) bool { return isSymbol(t, "{") }, asPrimary((*parser).parseRecordConstructor)},
-		"LIST":       list, "ARRAY": list,
+	return map[string]func(token) bool{
+		"TRUE": anything, "FALSE": anything, "UNKNOWN": anything, "NULL": anything,
+		"DATE": str, "TIME": str, "DATETIME": str, "TIMESTAMP": str, "DURATION": str,
+		"COUNT": paren, "AVG": paren, "MAX": paren, "MIN": paren, "SUM": paren,
+		"COLLECT_LIST": paren, "STDDEV_SAMP": paren, "STDDEV_POP": paren,
+		"PERCENTILE_CONT": paren, "PERCENTILE_DISC": paren,
+		"ELEMENT_ID": paren, "PATH": bracket, "RECORD": brace, "LIST": bracket, "ARRAY": bracket,
 	}
 }()
-
-// unsignedLiteralPrimary reads an <unsigned literal> as a primary, through
-// <unsigned value specification>.
-func unsignedLiteralPrimary(p *parser) (ast.ValueExpression, bindingPower, error) {
-	e, err := p.parseUnsignedValueSpecification()
-	return e, 0, err
-}
 
 // asPrimary adapts a parse function to a primaryRule's parse, which reports the
 // level it built: zero, the rule's own.
@@ -240,7 +199,7 @@ var referenceOperandKeywords = []string{
 func (p *parser) referenceOperandAt(n int) bool {
 	t := p.peek(n)
 	switch {
-	case p.otherAreaPrimaryAt(n) != nil, t.kind == tokWord && isReferenceOperandKeyword(t):
+	case p.otherAreaPrimaryAt(n), t.kind == tokWord && isReferenceOperandKeyword(t):
 		return true
 	case t.kind == tokSymbol:
 		return p.referenceOperandSymbolAt(n)
@@ -352,8 +311,10 @@ func (p *parser) parseValueExpressionPrimary() (ast.ValueExpression, error) {
 // expression>, which reports its level by what it encloses
 // (parenthesizedLevel): (a = b) is also a <parenthesized boolean value
 // expression>, and (a + b) is not. It returns the enclosed expression's node:
-// the parentheses have none (ast/vexp.go).
+// the parentheses have none (ast/vexp.go). It records where they open
+// (parenthesized), for startOf and isParenthesized.
 func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, error) {
+	pos := p.pos()
 	if err := p.openBracket("("); err != nil {
 		return nil, 0, err
 	}
@@ -364,6 +325,7 @@ func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, erro
 	if err := p.closeBracket(")"); err != nil {
 		return nil, 0, err
 	}
+	p.parenthesized(e, pos)
 	return e, parenthesizedLevel(level), nil
 }
 

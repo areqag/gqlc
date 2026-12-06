@@ -60,7 +60,7 @@ func TestParseValueExpression(t *testing.T) {
 			          Form: extended
 		`},
 		{name: "parenthesized sum compared", src: "($a + $b) = SESSION_USER", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "="
 			  Left: BinaryExpression @1:2
 			    Operator: "+"
