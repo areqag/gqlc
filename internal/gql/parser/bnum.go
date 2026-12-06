@@ -133,7 +133,7 @@ func (p *parser) readTruthTest(operand ast.ValueExpression) (ast.ValueExpression
 	if _, err := p.expectKeyword("IS"); err != nil {
 		return nil, err
 	}
-	n := &ast.BooleanTest{Pos: operand.Position(), Operand: operand, Not: p.acceptKeyword("NOT")}
+	n := &ast.BooleanTest{Pos: p.startOf(operand), Operand: operand, Not: p.acceptKeyword("NOT")}
 	v, err := p.parseTruthValue()
 	if err != nil {
 		return nil, err

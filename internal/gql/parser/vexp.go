@@ -352,8 +352,10 @@ func (p *parser) parseValueExpressionPrimary() (ast.ValueExpression, error) {
 // expression>, which reports its level by what it encloses
 // (parenthesizedLevel): (a = b) is also a <parenthesized boolean value
 // expression>, and (a + b) is not. It returns the enclosed expression's node:
-// the parentheses have none (ast/vexp.go).
+// the parentheses have none (ast/vexp.go). It records where they open
+// (parenthesized), for startOf and isParenthesized.
 func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, error) {
+	pos := p.pos()
 	if err := p.openBracket("("); err != nil {
 		return nil, 0, err
 	}
@@ -364,6 +366,7 @@ func (p *parser) parenthesizedPrimary() (ast.ValueExpression, bindingPower, erro
 	if err := p.closeBracket(")"); err != nil {
 		return nil, 0, err
 	}
+	p.parenthesized(e, pos)
 	return e, parenthesizedLevel(level), nil
 }
 

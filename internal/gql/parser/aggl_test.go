@@ -254,6 +254,18 @@ func TestParseElementIDFunction(t *testing.T) {
 
 func TestParsePropertyReference(t *testing.T) {
 	testProduction(t, (*parser).parsePropertyReference, []productionCase{
+		// A parenthesized source: the reference's Pos is its first token, the
+		// left parenthesis (bd gqlc-ie2fj.6.9.1).
+		{name: "parenthesized source", src: "(a).b", want: `
+			PropertyReference @1:1
+			  Source: BindingVariableReference @1:2
+			    Variable: Identifier @1:2
+			      Name: "a"
+			      Form: regular
+			  Name: Identifier @1:5
+			    Name: "b"
+			    Form: regular
+		`},
 		{name: "property", src: "a.b", want: `
 			PropertyReference @1:1
 			  Source: BindingVariableReference @1:1

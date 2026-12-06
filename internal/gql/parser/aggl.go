@@ -281,7 +281,7 @@ func (p *parser) propertyReferenceAfter(source ast.ValueExpression) (ast.ValueEx
 	if err != nil {
 		return nil, err
 	}
-	return &ast.PropertyReference{Pos: source.Position(), Source: source, Name: name}, nil
+	return &ast.PropertyReference{Pos: p.startOf(source), Source: source, Name: name}, nil
 }
 
 // parsePropertySource parses a <property source>: a node or edge reference

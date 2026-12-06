@@ -138,7 +138,7 @@ func TestCharacterStringConcatenation(t *testing.T) {
 	withSTR(t)
 	testProduction(t, (*parser).parseCharacterStringConcatenation, []productionCase{
 		{name: "concatenation", src: "(a) || TRIM(b)", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "||"
 			  Left: BindingVariableReference @1:2
 			  Right: SingleCharacterTrimFunction @1:8

@@ -118,7 +118,7 @@ func TestBooleanValueExpression(t *testing.T) {
 			  TruthValue: "UNKNOWN"
 		`},
 		{name: "a parenthesized boolean value expression", src: "(a OR b) AND c", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "AND"
 			  Left: BinaryExpression @1:2
 			    Operator: "OR"
@@ -127,7 +127,7 @@ func TestBooleanValueExpression(t *testing.T) {
 			  Right: BindingVariableReference @1:14
 		`},
 		{name: "a truth test of a parenthesized boolean value expression", src: "(a OR b) IS TRUE", want: `
-			BooleanTest @1:2
+			BooleanTest @1:1
 			  Operand: BinaryExpression @1:2
 			    Operator: "OR"
 			    Left: BindingVariableReference @1:2
@@ -339,7 +339,7 @@ func TestNumericValueExpression(t *testing.T) {
 			      Right: BindingVariableReference @1:19
 		`},
 		{name: "a parenthesized sum is a primary", src: "(a + b) * c", want: `
-			BinaryExpression @1:2
+			BinaryExpression @1:1
 			  Operator: "*"
 			  Left: BinaryExpression @1:2
 			    Operator: "+"

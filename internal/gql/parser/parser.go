@@ -56,6 +56,12 @@ type parser struct {
 	// it (qres.go): at that depth, a comma after a <graph pattern yield item>
 	// may open the next select graph match rather than another item.
 	selectMatchDepth int
+
+	// parenStart maps an expression read in parentheses to the position of
+	// its outermost left parenthesis. The parentheses have no node
+	// (parenthesizedPrimary), so this is how a node built on the expression
+	// finds its first token (startOf), and how a rule tells (a) from a.
+	parenStart map[ast.ValueExpression]ast.Pos
 }
 
 func newParser(src []byte, opts []Option) (*parser, error) {

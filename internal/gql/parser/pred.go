@@ -30,9 +30,9 @@ import (
 // normalized predicate. Where ISO's operand is narrower than any set of
 // levels, the rule checks it: an <element variable reference> operand
 // (directed, labeled, source/destination) must be a
-// *ast.BindingVariableReference, the node of a bare variable. A parenthesised
-// variable passes if area VEXP's parenthesised expression gives the inner
-// node, which it may (bd gqlc-ie2fj.6.9.1).
+// *ast.BindingVariableReference, the node of a bare variable, not read in
+// parentheses (isParenthesized): (a) IS DIRECTED is refused at IS (bd
+// gqlc-ie2fj.6.9.1).
 
 func init() {
 	for _, r := range predPrimaryRules {
@@ -71,44 +71,44 @@ func keywordPredicate[N ast.ValueExpression](production, keyword string, parse f
 // [NOT], which is none of BNUM's truth values.
 var predPostfixRules = []postfixRule{
 	secondPart("null predicate part 2", 0, isForm("NULL"), (*parser).parseNullPredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.NullPredicatePart2) ast.ValueExpression {
-			return &ast.NullPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.NullPredicatePart2) ast.ValueExpression {
+			return &ast.NullPredicate{Pos: pos, Operand: o, Part2: part2}
 		}),
 	secondPart("value type predicate part 2", 0, isForm("TYPED", "::"), (*parser).parseValueTypePredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.ValueTypePredicatePart2) ast.ValueExpression {
-			return &ast.ValueTypePredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.ValueTypePredicatePart2) ast.ValueExpression {
+			return &ast.ValueTypePredicate{Pos: pos, Operand: o, Part2: part2}
 		}),
 	secondPart("normalized predicate part 2", setStringValueExpression, isForm(append([]string{"NORMALIZED"}, normalForms...)...),
 		(*parser).parseNormalizedPredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.NormalizedPredicatePart2) ast.ValueExpression {
-			return &ast.NormalizedPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.NormalizedPredicatePart2) ast.ValueExpression {
+			return &ast.NormalizedPredicate{Pos: pos, Operand: o, Part2: part2}
 		}),
 	elementSecondPart("directed predicate part 2", isForm("DIRECTED"), (*parser).parseDirectedPredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.DirectedPredicatePart2) ast.ValueExpression {
-			return &ast.DirectedPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.DirectedPredicatePart2) ast.ValueExpression {
+			return &ast.DirectedPredicate{Pos: pos, Operand: o, Part2: part2}
 		}),
 	elementSecondPart("labeled predicate part 2", func(p *parser) bool { return p.atSymbol(":") || p.atIsForm("LABELED") },
 		(*parser).parseLabeledPredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.LabeledPredicatePart2) ast.ValueExpression {
-			return &ast.LabeledPredicate{Pos: o.Position(), Operand: o, Part2: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.LabeledPredicatePart2) ast.ValueExpression {
+			return &ast.LabeledPredicate{Pos: pos, Operand: o, Part2: part2}
 		}),
 	elementSecondPart("source predicate part 2", isForm("SOURCE"), (*parser).parseSourcePredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.SourcePredicatePart2) ast.ValueExpression {
-			return &ast.SourceDestinationPredicate{Pos: o.Position(), Node: o, Source: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.SourcePredicatePart2) ast.ValueExpression {
+			return &ast.SourceDestinationPredicate{Pos: pos, Node: o, Source: part2}
 		}),
 	elementSecondPart("destination predicate part 2", isForm("DESTINATION"), (*parser).parseDestinationPredicatePart2,
-		func(o ast.ValueExpression, part2 *ast.DestinationPredicatePart2) ast.ValueExpression {
-			return &ast.SourceDestinationPredicate{Pos: o.Position(), Node: o, Destination: part2}
+		func(pos ast.Pos, o ast.ValueExpression, part2 *ast.DestinationPredicatePart2) ast.ValueExpression {
+			return &ast.SourceDestinationPredicate{Pos: pos, Node: o, Destination: part2}
 		}),
 }
 
 // secondPart is the postfix rule, at bpComparison, of a predicate whose second
 // part opens where at says and is read by part2, after an operand in the set
 // operands, whose zero value is a <value expression primary>; build makes the
-// predicate's node.
+// predicate's node, at the operand's first token (startOf).
 func secondPart[P ast.Node](
 	production string, operands operandSet, at func(*parser) bool,
-	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
+	part2 func(*parser) (P, error), build func(ast.Pos, ast.ValueExpression, P) ast.ValueExpression,
 ) postfixRule {
 	return postfixRule{
 		production: production, bp: bpComparison, operands: operands, at: at,
@@ -117,7 +117,7 @@ func secondPart[P ast.Node](
 			if err != nil {
 				return nil, err
 			}
-			return build(o, n), nil
+			return build(p.startOf(o), o, n), nil
 		},
 	}
 }
@@ -126,7 +126,7 @@ func secondPart[P ast.Node](
 // <element variable reference>, which elementVariableOperand holds it to.
 func elementSecondPart[P ast.Node](
 	production string, at func(*parser) bool,
-	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
+	part2 func(*parser) (P, error), build func(ast.Pos, ast.ValueExpression, P) ast.ValueExpression,
 ) postfixRule {
 	r := secondPart(production, 0, at, part2, build)
 	read := r.parse
@@ -180,9 +180,11 @@ func (p *parser) isNot() (ast.Pos, bool, error) {
 
 // elementVariableOperand refuses an operand that is not an <element variable
 // reference>, at the second part that follows it, where the engine would have
-// stopped had the rule not opened.
+// stopped had the rule not opened. A parenthesised variable, (a), gives the
+// variable's node, but it is a <parenthesized value expression> and no element
+// variable reference, so it is refused too (bd gqlc-ie2fj.6.9.1).
 func (p *parser) elementVariableOperand(operand ast.ValueExpression) error {
-	if _, ok := operand.(*ast.BindingVariableReference); !ok {
+	if _, ok := operand.(*ast.BindingVariableReference); !ok || p.isParenthesized(operand) {
 		return p.unexpected()
 	}
 	return nil
@@ -227,7 +229,7 @@ func (p *parser) parseComparisonPredicate() (*ast.BinaryExpression, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &ast.BinaryExpression{Pos: left.Position(), Operator: part2.Op.Operator, Left: left, Right: part2.Right}, nil
+	return &ast.BinaryExpression{Pos: p.startOf(left), Operator: part2.Op.Operator, Left: left, Right: part2.Right}, nil
 }
 
 // parseComparisonPredicatePart2 parses a <comparison predicate part 2>. Area
