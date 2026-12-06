@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"errors"
+	"reflect"
 	"strconv"
 	"testing"
 
@@ -28,23 +30,84 @@ func TestParseValueType(t *testing.T) {
 			UUIDType @1:1
 			  NotNull: NotNull @1:6
 		`},
-		{name: "reference reaches area VCON", src: "GRAPH", err: "1:1: ISO production <reference value type> is not implemented"},
-		{name: "any graph is a reference", src: "ANY PROPERTY GRAPH", err: "1:1: ISO production <reference value type> is not implemented"},
-		{name: "node type pattern is a reference", src: "(:A)", err: "1:1: ISO production <reference value type> is not implemented"},
-		{name: "binding table is a reference", src: "BINDING TABLE {}", err: "1:1: ISO production <reference value type> is not implemented"},
-		{name: "edge kind is a reference", src: "DIRECTED EDGE", err: "1:1: ISO production <reference value type> is not implemented"},
-		{name: "path is constructed", src: "PATH", err: "1:1: ISO production <constructed value type> is not implemented"},
-		{name: "prefix list is constructed", src: "LIST<INT>", err: "1:1: ISO production <constructed value type> is not implemented"},
-		{name: "group list is constructed", src: "GROUP ARRAY", err: "1:1: ISO production <constructed value type> is not implemented"},
-		{name: "record is constructed", src: "{ a :: INT }", err: "1:1: ISO production <constructed value type> is not implemented"},
-		{name: "any record is constructed", src: "ANY RECORD", err: "1:1: ISO production <constructed value type> is not implemented"},
-		{name: "any is a dynamic union", src: "ANY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
-		{name: "property value is a dynamic union", src: "PROPERTY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
-		{name: "any property value is a dynamic union", src: "ANY PROPERTY VALUE", err: "1:1: ISO production <dynamic union type> is not implemented"},
 		{name: "identifier", src: "city", err: `1:1: syntax error: found "city", expected <value type>`},
 		{name: "integer", src: "1", err: `1:1: syntax error: found "1", expected <value type>`},
 		{name: "end of input", src: "", err: `1:1: syntax error: found end of input, expected <value type>`},
 	})
+}
+
+// TestValueTypeDispatch holds parseValueType and parsePredefinedType to the
+// alternative they choose for each of area VCON's start sets, whether or not
+// area VCON, and the areas it calls, have landed. A row names the VCON
+// production that must be called and the node types its parse may return, and
+// passes when the parse:
+//
+//   - stops at that production's ErrUnimplemented at 1:1, before VCON lands;
+//   - stops at an ErrUnimplemented of an area other than VPRE and VCON, which
+//     only VCON's parse functions call from here, while those areas are out;
+//   - or reads the whole input into one of nodes, once they are all in.
+//
+// The second case does not tell apart two VCON branches that reach the same
+// other area; the first and third do.
+func TestValueTypeDispatch(t *testing.T) {
+	owner := readPartition(t)
+	for _, c := range []struct {
+		name, src, branch string
+		parse             func(*parser) (ast.Node, error)
+		nodes             []string
+	}{
+		{"graph", "GRAPH", "reference value type", nil, []string{"OpenGraphReferenceValueType"}},
+		{"any property graph", "ANY PROPERTY GRAPH", "reference value type", nil, []string{"OpenGraphReferenceValueType"}},
+		{"property graph", "PROPERTY GRAPH", "reference value type", nil, []string{"OpenGraphReferenceValueType"}},
+		{"node type pattern", "(:A)", "reference value type", nil, []string{"ClosedNodeReferenceValueType"}},
+		{"binding table", "BINDING TABLE {}", "reference value type", nil, []string{"BindingTableReferenceValueType"}},
+		{"table", "TABLE {}", "reference value type", nil, []string{"BindingTableReferenceValueType"}},
+		{"node", "NODE", "reference value type", nil, []string{"OpenNodeReferenceValueType"}},
+		{"any vertex", "ANY VERTEX", "reference value type", nil, []string{"OpenNodeReferenceValueType"}},
+		{"any edge", "ANY EDGE", "reference value type", nil, []string{"OpenEdgeReferenceValueType"}},
+		{"relationship", "RELATIONSHIP", "reference value type", nil, []string{"OpenEdgeReferenceValueType"}},
+		{"edge kind", "UNDIRECTED EDGE e CONNECTING (a ~ b)", "reference value type", nil, []string{"ClosedEdgeReferenceValueType"}},
+		{"path", "PATH", "constructed value type", nil, []string{"PathValueType"}},
+		{"prefix list", "LIST<INT>", "constructed value type", nil, []string{"ListValueType"}},
+		{"array", "ARRAY", "constructed value type", nil, []string{"ListValueType"}},
+		{"group list", "GROUP ARRAY", "constructed value type", nil, []string{"ListValueType"}},
+		{"record", "RECORD", "constructed value type", nil, []string{"RecordType"}},
+		{"field types", "{ a :: INT }", "constructed value type", nil, []string{"RecordType"}},
+		{"any record", "ANY RECORD", "constructed value type", nil, []string{"RecordType"}},
+		{"any", "ANY", "dynamic union type", nil, []string{"OpenDynamicUnionType"}},
+		{"any value", "ANY VALUE", "dynamic union type", nil, []string{"OpenDynamicUnionType"}},
+		{"any union", "ANY <INT>", "dynamic union type", nil, []string{"ClosedDynamicUnionType"}},
+		{"property value", "PROPERTY VALUE", "dynamic union type", nil, []string{"DynamicPropertyValueType"}},
+		{"any property value", "ANY PROPERTY VALUE", "dynamic union type", nil, []string{"DynamicPropertyValueType"}},
+		{"predefined reference", "VERTEX", "reference value type", func(p *parser) (ast.Node, error) {
+			return widen[ast.Node](p.parsePredefinedType())
+		}, []string{"OpenNodeReferenceValueType"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			parse := c.parse
+			if parse == nil {
+				parse = func(p *parser) (ast.Node, error) { return widen[ast.Node](p.parseValueType()) }
+			}
+			p, err := newParser([]byte(c.src), nil)
+			require.NoError(t, err)
+			n, err := parse(p)
+			err = p.finish(err)
+			var unimpl ErrUnimplemented
+			switch {
+			case err == nil:
+				require.True(t, p.atEOF(), "stopped short at %s", p.tok().describe())
+				require.Contains(t, c.nodes, reflect.TypeOf(n).Elem().Name())
+			case errors.As(err, &unimpl) && unimpl.Production == c.branch:
+				require.Equal(t, "1:1", unimpl.Pos.String(), "<%s> is chosen at the first token", c.branch)
+			case errors.As(err, &unimpl):
+				area := owner[unimpl.Production]
+				require.NotContains(t, []string{"VPRE", "VCON"}, area,
+					"stopped at <%s> of area %s, not at <%s> or past it: %v", unimpl.Production, area, c.branch, err)
+			default:
+				require.NoError(t, err, "<%s> was not chosen", c.branch)
+			}
+		})
+	}
 }
 
 // TestValueTypeSuffixes holds parseValueType to its registered suffixes: each
@@ -128,7 +191,6 @@ func TestParsePredefinedType(t *testing.T) {
 			EmptyType @1:1
 			  Name: "NOTHING"
 		`},
-		{name: "reference reaches area VCON", src: "NODE", err: "1:1: ISO production <reference value type> is not implemented"},
 		{name: "path is not predefined", src: "PATH", err: `1:1: syntax error: found "PATH", expected <predefined type>`},
 	})
 }
