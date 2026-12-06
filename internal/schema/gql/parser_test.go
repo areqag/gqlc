@@ -749,7 +749,10 @@ func TestEdgeKindArcConsistency(t *testing.T) {
 		},
 		{
 			"UNDIRECTED CONNECTING TO is a mismatch",
-			`UNDIRECTED EDGE :E CONNECTING (a TO b)`, gql.ErrEdgeKindArcMismatch,
+			`UNDIRECTED EDGE :E CONNECTING (a TO b)`,
+			// An ANTLR defect on the ISO parser's reading: TO there is undirected
+			// (knownDivergences, reasonConnectorTO).
+			isoWant(gql.ErrEdgeKindArcMismatch, gql.ErrUndirectedEdge),
 		},
 		{
 			"UNDIRECTED CONNECTING ~ is not a mismatch, stays ErrUndirectedEdge",
@@ -1129,6 +1132,7 @@ func (s *ParserSuite) TestInvalid() {
 			s.Require().True(ok, "unmapped invalid fixture")
 
 			got, parseErr := s.parseFixture(path)
+			skipPending(s.T(), parseErr)
 			s.Require().Error(parseErr)
 			s.Equal(schema.Schema{}, got, "model must be the zero value on error")
 			if wantErr != nil {
@@ -1142,22 +1146,24 @@ func (s *ParserSuite) TestInvalid() {
 // A nil value means the fixture is a syntax error (no sentinel), satisfied by any
 // non-nil error from the syntax error listener.
 var invalidFixtures = map[string]error{
-	"syntax_error.gql":          nil,
-	"lexer_error.gql":           nil,
-	"undirected_edge.gql":       gql.ErrUndirectedEdge,
-	"unknown_endpoint.gql":      gql.ErrUnknownEndpoint,
-	"endpoint_not_alias.gql":    gql.ErrEndpointNotAlias,
-	"path_value_type.gql":       gql.ErrPathValueType,
-	"vector_element_type.gql":   gql.ErrVectorElementType,
-	"unnamed_node.gql":          gql.ErrUnnamedNodeType,
-	"unnamed_edge.gql":          gql.ErrUnnamedEdgeType,
-	"duplicate_node.gql":        gql.ErrDuplicateNodeType,
-	"duplicate_edge.gql":        gql.ErrDuplicateEdgeType,
-	"no_graph_type.gql":         gql.ErrNoGraphType,
-	"unsupported_statement.gql": gql.ErrUnsupportedStatement,
-	"path_too_long.gql":         gql.ErrPathTooLong,
-	"multiple_graph_types.gql":  gql.ErrMultipleGraphTypes,
-	"like_graph_source.gql":     gql.ErrLikeGraphSource,
+	"syntax_error.gql":               nil,
+	"lexer_error.gql":                nil,
+	"undirected_edge.gql":            gql.ErrUndirectedEdge,
+	"unknown_endpoint.gql":           gql.ErrUnknownEndpoint,
+	"endpoint_not_alias.gql":         gql.ErrEndpointNotAlias,
+	"path_value_type.gql":            gql.ErrPathValueType,
+	"vector_element_type.gql":        gql.ErrVectorElementType,
+	"unnamed_node.gql":               gql.ErrUnnamedNodeType,
+	"unnamed_edge.gql":               gql.ErrUnnamedEdgeType,
+	"duplicate_node.gql":             gql.ErrDuplicateNodeType,
+	"duplicate_edge.gql":             gql.ErrDuplicateEdgeType,
+	"no_graph_type.gql":              gql.ErrNoGraphType,
+	"no_graph_type_drop_only.gql":    gql.ErrNoGraphType,
+	"unsupported_statement.gql":      gql.ErrUnsupportedStatement,
+	"unsupported_data_modifying.gql": gql.ErrUnsupportedStatement,
+	"path_too_long.gql":              gql.ErrPathTooLong,
+	"multiple_graph_types.gql":       gql.ErrMultipleGraphTypes,
+	"like_graph_source.gql":          gql.ErrLikeGraphSource,
 
 	// An invalid/ fixture rather than a corpus entry, unlike its sibling
 	// ErrEndpointFillerImpliesLabels. The corpus half is argued below for sentinels

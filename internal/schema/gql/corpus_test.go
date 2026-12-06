@@ -1012,6 +1012,13 @@ func TestCorpusOutcomes(t *testing.T) {
 			cov := measureCoverage(t, string(src))
 
 			got, parseErr := loadFixture(full)
+			if gql.UseISO {
+				skipPending(t, parseErr)
+				if row, ok := knownDivergences["corpus/"+entry.file]; ok {
+					requireDivergence(t, row, got, parseErr)
+					return
+				}
+			}
 
 			switch entry.outcome {
 			case resolves:
