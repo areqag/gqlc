@@ -7,7 +7,8 @@ import (
 // Area NEST, bead gqlc-ie2fj.2.2: the nested graph type specification of ISO
 // 18.1, the braces and the comma-separated list of node and edge types inside
 // them. The node and edge types themselves are areas NODE and EDGE's;
-// elementTypeAhead decides which of the two each element is.
+// parseElementTypeSpecification and parenthesizedElementType decide which of
+// the two each element is.
 
 // parseNestedGraphTypeSpecification parses a <nested graph type
 // specification>: a graph type specification body between braces. Areas CAT,
