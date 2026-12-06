@@ -38,12 +38,12 @@ func at(pos, stop string) []string { return []string{pos + ": " + stop} }
 var variablePrimary = primaryRule{
 	production: "binding variable reference",
 	at:         func(p *parser) bool { return p.tok().kind == tokWord && !isReserved(p.tok().text) },
-	parse: func(p *parser) (ast.ValueExpression, error) {
+	parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 		id, err := p.parseRegularIdentifier()
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		return &ast.BindingVariableReference{Pos: id.Pos}, nil
+		return &ast.BindingVariableReference{Pos: id.Pos}, 0, nil
 	},
 }
 
@@ -52,9 +52,9 @@ var variablePrimary = primaryRule{
 var integerPrimary = primaryRule{
 	production: "unsigned literal",
 	at:         func(p *parser) bool { return p.tok().kind == tokInteger },
-	parse: func(p *parser) (ast.ValueExpression, error) {
+	parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
 		t := p.next()
-		return &testPrimary{ast.UnaryExpression{Pos: t.pos, Operator: t.text}}, nil
+		return &testPrimary{ast.UnaryExpression{Pos: t.pos, Operator: t.text}}, 0, nil
 	},
 }
 
@@ -125,16 +125,13 @@ func TestPREDEngine(t *testing.T) {
 			  Part2: NormalizedPredicatePart2 @1:8
 			    Not: true
 		`},
-		// A sum is no <string value expression>, but that is its type: the
-		// engine admits the normalized predicate's operand from the level of
-		// ||, as bd gqlc-ie2fj.2.14 records.
-		{name: "normalized predicate of a sum is read", src: "a + b IS NORMALIZED", want: `
-			NormalizedPredicate @1:1
-			  Operand: BinaryExpression @1:1
+		{name: "normalized predicate of a parenthesised sum", src: "(a + b) IS NORMALIZED", want: `
+			NormalizedPredicate @1:2
+			  Operand: BinaryExpression @1:2
 			    Operator: "+"
-			    Left: BindingVariableReference @1:1
-			    Right: BindingVariableReference @1:5
-			  Part2: NormalizedPredicatePart2 @1:7
+			    Left: BindingVariableReference @1:2
+			    Right: BindingVariableReference @1:6
+			  Part2: NormalizedPredicatePart2 @1:9
 		`},
 		{name: "comparison", src: "a <= b || c", want: `
 			BinaryExpression @1:1
@@ -223,6 +220,7 @@ func TestPREDEngine(t *testing.T) {
 		{name: "null predicate of a comparison", src: "a = b IS NULL", err: `1:7: syntax error: found "IS", expected end of input`},
 		{name: "null predicate of a concatenation", src: "a || b IS NULL", err: `1:8: syntax error: found "IS", expected end of input`},
 		{name: "value type predicate of a sum", src: "a + b IS TYPED INT", err: `1:7: syntax error: found "IS", expected end of input`},
+		{name: "normalized predicate of a sum", src: "a + b IS NORMALIZED", err: `1:7: syntax error: found "IS", expected end of input`},
 		{name: "normalized predicate of a comparison", src: "a = b IS NORMALIZED", err: `1:7: syntax error: found "IS", expected end of input`},
 		// A predicate is no operand of a predicate, of a comparison, or of an
 		// arithmetic operator.
@@ -401,9 +399,59 @@ func TestExistsPredicate(t *testing.T) {
 		{name: "USE opens a query", src: "EXISTS { USE g MATCH (a) RETURN a }", pending: at("1:8", stopNestedQuery), want: nested},
 		{name: "RETURN opens a query", src: "EXISTS { RETURN 1 }", pending: at("1:8", stopNestedQuery), want: nested},
 		{name: "a nested brace opens a query", src: "EXISTS { { MATCH (a) RETURN a } }", pending: at("1:8", stopNestedQuery), want: nested},
+		// A binding variable definition opens a procedure body at a word that
+		// is not reserved (bd gqlc-ie2fj.6.9 review finding 1).
+		{name: "GRAPH opens a query", src: "EXISTS { GRAPH g = CURRENT_GRAPH MATCH (n) RETURN n }", pending: at("1:8", stopNestedQuery), want: nested},
+		{name: "TABLE opens a query", src: "EXISTS { TABLE t = { MATCH (n) RETURN n } MATCH (n) RETURN n }", pending: at("1:8", stopNestedQuery), want: nested},
+		{name: "BINDING TABLE opens a query", src: "EXISTS { BINDING TABLE t = { MATCH (n) RETURN n } MATCH (n) RETURN n }", pending: at("1:8", stopNestedQuery), want: nested},
+		{name: "PROPERTY GRAPH opens a query", src: "EXISTS { PROPERTY GRAPH g = CURRENT_GRAPH MATCH (n) RETURN n }", pending: at("1:8", stopNestedQuery), want: nested},
+		{name: "VALUE opens a query", src: "EXISTS { VALUE v = 1 MATCH (n) RETURN n }", pending: at("1:8", stopNestedQuery), want: nested},
+		{name: "GRAPH before = is a path variable", src: "EXISTS { GRAPH = (n) }", pending: at("1:10", stopGraphPattern), want: graphPattern("1:10")},
+		{name: "a path mode opens a graph pattern", src: "EXISTS { TRAIL (a)-[e]->(b) }", pending: at("1:10", stopGraphPattern), want: graphPattern("1:10")},
 		{name: "neither brace nor parenthesis", src: "EXISTS a", err: `1:8: syntax error: found "a", expected "{" or "("`},
 		{name: "nothing", src: "EXISTS", err: `1:7: syntax error: found end of input, expected "{" or "("`},
 	})
+}
+
+// TestExistsBracesQuery pins gqlc's decision at the left brace after EXISTS
+// directly, apart from what the areas behind each alternative parse: true for
+// a nested query specification, false for a graph pattern or a match
+// statement block.
+func TestExistsBracesQuery(t *testing.T) {
+	for src, want := range map[string]bool{
+		"{ (a) }":                              false,
+		"{ -[e]-> }":                           false,
+		"{ p = (a) }":                          false,
+		"{ GRAPH = (a) }":                      false,
+		"{ TABLE = (a) }":                      false,
+		`{ "g" = (a) }`:                        false,
+		"{ REPEATABLE ELEMENTS (a) }":          false,
+		"{ DIFFERENT EDGES (a) }":              false,
+		"{ WALK (a) }":                         false,
+		"{ TRAIL PATH (a) }":                   false,
+		"{ SIMPLE (a) }":                       false,
+		"{ ACYCLIC (a) }":                      false,
+		"{ ALL (a) }":                          false,
+		"{ ANY SHORTEST (a) }":                 false,
+		"{ SHORTEST 2 (a) }":                   false,
+		"{ MATCH (a) }":                        false,
+		"{ OPTIONAL MATCH (a) }":               false,
+		"{ MATCH (a) RETURN a }":               true,
+		"{ { MATCH (a) RETURN a } }":           true,
+		"{ RETURN 1 }":                         true,
+		"{ USE g MATCH (a) RETURN a }":         true,
+		"{ AT /s MATCH (a) RETURN a }":         true,
+		"{ VALUE v = 1 RETURN v }":             true,
+		"{ GRAPH g = CURRENT_GRAPH RETURN 1 }": true,
+		"{ TABLE t = { RETURN 1 } RETURN 1 }":  true,
+		"{ PROPERTY GRAPH g = g RETURN 1 }":    true,
+		"{ BINDING TABLE t = t RETURN 1 }":     true,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.existsBracesQuery(), "%q", src)
+		mustTrue(t, p.atSymbol("{"), "%q: consumed", src)
+	}
 }
 
 // TestQueryStatementInBraces pins the look-ahead behind existsBracesQuery:
@@ -412,6 +460,8 @@ func TestQueryStatementInBraces(t *testing.T) {
 	for src, want := range map[string]bool{
 		"{ MATCH (a) RETURN a }":            true,
 		"{ MATCH (a)-[e]->(b) }":            false,
+		"{ MATCH (a)-[e]->(b) RETURN a }":   true,
+		"{ MATCH (a)~[e]~(b) RETURN a }":    true,
 		"{ MATCH (a)-[e WHERE e.x]->(b) }":  false,
 		"{ MATCH (a)-/ L /->(b) RETURN a }": true,
 		"{ MATCH (a WHERE (RETURN)) }":      false,
@@ -523,7 +573,7 @@ func TestOperandPredicates(t *testing.T) {
 	testProduction(t, (*parser).parseNullPredicate, []productionCase{
 		{name: "null predicate", src: "a IS NULL", want: "NullPredicate @1:1\n  Operand: BindingVariableReference @1:1\n  Part2: NullPredicatePart2 @1:3\n"},
 		{name: "another predicate", src: "a IS DIRECTED", err: `1:14: syntax error: found end of input, expected <null predicate part 2>`},
-		{name: "no predicate", src: "a", err: `1:2: syntax error: found end of input, expected <null predicate part 2>`},
+		{name: "no predicate", src: "a", err: `1:2: syntax error: found end of input`},
 	})
 	testProduction(t, (*parser).parseDirectedPredicate, []productionCase{
 		{name: "directed predicate", src: "a IS NOT DIRECTED", want: `

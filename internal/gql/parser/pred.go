@@ -24,17 +24,15 @@ import (
 // held to give that predicate's node, so a predicate has one tree whichever
 // way it is reached.
 //
-// The engine admits an operand by the level it was built at (postfixRule).
-// Where ISO's operand is narrower than a level, the rule checks it:
-//
-//   - an <element variable reference> operand (directed, labeled,
-//     source/destination) must be a *ast.BindingVariableReference, the node of
-//     a bare variable. A parenthesised variable passes if area VEXP's
-//     parenthesised expression gives the inner node, which it may.
-//   - a <string value expression> operand (normalized) is admitted from
-//     bpConcatenation, so a + b IS NORMALIZED is read: that a sum is not a
-//     string is a matter of type here, as it is for a || b + c (bd
-//     gqlc-ie2fj.2.14, which will let a rule admit a set of levels).
+// The engine admits an operand by the set of levels it may have been built at
+// (postfixRule.operands): a <value expression primary> for most second parts,
+// and setStringValueExpression, a concatenation or a primary, for the
+// normalized predicate. Where ISO's operand is narrower than any set of
+// levels, the rule checks it: an <element variable reference> operand
+// (directed, labeled, source/destination) must be a
+// *ast.BindingVariableReference, the node of a bare variable. A parenthesised
+// variable passes if area VEXP's parenthesised expression gives the inner
+// node, which it may (bd gqlc-ie2fj.6.9.1).
 
 func init() {
 	for _, r := range predPrimaryRules {
@@ -61,7 +59,10 @@ func keywordPredicate[N ast.ValueExpression](production, keyword string, parse f
 		production: production,
 		level:      bpComparison,
 		at:         func(p *parser) bool { return p.atKeyword(keyword) },
-		parse:      func(p *parser) (ast.ValueExpression, error) { return widen[ast.ValueExpression](parse(p)) },
+		parse: func(p *parser) (ast.ValueExpression, bindingPower, error) {
+			e, err := widen[ast.ValueExpression](parse(p))
+			return e, 0, err
+		},
 	}
 }
 
@@ -69,15 +70,15 @@ func keywordPredicate[N ast.ValueExpression](production, keyword string, parse f
 // predicates that follow an operand. They are told apart by the word after IS
 // [NOT], which is none of BNUM's truth values.
 var predPostfixRules = []postfixRule{
-	secondPart("null predicate part 2", bpPostfix, isForm("NULL"), (*parser).parseNullPredicatePart2,
+	secondPart("null predicate part 2", 0, isForm("NULL"), (*parser).parseNullPredicatePart2,
 		func(o ast.ValueExpression, part2 *ast.NullPredicatePart2) ast.ValueExpression {
 			return &ast.NullPredicate{Pos: o.Position(), Operand: o, Part2: part2}
 		}),
-	secondPart("value type predicate part 2", bpPostfix, isForm("TYPED", "::"), (*parser).parseValueTypePredicatePart2,
+	secondPart("value type predicate part 2", 0, isForm("TYPED", "::"), (*parser).parseValueTypePredicatePart2,
 		func(o ast.ValueExpression, part2 *ast.ValueTypePredicatePart2) ast.ValueExpression {
 			return &ast.ValueTypePredicate{Pos: o.Position(), Operand: o, Part2: part2}
 		}),
-	secondPart("normalized predicate part 2", bpConcatenation, isForm(append([]string{"NORMALIZED"}, normalForms...)...),
+	secondPart("normalized predicate part 2", setStringValueExpression, isForm(append([]string{"NORMALIZED"}, normalForms...)...),
 		(*parser).parseNormalizedPredicatePart2,
 		func(o ast.ValueExpression, part2 *ast.NormalizedPredicatePart2) ast.ValueExpression {
 			return &ast.NormalizedPredicate{Pos: o.Position(), Operand: o, Part2: part2}
@@ -102,14 +103,15 @@ var predPostfixRules = []postfixRule{
 }
 
 // secondPart is the postfix rule, at bpComparison, of a predicate whose second
-// part opens where at says and is read by part2, after an operand built at
-// operand or tighter; build makes the predicate's node.
+// part opens where at says and is read by part2, after an operand in the set
+// operands, whose zero value is a <value expression primary>; build makes the
+// predicate's node.
 func secondPart[P ast.Node](
-	production string, operand bindingPower, at func(*parser) bool,
+	production string, operands operandSet, at func(*parser) bool,
 	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
 ) postfixRule {
 	return postfixRule{
-		production: production, bp: bpComparison, operand: operand, at: at,
+		production: production, bp: bpComparison, operands: operands, at: at,
 		parse: func(p *parser, o ast.ValueExpression) (ast.ValueExpression, error) {
 			n, err := part2(p)
 			if err != nil {
@@ -126,7 +128,7 @@ func elementSecondPart[P ast.Node](
 	production string, at func(*parser) bool,
 	part2 func(*parser) (P, error), build func(ast.ValueExpression, P) ast.ValueExpression,
 ) postfixRule {
-	r := secondPart(production, bpPostfix, at, part2, build)
+	r := secondPart(production, 0, at, part2, build)
 	read := r.parse
 	r.parse = func(p *parser, o ast.ValueExpression) (ast.ValueExpression, error) {
 		if err := p.elementVariableOperand(o); err != nil {
@@ -145,6 +147,10 @@ func isForm(words ...string) func(*parser) bool {
 
 // normalForms are the words of a <normal form>, which area STR reads.
 var normalForms = []string{"NFC", "NFD", "NFKC", "NFKD"}
+
+// setPredicate is <predicate>: what the engine builds at the predicate level,
+// a comparison or a predicate's node.
+var setPredicate = levels(bpComparison)
 
 // compOps are the spellings of a <comp op>.
 var compOps = []string{"=", "<>", "<", ">", "<=", ">="}
@@ -182,12 +188,12 @@ func (p *parser) elementVariableOperand(operand ast.ValueExpression) error {
 	return nil
 }
 
-// predicateAs reads a predicate as the engine reads it, at bpComparison, and
+// predicateAs reads a predicate as the engine reads it, in setPredicate, and
 // holds it to be an N; part2 names what was wanted after the operand if it is
-// not.
+// another predicate.
 func predicateAs[N ast.ValueExpression](p *parser, part2 string) (N, error) {
 	var zero N
-	e, err := p.expression(bpComparison)
+	e, err := p.expression(setPredicate)
 	if err != nil {
 		return zero, err
 	}
@@ -204,30 +210,10 @@ func (p *parser) parseSearchCondition() (ast.ValueExpression, error) {
 	return p.parseBooleanValueExpression()
 }
 
-// parsePredicate parses a <predicate>: the engine read at bpComparison, which
-// must give a comparison or one of the predicates' nodes. Area BNUM calls it.
+// parsePredicate parses a <predicate>: the engine read in setPredicate, so a
+// comparison or one of the predicates' nodes. Area BNUM calls it.
 func (p *parser) parsePredicate() (ast.ValueExpression, error) {
-	e, err := p.expression(bpComparison)
-	if err != nil {
-		return nil, err
-	}
-	if !isPredicate(e) {
-		return nil, p.unexpected()
-	}
-	return e, nil
-}
-
-// isPredicate reports whether e is a <predicate>'s node.
-func isPredicate(e ast.ValueExpression) bool {
-	switch e := e.(type) {
-	case *ast.BinaryExpression:
-		return slices.Contains(compOps, e.Operator)
-	case *ast.ExistsPredicate, *ast.NullPredicate, *ast.ValueTypePredicate, *ast.NormalizedPredicate,
-		*ast.DirectedPredicate, *ast.LabeledPredicate, *ast.SourceDestinationPredicate,
-		*ast.AllDifferentPredicate, *ast.SamePredicate, *ast.PropertyExistsPredicate:
-		return true
-	}
-	return false
+	return p.expression(setPredicate)
 }
 
 // parseComparisonPredicate parses a <comparison predicate>, as the
@@ -270,10 +256,10 @@ func (p *parser) parseCompOp() (*ast.CompOp, error) {
 
 // parseComparisonPredicand parses a <comparison predicand>: a <common value
 // expression> or a <boolean predicand>. Which is a matter of type, so it is
-// the engine read one level tighter than a comparison, which a predicate,
-// NOT and the boolean operators are not.
+// the engine read in their union, setComparisonPredicand, which a predicate,
+// NOT and the boolean operators are not in.
 func (p *parser) parseComparisonPredicand() (ast.ValueExpression, error) {
-	return p.expression(bpConcatenation)
+	return p.expression(setComparisonPredicand)
 }
 
 // parseExistsPredicate parses an <exists predicate>.
@@ -330,11 +316,14 @@ func (p *parser) atMatchStatement(n int) bool {
 // <procedure body>. ISO's BNF does not say how; this is gqlc's decision (bd
 // gqlc-ie2fj.6.9), by looking ahead and consuming nothing:
 //
-//   - after the brace, a left brace or a reserved word other than ALL and ANY
-//     opens a procedure body and no graph pattern, so it is a nested query
-//     specification. A graph pattern opens at a bracket, an arc, a path
-//     variable, or a word of a match mode or path prefix, of which only ALL
-//     and ANY are reserved.
+//   - after the brace, a left brace, or a word that opens no graph pattern,
+//     opens a procedure body, so it is a nested query specification. A graph
+//     pattern opens at a bracket, an arc, a delimited path variable, a word
+//     before = (a path variable), or a word of a match mode or path prefix
+//     (graphPatternWords). Any other word opens a procedure body: a reserved
+//     statement word, or a binding variable definition's GRAPH, TABLE,
+//     PROPERTY GRAPH or BINDING TABLE, which are not reserved. GRAPH = (n)
+//     stays a path variable declaration.
 //   - MATCH or OPTIONAL opens both a match statement block and a procedure
 //     body. A procedure body that opens with a match statement must go on to
 //     a statement of another kind (a match statement block is the only
@@ -351,10 +340,18 @@ func (p *parser) existsBracesQuery() bool {
 		return p.queryStatementInBraces()
 	case isSymbol(first, "{"):
 		return true
-	case first.kind == tokWord && isReserved(first.text):
-		return !isKeyword(first, "ALL") && !isKeyword(first, "ANY")
+	case first.kind != tokWord || p.peekSymbol(2, "="):
+		return false
 	}
-	return false
+	return !graphPatternWords[asciiUpper(first.text)]
+}
+
+// graphPatternWords are the words a <graph pattern> can open with other than
+// a path variable: those of a <match mode> and a <path pattern prefix>.
+var graphPatternWords = map[string]bool{
+	"REPEATABLE": true, "DIFFERENT": true,
+	"WALK": true, "TRAIL": true, "SIMPLE": true, "ACYCLIC": true,
+	"ALL": true, "ANY": true, "SHORTEST": true,
 }
 
 // queryStatementWords are the reserved words that each statement other than a
