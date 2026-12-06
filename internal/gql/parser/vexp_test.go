@@ -17,6 +17,13 @@ func init() {
 const (
 	stubBindingVariableReference = "ISO production <binding variable reference> is not implemented"
 	stubUnsignedLiteral          = "ISO production <unsigned literal> is not implemented"
+	// stubGraphReference is where GRAPH, taken as the keyword, reaches area
+	// CAT's <graph reference> at 1:7.
+	stubGraphReference = "1:7: ISO production <graph reference> is not implemented"
+	// graphReferencePrefix is the dump such a row eventually starts with.
+	graphReferencePrefix = `
+			GraphReferenceValueExpression @1:1
+		`
 )
 
 func TestParseValueExpression(t *testing.T) {
@@ -129,8 +136,82 @@ func TestParseValueExpression(t *testing.T) {
 		{name: "graph slash name", src: "graph / x", pending: []string{"1:7: ISO production <graph reference> is not implemented"}, want: `
 			GraphReferenceValueExpression @1:1
 		`},
-		{name: "TABLE", src: "TABLE t", pending: []string{"1:7: ISO production <binding table expression> is not implemented"}},
-		{name: "BINDING TABLE", src: "BINDING TABLE {MATCH (n) RETURN n}", pending: []string{"1:15: ISO production <binding table expression> is not implemented"}},
+		{name: "TABLE", src: "TABLE $t", want: `
+			BindingTableReferenceValueExpression @1:1
+			  Table: DynamicParameterSpecification @1:7
+			    Reference: GeneralParameterReference @1:7
+			      Name: Identifier @1:8
+			        Name: "t"
+			        Form: extended
+		`},
+		{name: "BINDING TABLE", src: "BINDING TABLE $t", want: `
+			BindingTableReferenceValueExpression @1:1
+			  Binding: true
+			  Table: DynamicParameterSpecification @1:15
+			    Reference: GeneralParameterReference @1:15
+			      Name: Identifier @1:16
+			        Name: "t"
+			        Form: extended
+		`},
+		{name: "BINDING TABLE query", src: "BINDING TABLE {MATCH (n) RETURN n}", pending: []string{"1:16: ISO production <composite query statement> is not implemented"}, want: `
+			BindingTableReferenceValueExpression @1:1
+			  Binding: true
+		`},
+		// Each token that makes GRAPH or TABLE the keyword
+		// (referenceOperandAt). Read as a variable instead, each row would
+		// stop at <binding variable reference> at 1:1, which it does not name.
+		{name: "GRAPH VARIABLE", src: "GRAPH VARIABLE $x", want: `
+			GraphReferenceValueExpression @1:1
+			  Graph: VariablePrimary @1:7
+			    Primary: DynamicParameterSpecification @1:16
+			      Reference: GeneralParameterReference @1:16
+			        Name: Identifier @1:17
+			          Name: "x"
+			          Form: extended
+		`},
+		{name: "GRAPH NULLIF", src: "GRAPH NULLIF($a, $b)", want: `
+			GraphReferenceValueExpression @1:1
+			  Graph: NullIfExpression @1:7
+			    Left: DynamicParameterSpecification @1:14
+			      Reference: GeneralParameterReference @1:14
+			        Name: Identifier @1:15
+			          Name: "a"
+			          Form: extended
+			    Right: DynamicParameterSpecification @1:18
+			      Reference: GeneralParameterReference @1:18
+			        Name: Identifier @1:19
+			          Name: "b"
+			          Form: extended
+		`},
+		{name: "GRAPH VALUE", src: "GRAPH VALUE {RETURN 1}", pending: []string{"1:14: ISO production <composite query statement> is not implemented"}, want: graphReferencePrefix},
+		{name: "GRAPH ..", src: "GRAPH ../g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH ./", src: "GRAPH ./g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH substituted parameter", src: "GRAPH $$g", pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH delimited", src: `GRAPH "g"`, pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH / delimited", src: `GRAPH /"g"`, pending: []string{stubGraphReference}, want: graphReferencePrefix},
+		{name: "GRAPH parenthesized", src: "GRAPH ($g)", want: `
+			GraphReferenceValueExpression @1:1
+			  Graph: ParenthesizedObjectExpression @1:7
+			    Expression: ParenthesizedValueExpression @1:7
+			      Expression: DynamicParameterSpecification @1:8
+			        Reference: GeneralParameterReference @1:8
+			          Name: Identifier @1:9
+			            Name: "g"
+			            Form: extended
+		`},
+		{name: "TABLE ELEMENT_ID", src: "TABLE ELEMENT_ID(n)", pending: []string{"1:7: ISO production <element_id function> is not implemented"}},
+		{name: "GRAPH COUNT", src: "GRAPH COUNT(*)", pending: []string{"1:7: ISO production <aggregate function> is not implemented"}},
+		{name: "GRAPH list", src: "GRAPH [1]", pending: []string{"1:7: ISO production <list value constructor> is not implemented"}},
+		{name: "GRAPH LIST", src: "GRAPH LIST [1]", pending: []string{"1:7: ISO production <list value constructor> is not implemented"}},
+		{name: "GRAPH record", src: "GRAPH {a: 1}", pending: []string{"1:7: ISO production <record constructor> is not implemented"}},
+		{name: "GRAPH PATH", src: "GRAPH PATH [n]", pending: []string{"1:7: ISO production <path value constructor> is not implemented"}},
+		{name: "TABLE string", src: "TABLE 'x'", pending: []string{"1:7: " + stubUnsignedLiteral}},
+		{name: "GRAPH integer", src: "GRAPH 1", pending: []string{"1:7: " + stubUnsignedLiteral}},
+		{name: "GRAPH TRUE", src: "GRAPH TRUE", pending: []string{"1:7: " + stubUnsignedLiteral}},
+		{name: "GRAPH DATE", src: "GRAPH DATE '2024-01-01'", pending: []string{"1:7: " + stubUnsignedLiteral}},
+		// LET may open the next statement after a value expression, so GRAPH
+		// LET is a variable named graph (referenceOperandKeywords).
+		{name: "graph LET", src: "graph LET x = 1 IN x END", pending: []string{"1:1: " + stubBindingVariableReference}, errAt: "1:7"},
 		// GRAPH and TABLE are non-reserved, so variables may be named so.
 		{name: "variable graph", src: "graph.x", pending: []string{"1:1: " + stubBindingVariableReference}},
 		{name: "variable graph divided", src: "graph / $x", pending: []string{"1:1: " + stubBindingVariableReference}},
@@ -142,6 +223,8 @@ func TestParseValueExpression(t *testing.T) {
 		{name: "NULL", src: "NULL", pending: []string{"1:1: " + stubUnsignedLiteral}},
 		{name: "string", src: "'s' || $a", pending: []string{"1:1: " + stubUnsignedLiteral}},
 		{name: "LET", src: "LET x = 1 IN x END", pending: []string{"1:5: ISO production <let variable definition list> is not implemented"}},
+		{name: "searched CASE too deep", src: "(CASE WHEN $a THEN $b END)", opts: []Option{MaxDepth(1)}, err: `1:2: syntax error: brackets nested too deep: found "CASE"`},
+		{name: "UNKNOWN", src: "UNKNOWN", pending: []string{"1:1: " + stubUnsignedLiteral}},
 		{name: "LET too deep", src: "(LET x = 1 IN $a END)", opts: []Option{MaxDepth(1)}, err: `1:2: syntax error: brackets nested too deep: found "LET"`},
 		{name: "VALUE", src: "VALUE {RETURN 1}", pending: []string{"1:7: ISO production <nested query specification> is not implemented"}},
 	})
@@ -206,7 +289,15 @@ func TestParseReferenceValueExpression(t *testing.T) {
 			      Name: "g"
 			      Form: extended
 		`},
-		{name: "table", src: "binding table t", pending: []string{"1:15: ISO production <binding table expression> is not implemented"}},
+		{name: "table", src: "binding table $t", want: `
+			BindingTableReferenceValueExpression @1:1
+			  Binding: true
+			  Table: DynamicParameterSpecification @1:15
+			    Reference: GeneralParameterReference @1:15
+			      Name: Identifier @1:16
+			        Name: "t"
+			        Form: extended
+		`},
 		{name: "sum", src: "$a + $b", err: `1:4: syntax error: found "+", expected end of input`},
 	})
 }
@@ -231,7 +322,14 @@ func TestParseGraphReferenceValueExpression(t *testing.T) {
 
 func TestParseBindingTableReferenceValueExpression(t *testing.T) {
 	testProduction(t, (*parser).parseBindingTableReferenceValueExpression, []productionCase{
-		{name: "keyword", src: "TABLE $t", pending: []string{"1:7: ISO production <binding table expression> is not implemented"}},
+		{name: "keyword", src: "TABLE $t", want: `
+			BindingTableReferenceValueExpression @1:1
+			  Table: DynamicParameterSpecification @1:7
+			    Reference: GeneralParameterReference @1:7
+			      Name: Identifier @1:8
+			        Name: "t"
+			        Form: extended
+		`},
 		{name: "primary", src: "$t", want: `
 			DynamicParameterSpecification @1:1
 			  Reference: GeneralParameterReference @1:1
@@ -683,6 +781,69 @@ func TestParseSimpleCase(t *testing.T) {
 			                  Name: "e"
 			                  Form: extended
 		`},
+		// Each CASE gives its level back at END, so siblings fit a depth
+		// that holds one at a time.
+		{name: "siblings within MaxDepth", src: "CASE $a WHEN $b THEN CASE $c WHEN $d THEN $e END ELSE CASE $f WHEN $g THEN $h END END", opts: []Option{MaxDepth(2)}, want: `
+			SimpleCase @1:1
+			  Operand: DynamicParameterSpecification @1:6
+			    Reference: GeneralParameterReference @1:6
+			      Name: Identifier @1:7
+			        Name: "a"
+			        Form: extended
+			  Whens: [1]
+			    [0] SimpleWhenClause @1:9
+			      Operands: WhenOperandList @1:14
+			        Operands: [1]
+			          [0] PrimaryWhenOperand @1:14
+			            Primary: DynamicParameterSpecification @1:14
+			              Reference: GeneralParameterReference @1:14
+			                Name: Identifier @1:15
+			                  Name: "b"
+			                  Form: extended
+			      Result: SimpleCase @1:22
+			        Operand: DynamicParameterSpecification @1:27
+			          Reference: GeneralParameterReference @1:27
+			            Name: Identifier @1:28
+			              Name: "c"
+			              Form: extended
+			        Whens: [1]
+			          [0] SimpleWhenClause @1:30
+			            Operands: WhenOperandList @1:35
+			              Operands: [1]
+			                [0] PrimaryWhenOperand @1:35
+			                  Primary: DynamicParameterSpecification @1:35
+			                    Reference: GeneralParameterReference @1:35
+			                      Name: Identifier @1:36
+			                        Name: "d"
+			                        Form: extended
+			            Result: DynamicParameterSpecification @1:43
+			              Reference: GeneralParameterReference @1:43
+			                Name: Identifier @1:44
+			                  Name: "e"
+			                  Form: extended
+			  Else: ElseClause @1:50
+			    Result: SimpleCase @1:55
+			      Operand: DynamicParameterSpecification @1:60
+			        Reference: GeneralParameterReference @1:60
+			          Name: Identifier @1:61
+			            Name: "f"
+			            Form: extended
+			      Whens: [1]
+			        [0] SimpleWhenClause @1:63
+			          Operands: WhenOperandList @1:68
+			            Operands: [1]
+			              [0] PrimaryWhenOperand @1:68
+			                Primary: DynamicParameterSpecification @1:68
+			                  Reference: GeneralParameterReference @1:68
+			                    Name: Identifier @1:69
+			                      Name: "g"
+			                      Form: extended
+			          Result: DynamicParameterSpecification @1:76
+			            Reference: GeneralParameterReference @1:76
+			              Name: Identifier @1:77
+			                Name: "h"
+			                Form: extended
+		`},
 		{name: "nested too deep", src: "CASE $a WHEN $b THEN CASE $c WHEN $d THEN CASE $e WHEN $f THEN $g END END END", opts: []Option{MaxDepth(2)}, err: `1:43: syntax error: brackets nested too deep: found "CASE"`},
 		{name: "two elses", src: "CASE $a WHEN $b THEN $c ELSE $d ELSE $e END", err: `1:33: syntax error: found "ELSE", expected END`},
 	})
@@ -804,7 +965,7 @@ func TestParseWhenOperand(t *testing.T) {
 		{name: "IS NOT NULL", src: "IS NOT NULL", pending: part("null predicate part 2")},
 		{name: "IS TYPED", src: "IS TYPED INT", pending: part("value type predicate part 2")},
 		{name: "IS ::", src: "IS NOT :: INT", pending: part("value type predicate part 2")},
-		{name: "::", src: ":: INT", pending: part("value type predicate part 2")},
+		{name: "bare ::", src: ":: INT", err: `1:1: syntax error: found "::", expected <value expression primary>`},
 		{name: "IS NORMALIZED", src: "IS NORMALIZED", pending: part("normalized predicate part 2")},
 		{name: "IS NFKC NORMALIZED", src: "IS NOT NFKC NORMALIZED", pending: part("normalized predicate part 2")},
 		{name: "IS NFC", src: "IS NFC NORMALIZED", pending: part("normalized predicate part 2")},
@@ -815,8 +976,8 @@ func TestParseWhenOperand(t *testing.T) {
 		{name: ":", src: ": L", pending: part("labeled predicate part 2")},
 		{name: "IS SOURCE OF", src: "IS SOURCE OF e", pending: part("source predicate part 2")},
 		{name: "IS DESTINATION OF", src: "IS NOT DESTINATION OF e", pending: part("destination predicate part 2")},
-		{name: "IS TRUE", src: "IS TRUE", err: `1:4: syntax error: found "TRUE", expected NULL, TYPED, NORMALIZED, DIRECTED, LABELED, SOURCE or DESTINATION`},
-		{name: "IS NOT end", src: "IS NOT", err: `1:7: syntax error: found end of input, expected NULL, TYPED, NORMALIZED, DIRECTED, LABELED, SOURCE or DESTINATION`},
+		{name: "IS TRUE", src: "IS TRUE", err: `1:4: syntax error: found "TRUE", expected NULL, TYPED, "::", NORMALIZED, NFC, NFD, NFKC, NFKD, DIRECTED, LABELED, SOURCE or DESTINATION`},
+		{name: "IS NOT end", src: "IS NOT", err: `1:7: syntax error: found end of input, expected NULL, TYPED, "::", NORMALIZED, NFC, NFD, NFKC, NFKD, DIRECTED, LABELED, SOURCE or DESTINATION`},
 		{name: "parenthesized", src: "($a)", err: `1:1: syntax error: found "(", expected <non-parenthesized value expression primary>`},
 	})
 }
@@ -888,4 +1049,22 @@ func TestParseCastTarget(t *testing.T) {
 		`},
 		{name: "not a type", src: "$a", err: `1:1: syntax error: found "$a", expected <value type>`},
 	})
+}
+
+// TestVEXPGivesDepthBack holds that CASE and LET, which count a level of
+// nesting with descend, give it back whatever their parse ends in: the
+// searched CASE and LET rows stop inside another area's production, and the
+// simple CASE row succeeds.
+func TestVEXPGivesDepthBack(t *testing.T) {
+	for _, src := range []string{
+		"CASE $a WHEN $b THEN $c END",
+		"CASE WHEN $a THEN $b END",
+		"LET x = 1 IN x END",
+		"CASE $a WHEN $b THEN $c ELSE",
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		_, _ = p.parseValueExpression()
+		mustEqual(t, 0, p.depth, "%q", src)
+	}
 }

@@ -64,35 +64,92 @@ func init() {
 	// Registered last, so every other rule is tried first.
 	registerPrimary(primaryRule{
 		production: "non-parenthesized value expression primary",
-		at:         (*parser).atVariableOrLiteral,
-		parse:      (*parser).variableOrLiteralPrimary,
+		at:         func(p *parser) bool { return p.otherAreaPrimaryAt(0) != nil },
+		parse:      func(p *parser) (ast.ValueExpression, bindingPower, error) { return p.otherAreaPrimaryAt(0)(p) },
 	})
 }
 
-// atVariableOrLiteral reports whether a non-reserved word, a <binding variable
-// reference>, or a literal token or the keyword of a <boolean literal> or the
-// <null literal>, an <unsigned literal>, opens here.
+// primaryParse is a primaryRule's parse.
+type primaryParse = func(*parser) (ast.ValueExpression, bindingPower, error)
+
+// otherAreaPrimaryAt returns the parse function of the alternative of a
+// <non-parenthesized value expression primary> that areas AGGL and LIT own
+// and that opens at the token n ahead, or nil: a <binding variable
+// reference>, an <unsigned literal>, an <aggregate function>, an <element_id
+// function>, or a list, record or path value constructor.
 //
-// These are the alternatives of <non-parenthesized value expression primary>
-// and <unsigned value specification> that areas AGGL and LIT own. Their own
-// rules come from files that sort before this one, so they are tried first
-// and take these tokens when registered; this rule is ISO's own dispatch from
-// this area's productions to theirs, so that, before they land, a value
-// expression reaches their stubs, and reports them unimplemented, rather than
-// failing as if the text were not GQL (productionCase's pending).
-func (p *parser) atVariableOrLiteral() bool {
-	t := p.tok()
-	if t.kind == tokWord {
-		return !isReserved(t.text) || isKeyword(t, "TRUE") || isKeyword(t, "FALSE") || isKeyword(t, "UNKNOWN") || isKeyword(t, "NULL")
+// It is this area's dispatch from <non-parenthesized value expression
+// primary>, its special case and <unsigned value specification> to their
+// alternatives in those areas, registered as the last primary rule. Their own
+// rules come from files that sort before this one, so they are tried first and
+// take these tokens once registered; before then, a value expression reaches
+// their stubs and reports them unimplemented, rather than failing as if the
+// text were not GQL (productionCase's pending). Follow-up gqlc-ie2fj.6.21
+// decides its fate once both have landed. referenceOperandAt reuses it, since
+// each of these opens an <object expression primary> too.
+func (p *parser) otherAreaPrimaryAt(n int) primaryParse {
+	t := p.peek(n)
+	switch {
+	case t.kind == tokWord && !isReserved(t.text):
+		return primary((*parser).parseBindingVariableReference)
+	case isLiteralToken(t):
+		return unsignedLiteralPrimary
+	case isSymbol(t, "["):
+		return primary((*parser).parseListValueConstructor)
+	case isSymbol(t, "{"):
+		return primary((*parser).parseRecordConstructor)
 	}
+	return p.otherAreaKeywordPrimaryAt(n)
+}
+
+// otherAreaKeywordPrimaryAt is otherAreaPrimaryAt for a reserved word.
+func (p *parser) otherAreaKeywordPrimaryAt(n int) primaryParse {
+	t := p.peek(n)
+	if k, ok := otherAreaKeywordPrimaries[operatorName(t)]; ok && t.kind == tokWord && k.opens(p.peek(n+1)) {
+		return k.parse
+	}
+	return nil
+}
+
+// isLiteralToken reports whether t is a literal token: a number, or a
+// character or byte string.
+func isLiteralToken(t token) bool {
 	return t.kind == tokInteger || t.kind == tokNumber || t.kind == tokString || t.kind == tokByteString
 }
 
-// variableOrLiteralPrimary reads the primary atVariableOrLiteral found.
-func (p *parser) variableOrLiteralPrimary() (ast.ValueExpression, bindingPower, error) {
-	if t := p.tok(); t.kind == tokWord && !isReserved(t.text) {
-		return primary((*parser).parseBindingVariableReference)(p)
+// keywordPrimary is a primary of another area's that opens with a reserved
+// word: the word, then a token opens accepts.
+type keywordPrimary struct {
+	opens func(token) bool
+	parse primaryParse
+}
+
+// otherAreaKeywordPrimaries are the keyword-led alternatives otherAreaPrimaryAt
+// dispatches, keyed by the word.
+var otherAreaKeywordPrimaries = func() map[string]keywordPrimary {
+	anything := func(token) bool { return true }
+	paren := func(t token) bool { return isSymbol(t, "(") }
+	str := func(t token) bool { return t.kind == tokString }
+	aggregate := keywordPrimary{paren, primary((*parser).parseAggregateFunction)}
+	list := keywordPrimary{func(t token) bool { return isSymbol(t, "[") }, primary((*parser).parseListValueConstructor)}
+	literal := keywordPrimary{anything, unsignedLiteralPrimary}
+	temporal := keywordPrimary{str, unsignedLiteralPrimary}
+	return map[string]keywordPrimary{
+		"TRUE": literal, "FALSE": literal, "UNKNOWN": literal, "NULL": literal,
+		"DATE": temporal, "TIME": temporal, "DATETIME": temporal, "TIMESTAMP": temporal, "DURATION": temporal,
+		"COUNT": aggregate, "AVG": aggregate, "MAX": aggregate, "MIN": aggregate, "SUM": aggregate,
+		"COLLECT_LIST": aggregate, "STDDEV_SAMP": aggregate, "STDDEV_POP": aggregate,
+		"PERCENTILE_CONT": aggregate, "PERCENTILE_DISC": aggregate,
+		"ELEMENT_ID": {paren, primary((*parser).parseElementIDFunction)},
+		"PATH":       {func(t token) bool { return isSymbol(t, "[") }, primary((*parser).parsePathValueConstructor)},
+		"RECORD":     {func(t token) bool { return isSymbol(t, "{") }, primary((*parser).parseRecordConstructor)},
+		"LIST":       list, "ARRAY": list,
 	}
+}()
+
+// unsignedLiteralPrimary reads an <unsigned literal> as a primary, through
+// <unsigned value specification>.
+func unsignedLiteralPrimary(p *parser) (ast.ValueExpression, bindingPower, error) {
 	e, err := p.parseUnsignedValueSpecification()
 	return e, 0, err
 }
@@ -156,31 +213,36 @@ func (p *parser) atBindingTableReferenceKeyword() bool {
 	return p.atKeyword("TABLE") && p.referenceOperandAt(1)
 }
 
-// referenceOperandKeywords are the reserved words that open a <graph
-// expression> or a <binding table expression> and never follow a complete
-// value expression: the predefined graph and schema references, VARIABLE of
-// an <object expression primary>, and the keywords that open one of its
-// special cases.
+// referenceOperandKeywords are the reserved words, beyond those
+// otherAreaPrimaryAt knows, that open a <graph expression> or a <binding
+// table expression> and never follow a complete value expression: the
+// predefined graph and schema references, VARIABLE of an <object expression
+// primary>, and the keywords that open this area's special cases. LET is left
+// out: a <let value expression> is a special case, but a <let statement> may
+// follow a value expression that ends a statement, as in LET a = graph LET b
+// = 1, and only the IN after its definitions would tell the two apart, so
+// GRAPH LET is a variable named graph.
 var referenceOperandKeywords = []string{
 	"CURRENT_GRAPH", "CURRENT_PROPERTY_GRAPH", "HOME_GRAPH", "HOME_PROPERTY_GRAPH",
 	"CURRENT_SCHEMA", "HOME_SCHEMA", "VARIABLE",
-	"CASE", "CAST", "COALESCE", "NULLIF", "VALUE", "SESSION_USER", "RECORD", "PATH",
+	"CASE", "CAST", "COALESCE", "NULLIF", "VALUE", "SESSION_USER",
 }
 
 // referenceOperandAt reports whether the token n ahead opens the operand of
 // GRAPH or TABLE, so that the word before it is the keyword and not a variable
-// (bd gqlc-ie2fj.6.10's decision): a name, a parameter, a bracket, a catalog
-// path, or one of referenceOperandKeywords. Each of those is an error after a
-// variable, save a solidus followed by a name, which could also be a
-// division, graph / x: the keyword is taken, and a variable named graph
-// divided by x is written (graph) / x. A period opens a catalog path only
-// before a solidus, ./g; graph.x is a property reference.
+// (bd gqlc-ie2fj.6.10's decision): a name, a parameter, a literal, a bracket,
+// a catalog path, another area's special case (otherAreaPrimaryAt), or one of
+// referenceOperandKeywords. Each of those is an error after a variable, save
+// a solidus followed by a name, which could also be a division, graph / x:
+// the keyword is taken, and a variable named graph divided by x is written
+// (graph) / x. A period opens a catalog path only before a solidus, ./g;
+// graph.x is a property reference.
 func (p *parser) referenceOperandAt(n int) bool {
 	t := p.peek(n)
-	if t.kind == tokWord {
-		return !isReserved(t.text) || isReferenceOperandKeyword(t)
-	}
-	if t.kind == tokSymbol {
+	switch {
+	case p.otherAreaPrimaryAt(n) != nil, t.kind == tokWord && isReferenceOperandKeyword(t):
+		return true
+	case t.kind == tokSymbol:
 		return p.referenceOperandSymbolAt(n)
 	}
 	return t.kind == tokDelimited || t.kind == tokGeneralParameter || t.kind == tokSubstitutedParameter
@@ -664,16 +726,13 @@ func (p *parser) parseWhenOperandList() (*ast.WhenOperandList, error) {
 	return l, nil
 }
 
-// compOps are the spellings of a <comp op>, which opens a <comparison
-// predicate part 2>.
-var compOps = []string{"=", "<>", "<", ">", "<=", ">="}
-
 // parseWhenOperand parses a <when operand>: the second part of a predicate,
 // whose first part is the case operand, or a <non-parenthesized value
 // expression primary> the case operand is compared to. A second part opens at
-// a <comp op>, at IS, at the colon of a labeled predicate, or at the double
-// colon of a value type predicate; after IS [ NOT ] the next keyword says
-// which predicate it is.
+// a <comp op>, at IS, or at the colon of a labeled predicate; after IS [ NOT ]
+// the next word says which predicate it is. The double colon of a value type
+// predicate stands only after IS [ NOT ], as its <typed>, so a bare :: is no
+// when operand.
 func (p *parser) parseWhenOperand() (ast.WhenOperand, error) {
 	for _, op := range compOps {
 		if p.atSymbol(op) {
@@ -681,8 +740,6 @@ func (p *parser) parseWhenOperand() (ast.WhenOperand, error) {
 		}
 	}
 	switch {
-	case p.atSymbol("::"):
-		return widen[ast.WhenOperand](p.parseValueTypePredicatePart2())
 	case p.atSymbol(":"):
 		return widen[ast.WhenOperand](p.parseLabeledPredicatePart2())
 	case p.atKeyword("IS"):
@@ -729,7 +786,7 @@ func (p *parser) isWhenOperand() (ast.WhenOperand, error) {
 	if parse, ok := isWhenOperands[operatorName(p.peek(n))]; ok {
 		return parse(p)
 	}
-	return nil, p.unexpectedAhead(n, "NULL", "TYPED", "NORMALIZED", "DIRECTED", "LABELED", "SOURCE", "DESTINATION")
+	return nil, p.unexpectedAhead(n, "NULL", "TYPED", quoteSymbol("::"), "NORMALIZED", "NFC", "NFD", "NFKC", "NFKD", "DIRECTED", "LABELED", "SOURCE", "DESTINATION")
 }
 
 // parseResult parses a <result>: a <result expression>, or a <null literal>,

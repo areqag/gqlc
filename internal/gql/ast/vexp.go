@@ -326,3 +326,8 @@ func (*RecordConstructor) isValueExpression()                                   
 func (*SourcePredicatePart2) isWhenOperand()                                       {}
 func (*UnsignedInteger) isNonNegativeIntegerSpecification()                        {}
 func (*ValueTypePredicatePart2) isWhenOperand()                                    {}
+
+// A <parenthesized value expression> is also an <object expression primary>.
+func (*ParenthesizedValueExpression) isObjectExpressionPrimary() {}
+func (*ParenthesizedValueExpression) isGraphExpression()         {}
+func (*ParenthesizedValueExpression) isBindingTableExpression()  {}
