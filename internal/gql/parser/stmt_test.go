@@ -6,21 +6,327 @@ import "testing"
 // (gate_test.go). Area STMT owns this file: it adds its per-production table
 // tests here (testProduction, helpers_test.go), and keeps absentRatchet equal to
 // the count of its productions still absent, which the gate prints.
+//
+// A row that runs on into another area names that area's stub in pending
+// (productionCase). Which other area's parse function a token leads to is also
+// pinned on lookahead alone: TestParentAhead, TestGraphExpressionAhead and
+// TestCopyOfGraphTypeAhead.
 
 func init() {
-	registerArea(gateArea{name: "STMT", bead: "gqlc-ie2fj.2.2", files: []string{"stmt.go"}, absentRatchet: 8})
+	registerArea(gateArea{name: "STMT", bead: "gqlc-ie2fj.2.2", files: []string{"stmt.go"}, absentRatchet: 0})
 }
 
-// TestSTMTStubs pins the stubs the foundation laid down: each reports its
-// production as unimplemented, at the token it was called on. Area STMT deletes a
-// row as it writes the production.
-func TestSTMTStubs(t *testing.T) {
-	testStubs(t, map[string]func(*parser) error{
-		"catalog graph type parent and name": func(p *parser) error { _, err := p.parseCatalogGraphTypeParentAndName(); return err },
-		"create graph type statement":        func(p *parser) error { _, err := p.parseCreateGraphTypeStatement(); return err },
-		"drop graph type statement":          func(p *parser) error { _, err := p.parseDropGraphTypeStatement(); return err },
-		"graph expression":                   func(p *parser) error { _, err := p.parseGraphExpression(); return err },
-		"graph type like graph":              func(p *parser) error { _, err := p.parseGraphTypeLikeGraph(); return err },
-		"typed":                              func(p *parser) error { _, err := p.parseTyped(); return err },
+func TestParseCreateGraphTypeStatement(t *testing.T) {
+	testProduction(t, (*parser).parseCreateGraphTypeStatement, []productionCase{
+		{name: "like", src: "CREATE GRAPH TYPE t LIKE g", want: `
+			CreateGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:19
+			    Name: Identifier @1:19
+			      Name: "t"
+			      Form: regular
+			  Source: GraphTypeSource @1:21
+			    Like: GraphTypeLikeGraph @1:21
+			      Graph: Identifier @1:26
+			        Name: "g"
+			        Form: regular
+		`},
+		{name: "or replace property", src: "create or replace property graph type `T` like g", want: `
+			CreateGraphTypeStatement @1:1
+			  OrReplace: true
+			  Property: true
+			  Name: CatalogGraphTypeParentAndName @1:39
+			    Name: Identifier @1:39
+			      Name: "T"
+			      Form: accent-quoted
+			  Source: GraphTypeSource @1:43
+			    Like: GraphTypeLikeGraph @1:43
+			      Graph: Identifier @1:48
+			        Name: "g"
+			        Form: regular
+		`},
+		{name: "if not exists", src: "CREATE PROPERTY GRAPH TYPE IF NOT EXISTS t\n  LIKE g", want: `
+			CreateGraphTypeStatement @1:1
+			  Property: true
+			  IfNotExists: true
+			  Name: CatalogGraphTypeParentAndName @1:42
+			    Name: Identifier @1:42
+			      Name: "t"
+			      Form: regular
+			  Source: GraphTypeSource @2:3
+			    Like: GraphTypeLikeGraph @2:3
+			      Graph: Identifier @2:8
+			        Name: "g"
+			        Form: regular
+		`},
+		{name: "type is a name", src: "CREATE GRAPH TYPE type LIKE type", want: `
+			CreateGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:19
+			    Name: Identifier @1:19
+			      Name: "type"
+			      Form: regular
+			  Source: GraphTypeSource @1:24
+			    Like: GraphTypeLikeGraph @1:24
+			      Graph: Identifier @1:29
+			        Name: "type"
+			        Form: regular
+		`},
+		{name: "not create", src: "DROP GRAPH TYPE t", err: `1:1: syntax error: found "DROP", expected CREATE`},
+		{name: "or without replace", src: "CREATE OR GRAPH TYPE t LIKE g", err: `1:11: syntax error: found "GRAPH", expected REPLACE`},
+		{name: "no graph", src: "CREATE TYPE t LIKE g", err: `1:8: syntax error: found "TYPE", expected GRAPH`},
+		{name: "no type", src: "CREATE PROPERTY GRAPH t LIKE g", err: `1:23: syntax error: found "t", expected TYPE`},
+		{name: "or replace takes no if not exists", src: "CREATE OR REPLACE GRAPH TYPE IF NOT EXISTS t LIKE g", err: `1:30: syntax error: found "IF", expected <catalog graph type parent and name>`},
+		{name: "if without not", src: "CREATE GRAPH TYPE IF EXISTS t LIKE g", err: `1:22: syntax error: found "EXISTS", expected NOT`},
+		{name: "if not without exists", src: "CREATE GRAPH TYPE IF NOT t LIKE g", err: `1:26: syntax error: found "t", expected EXISTS`},
+		{name: "no name", src: "CREATE GRAPH TYPE LIKE g", err: `1:19: syntax error: found "LIKE", expected <catalog graph type parent and name>`},
+		{name: "no source", src: "CREATE GRAPH TYPE t", err: `1:20: syntax error: found end of input, expected AS, COPY, LIKE or "{"`},
+		{name: "source fails", src: "CREATE GRAPH TYPE t AS {}", err: `1:25: syntax error: found "}", expected <element type specification>`},
+		{
+			name: "parent", src: "CREATE GRAPH TYPE /s/t LIKE g",
+			pending: []string{"1:19: ISO production <catalog object parent reference> is not implemented"},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+			`,
+		},
+		{
+			name: "as copy of", src: "CREATE GRAPH TYPE t AS COPY OF /s/u",
+			pending: []string{
+				"1:32: ISO production <graph type reference> is not implemented",
+				"1:32: ISO production <catalog object parent reference> is not implemented",
+			},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+				    Name: Identifier @1:19
+				      Name: "t"
+				      Form: regular
+				  Source: GraphTypeSource @1:21
+				    As: true
+				    Copy: CopyOfGraphType @1:24
+				      Reference: CatalogGraphTypeParentAndName @1:32
+			`,
+		},
+		{
+			name: "nested", src: "CREATE GRAPH TYPE t { (a) }",
+			pending: []string{"1:23: ISO production <node type specification> is not implemented"},
+			want: `
+				CreateGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:19
+				    Name: Identifier @1:19
+				      Name: "t"
+				      Form: regular
+				  Source: GraphTypeSource @1:21
+				    Nested: NestedGraphTypeSpecification @1:21
+				      Body: ElementTypeList @1:23
+				        Elements: [1]
+			`,
+		},
+		{name: "trailing", src: "CREATE GRAPH TYPE t LIKE g h", err: `1:28: syntax error: found "h", expected end of input`},
+	})
+}
+
+func TestParseDropGraphTypeStatement(t *testing.T) {
+	testProduction(t, (*parser).parseDropGraphTypeStatement, []productionCase{
+		{name: "plain", src: "DROP GRAPH TYPE t", want: `
+			DropGraphTypeStatement @1:1
+			  Name: CatalogGraphTypeParentAndName @1:17
+			    Name: Identifier @1:17
+			      Name: "t"
+			      Form: regular
+		`},
+		{name: "property if exists", src: "drop property graph type if exists \"t\"", want: `
+			DropGraphTypeStatement @1:1
+			  Property: true
+			  IfExists: true
+			  Name: CatalogGraphTypeParentAndName @1:36
+			    Name: Identifier @1:36
+			      Name: "t"
+			      Form: double-quoted
+		`},
+		{
+			name: "parent", src: "DROP GRAPH TYPE /s/t",
+			pending: []string{"1:17: ISO production <catalog object parent reference> is not implemented"},
+			want: `
+				DropGraphTypeStatement @1:1
+				  Name: CatalogGraphTypeParentAndName @1:17
+			`,
+		},
+		{name: "not drop", src: "CREATE GRAPH TYPE t", err: `1:1: syntax error: found "CREATE", expected DROP`},
+		{name: "drop takes no or replace", src: "DROP OR REPLACE GRAPH TYPE t", err: `1:6: syntax error: found "OR", expected GRAPH`},
+		{name: "no type", src: "DROP GRAPH t", err: `1:12: syntax error: found "t", expected TYPE`},
+		{name: "drop takes no if not exists", src: "DROP GRAPH TYPE IF NOT EXISTS t", err: `1:20: syntax error: found "NOT", expected EXISTS`},
+		{name: "no name", src: "DROP GRAPH TYPE", err: `1:16: syntax error: found end of input, expected <catalog graph type parent and name>`},
+		{name: "a source is not dropped", src: "DROP GRAPH TYPE t LIKE g", err: `1:19: syntax error: found "LIKE", expected end of input`},
+	})
+}
+
+func TestParseGraphTypeSource(t *testing.T) {
+	testProduction(t, (*parser).parseGraphTypeSource, []productionCase{
+		{name: "like", src: "LIKE g", want: `
+			GraphTypeSource @1:1
+			  Like: GraphTypeLikeGraph @1:1
+			    Graph: Identifier @1:6
+			      Name: "g"
+			      Form: regular
+		`},
+		{name: "like takes no as", src: "AS LIKE g", err: `1:4: syntax error: found "LIKE", expected COPY or "{"`},
+		{name: "as alone", src: "AS", err: `1:3: syntax error: found end of input, expected COPY or "{"`},
+		{name: "nested", src: "{ }", err: `1:3: syntax error: found "}", expected <element type specification>`},
+		{name: "as nested", src: "as {,}", err: `1:5: syntax error: found ",", expected <element type specification>`},
+		{name: "neither", src: "OF g", err: `1:1: syntax error: found "OF", expected AS, COPY, LIKE or "{"`},
+		{name: "copy without of", src: "AS COPY g", err: `1:9: syntax error: found "g", expected OF`},
+	})
+}
+
+func TestParseCopyOfGraphType(t *testing.T) {
+	testProduction(t, (*parser).parseCopyOfGraphType, []productionCase{
+		{name: "no copy", src: "OF g", err: `1:1: syntax error: found "OF", expected COPY`},
+		{name: "no of", src: "COPY g", err: `1:6: syntax error: found "g", expected OF`},
+	})
+}
+
+// TestCopyOfGraphTypeAhead pins which reference COPY OF goes on to: a graph
+// type reference, area REF's, wherever a catalog graph type parent and name or a
+// $$ parameter opens, and an external object reference, also area REF's,
+// anywhere else.
+func TestCopyOfGraphTypeAhead(t *testing.T) {
+	for src, want := range map[string]bool{
+		"t": true, "`t`": true, `"t"`: true, "$$p": true, "/s/t": true, "../t": true, ".t": true,
+		"HOME_SCHEMA/t": true, "CURRENT_SCHEMA/t": true, "a.t": true,
+		"'http://example.com/t'": false, "LIKE": false, "": false,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.atCatalogGraphTypeParentAndName(), "%q", src)
+	}
+}
+
+func TestParseGraphTypeLikeGraph(t *testing.T) {
+	testProduction(t, (*parser).parseGraphTypeLikeGraph, []productionCase{
+		{name: "binding variable", src: "LIKE g", want: `
+			GraphTypeLikeGraph @1:1
+			  Graph: Identifier @1:6
+			    Name: "g"
+			    Form: regular
+		`},
+		{
+			name: "current graph", src: "LIKE CURRENT_GRAPH",
+			pending: []string{"1:6: ISO production <current graph> is not implemented"},
+			want: `
+				GraphTypeLikeGraph @1:1
+				  Graph: CurrentGraph @1:6
+			`,
+		},
+		{name: "no like", src: "g", err: `1:1: syntax error: found "g", expected LIKE`},
+	})
+}
+
+func TestParseCatalogGraphTypeParentAndName(t *testing.T) {
+	testProduction(t, (*parser).parseCatalogGraphTypeParentAndName, []productionCase{
+		{name: "regular", src: "t", want: `
+			CatalogGraphTypeParentAndName @1:1
+			  Name: Identifier @1:1
+			    Name: "t"
+			    Form: regular
+		`},
+		{name: "delimited", src: " `my type`", want: `
+			CatalogGraphTypeParentAndName @1:2
+			  Name: Identifier @1:2
+			    Name: "my type"
+			    Form: accent-quoted
+		`},
+		{name: "reserved", src: "SELECT", err: `1:1: syntax error: found "SELECT", expected <catalog graph type parent and name>`},
+		{name: "empty", src: "", err: `1:1: syntax error: found end of input, expected <catalog graph type parent and name>`},
+		{name: "one name only", src: "t u", err: `1:3: syntax error: found "u", expected end of input`},
+	})
+}
+
+// TestParentAhead pins where a <catalog graph type parent and name> has a
+// catalog object parent reference, area REF's, before its name.
+func TestParentAhead(t *testing.T) {
+	for src, want := range map[string]bool{
+		"/t": true, "/s/t": true, "../t": true, ".t": true, "./t": true, "HOME_SCHEMA/t": true,
+		"current_schema/t": true, "$$p/t": true, "a.t": true, "`a`.t": true, `"a".t`: true,
+		"t": false, "`t`": false, "t LIKE g": false, "t/u": false, "IF": false, "": false, "SELECT.t": false,
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.parentAhead(), "%q", src)
+		mustEqual(t, 1, p.pos().Column, "%q: parentAhead consumes nothing", src)
+	}
+}
+
+func TestParseGraphExpression(t *testing.T) {
+	testProduction(t, (*parser).parseGraphExpression, []productionCase{
+		{name: "object name or binding variable", src: "g", want: `
+			Identifier @1:1
+			  Name: "g"
+			  Form: regular
+		`},
+		{name: "non-reserved word", src: "type", want: `
+			Identifier @1:1
+			  Name: "type"
+			  Form: regular
+		`},
+		{name: "home graph", src: "HOME_GRAPH", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
+		{name: "delimited graph name", src: "`g`", pending: []string{"1:1: ISO production <graph reference> is not implemented"}},
+		{
+			name: "catalog graph", src: "/s/g",
+			pending: []string{
+				"1:1: ISO production <graph reference> is not implemented",
+				"1:1: ISO production <catalog object parent reference> is not implemented",
+			},
+		},
+		{name: "current graph", src: "current_property_graph", pending: []string{"1:1: ISO production <current graph> is not implemented"}},
+	})
+}
+
+// TestGraphExpressionAhead pins which <graph expression> alternative each
+// token opens, and so which area's parse function it goes to: <current graph>
+// and <object expression primary> are area PROC's, <graph reference> area
+// CAT's, and <object name or binding variable> the foundation's.
+func TestGraphExpressionAhead(t *testing.T) {
+	for src, want := range map[string]string{
+		"CURRENT_GRAPH":          "current graph",
+		"current_property_graph": "current graph",
+		"HOME_GRAPH":             "graph reference",
+		"home_property_graph":    "graph reference",
+		"`g`":                    "graph reference",
+		`"g"`:                    "graph reference",
+		"$$g":                    "graph reference",
+		"/s/g":                   "graph reference",
+		"../g":                   "graph reference",
+		".g":                     "graph reference",
+		"HOME_SCHEMA/g":          "graph reference",
+		"CURRENT_SCHEMA/g":       "graph reference",
+		"x.g":                    "graph reference",
+		"g":                      "object name or binding variable",
+		"g }":                    "object name or binding variable",
+		"VARIABLE x.p":           "object expression primary",
+		"(x.p)":                  "object expression primary",
+		"$g":                     "object expression primary",
+		"CAST(x AS STRING)":      "object expression primary",
+		"[1]":                    "object expression primary",
+		"1":                      "object expression primary",
+		"":                       "object expression primary",
+	} {
+		p, err := newParser([]byte(src), nil)
+		mustNoError(t, err)
+		mustEqual(t, want, p.graphExpressionAhead(), "%q", src)
+		mustEqual(t, 1, p.pos().Column, "%q: graphExpressionAhead consumes nothing", src)
+	}
+}
+
+func TestParseTyped(t *testing.T) {
+	testProduction(t, (*parser).parseTyped, []productionCase{
+		{name: "double colon", src: "::", want: `
+			Typed @1:1
+		`},
+		{name: "keyword", src: " typed", want: `
+			Typed @1:2
+			  Keyword: true
+		`},
+		{name: "single colon", src: ":", err: `1:1: syntax error: found ":", expected "::" or TYPED`},
+		{name: "empty", src: "", err: `1:1: syntax error: found end of input, expected "::" or TYPED`},
 	})
 }
