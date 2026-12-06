@@ -53,7 +53,20 @@ func TestParseLinearCatalogModifyingStatement(t *testing.T) {
 		{name: "second fails", src: "DROP GRAPH g DROP", err: `1:18: syntax error: found end of input, expected SCHEMA, PROPERTY or GRAPH`},
 	})
 	testProduction(t, (*parser).parseLinearCatalogModifyingStatement, []productionCase{
-		{name: "then call", src: "DROP GRAPH g CALL p()", pending: []string{stub("call procedure statement", "1:14")}},
+		{
+			name: "then call", src: "DROP GRAPH g CALL p()", pending: []string{stub("call procedure statement", "1:14")},
+			want: `
+				LinearCatalogModifyingStatement @1:1
+				  Statements: [2]
+				    [0] DropGraphStatement @1:1
+				      Graph: CatalogGraphParentAndName @1:12
+				        Name: Identifier @1:12
+				          Name: "g"
+				          Form: regular
+				    [1] CallCatalogModifyingProcedureStatement @1:14
+				      Call: CallProcedureStatement @1:14
+			`,
+		},
 	})
 }
 
@@ -69,14 +82,32 @@ func TestParseSimpleCatalogModifyingStatement(t *testing.T) {
 		{name: "neither", src: "DROP TABLE t", err: `1:6: syntax error: found "TABLE", expected SCHEMA, PROPERTY or GRAPH`},
 	})
 	testProduction(t, (*parser).parseSimpleCatalogModifyingStatement, []productionCase{
-		{name: "call", src: "CALL p()", pending: []string{stub("call procedure statement", "1:1")}},
-		{name: "optional call", src: "OPTIONAL CALL p()", pending: []string{stub("call procedure statement", "1:1")}},
+		{
+			name: "call", src: "CALL p()", pending: []string{stub("call procedure statement", "1:1")},
+			want: `
+				CallCatalogModifyingProcedureStatement @1:1
+				  Call: CallProcedureStatement @1:1
+			`,
+		},
+		{
+			name: "optional call", src: "OPTIONAL CALL p()", pending: []string{stub("call procedure statement", "1:1")},
+			want: `
+				CallCatalogModifyingProcedureStatement @1:1
+				  Call: CallProcedureStatement @1:1
+			`,
+		},
 	})
 }
 
 func TestParseCallCatalogModifyingProcedureStatement(t *testing.T) {
 	testProduction(t, (*parser).parseCallCatalogModifyingProcedureStatement, []productionCase{
-		{name: "call", src: "CALL p()", pending: []string{stub("call procedure statement", "1:1")}},
+		{
+			name: "call", src: "CALL p()", pending: []string{stub("call procedure statement", "1:1")},
+			want: `
+				CallCatalogModifyingProcedureStatement @1:1
+				  Call: CallProcedureStatement @1:1
+			`,
+		},
 	})
 }
 
@@ -101,10 +132,34 @@ func TestParsePrimitiveCatalogModifyingStatement(t *testing.T) {
 		{name: "neither", src: "MATCH", err: `1:1: syntax error: found "MATCH", expected CREATE or DROP`},
 	})
 	testProduction(t, (*parser).parsePrimitiveCatalogModifyingStatement, []productionCase{
-		{name: "create schema", src: "CREATE SCHEMA /s", pending: []string{stub("absolute directory path", "1:15")}},
-		{name: "drop schema", src: "DROP SCHEMA /s", pending: []string{stub("absolute directory path", "1:13")}},
-		{name: "create graph type", src: "CREATE GRAPH TYPE t { NODE a }", pending: []string{stub("create graph type statement", "1:1"), stub("node type specification", "1:23")}},
-		{name: "drop graph type", src: "DROP GRAPH TYPE t", pending: []string{stub("drop graph type statement", "1:1")}},
+		{
+			name: "create schema", src: "CREATE SCHEMA /s", pending: []string{stub("absolute directory path", "1:15")},
+			want: `
+				CreateSchemaStatement @1:1
+				  Schema: CatalogSchemaParentAndName @1:15
+				    Directory: AbsoluteDirectoryPath @1:15
+			`,
+		},
+		{
+			name: "drop schema", src: "DROP SCHEMA /s", pending: []string{stub("absolute directory path", "1:13")},
+			want: `
+				DropSchemaStatement @1:1
+				  Schema: CatalogSchemaParentAndName @1:13
+				    Directory: AbsoluteDirectoryPath @1:13
+			`,
+		},
+		{
+			name: "create graph type", src: "CREATE GRAPH TYPE t { NODE a }", pending: []string{stub("create graph type statement", "1:1"), stub("node type specification", "1:23")},
+			want: `
+				CreateGraphTypeStatement @1:1
+			`,
+		},
+		{
+			name: "drop graph type", src: "DROP GRAPH TYPE t", pending: []string{stub("drop graph type statement", "1:1")},
+			want: `
+				DropGraphTypeStatement @1:1
+			`,
+		},
 	})
 }
 
@@ -117,8 +172,23 @@ func TestParseCreateSchemaStatement(t *testing.T) {
 		{name: "not create", src: "DROP SCHEMA /s", err: `1:1: syntax error: found "DROP", expected CREATE`},
 	})
 	testProduction(t, (*parser).parseCreateSchemaStatement, []productionCase{
-		{name: "root", src: "CREATE SCHEMA /s", pending: []string{stub("absolute directory path", "1:15")}},
-		{name: "if not exists", src: "create schema if not exists /a/b/s", pending: []string{stub("absolute directory path", "1:29")}},
+		{
+			name: "root", src: "CREATE SCHEMA /s", pending: []string{stub("absolute directory path", "1:15")},
+			want: `
+				CreateSchemaStatement @1:1
+				  Schema: CatalogSchemaParentAndName @1:15
+				    Directory: AbsoluteDirectoryPath @1:15
+			`,
+		},
+		{
+			name: "if not exists", src: "create schema if not exists /a/b/s", pending: []string{stub("absolute directory path", "1:29")},
+			want: `
+				CreateSchemaStatement @1:1
+				  IfNotExists: true
+				  Schema: CatalogSchemaParentAndName @1:29
+				    Directory: AbsoluteDirectoryPath @1:29
+			`,
+		},
 		{
 			name: "no name", src: "CREATE SCHEMA /", pending: []string{stub("absolute directory path", "1:15")},
 			err: `1:16: syntax error: found end of input, expected <schema name>`,
@@ -137,8 +207,23 @@ func TestParseDropSchemaStatement(t *testing.T) {
 		{name: "not drop", src: "CREATE SCHEMA /s", err: `1:1: syntax error: found "CREATE", expected DROP`},
 	})
 	testProduction(t, (*parser).parseDropSchemaStatement, []productionCase{
-		{name: "root", src: "DROP SCHEMA /s", pending: []string{stub("absolute directory path", "1:13")}},
-		{name: "if exists", src: "DROP SCHEMA IF EXISTS /a/s", pending: []string{stub("absolute directory path", "1:23")}},
+		{
+			name: "root", src: "DROP SCHEMA /s", pending: []string{stub("absolute directory path", "1:13")},
+			want: `
+				DropSchemaStatement @1:1
+				  Schema: CatalogSchemaParentAndName @1:13
+				    Directory: AbsoluteDirectoryPath @1:13
+			`,
+		},
+		{
+			name: "if exists", src: "DROP SCHEMA IF EXISTS /a/s", pending: []string{stub("absolute directory path", "1:23")},
+			want: `
+				DropSchemaStatement @1:1
+				  IfExists: true
+				  Schema: CatalogSchemaParentAndName @1:23
+				    Directory: AbsoluteDirectoryPath @1:23
+			`,
+		},
 	})
 }
 
@@ -148,9 +233,27 @@ func TestParseCatalogSchemaParentAndName(t *testing.T) {
 		{name: "bare name", src: "s", err: `1:1: syntax error: found "s", expected "/"`},
 	})
 	testProduction(t, (*parser).parseCatalogSchemaParentAndName, []productionCase{
-		{name: "root", src: "/s", pending: []string{stub("absolute directory path", "1:1")}},
-		{name: "nested", src: "/a/b/s", pending: []string{stub("absolute directory path", "1:1")}},
-		{name: "delimited", src: "/`a`/\"s\"", pending: []string{stub("absolute directory path", "1:1")}},
+		{
+			name: "root", src: "/s", pending: []string{stub("absolute directory path", "1:1")},
+			want: `
+				CatalogSchemaParentAndName @1:1
+				  Directory: AbsoluteDirectoryPath @1:1
+			`,
+		},
+		{
+			name: "nested", src: "/a/b/s", pending: []string{stub("absolute directory path", "1:1")},
+			want: `
+				CatalogSchemaParentAndName @1:1
+				  Directory: AbsoluteDirectoryPath @1:1
+			`,
+		},
+		{
+			name: "delimited", src: "/`a`/\"s\"", pending: []string{stub("absolute directory path", "1:1")},
+			want: `
+				CatalogSchemaParentAndName @1:1
+				  Directory: AbsoluteDirectoryPath @1:1
+			`,
+		},
 		{
 			name: "reserved name", src: "/a/MATCH", pending: []string{stub("absolute directory path", "1:1")},
 			err: `1:4: syntax error: found "MATCH", expected <schema name>`,
@@ -224,25 +327,150 @@ func TestParseCreateGraphStatement(t *testing.T) {
 		{name: "not create", src: "DROP GRAPH g", err: `1:1: syntax error: found "DROP", expected CREATE`},
 	})
 	testProduction(t, (*parser).parseCreateGraphStatement, []productionCase{
-		{name: "typed any", src: "CREATE GRAPH g TYPED ANY", pending: []string{stub("typed", "1:16")}},
-		{name: "double colon any graph", src: "CREATE GRAPH g ::ANY GRAPH", pending: []string{stub("typed", "1:16")}},
-		{name: "like", src: "CREATE GRAPH g LIKE h", pending: []string{stub("graph type like graph", "1:16")}},
-		{name: "graph type reference", src: "CREATE GRAPH g gt", pending: []string{stub("graph type reference", "1:16")}},
-		{name: "graph type named GRAPH", src: "CREATE GRAPH g GRAPH", pending: []string{stub("graph type reference", "1:16")}},
-		{name: "graph type in a schema", src: "CREATE GRAPH g /s/gt", pending: []string{stub("graph type reference", "1:16")}},
-		{name: "graph type parameter", src: "CREATE GRAPH g $$gt", pending: []string{stub("graph type reference", "1:16")}},
 		{
-			name: "typed graph type reference", src: "CREATE GRAPH g :: gt",
+			name: "typed any", src: "CREATE GRAPH g TYPED ANY", pending: []string{stub("typed", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Open: OpenGraphType @1:16
+				    Typed: Typed @1:16
+			`,
+		},
+		{
+			name: "double colon any graph", src: "CREATE GRAPH g ::ANY GRAPH", pending: []string{stub("typed", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Open: OpenGraphType @1:16
+				    Typed: Typed @1:16
+			`,
+		},
+		{
+			name: "like", src: "CREATE GRAPH g LIKE h", pending: []string{stub("graph type like graph", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: GraphTypeLikeGraph @1:16
+			`,
+		},
+		{
+			name: "graph type reference", src: "CREATE GRAPH g gt", pending: []string{stub("graph type reference", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedGraphTypeReference @1:16
+				    Reference: CatalogGraphTypeParentAndName @1:16
+			`,
+		},
+		{
+			name: "graph type named GRAPH", src: "CREATE GRAPH g GRAPH", pending: []string{stub("graph type reference", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedGraphTypeReference @1:16
+				    Reference: CatalogGraphTypeParentAndName @1:16
+			`,
+		},
+		{
+			name: "graph type in a schema", src: "CREATE GRAPH g /s/gt", pending: []string{stub("graph type reference", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedGraphTypeReference @1:16
+				    Reference: CatalogGraphTypeParentAndName @1:16
+			`,
+		},
+		{
+			name: "graph type parameter", src: "CREATE GRAPH g $$gt", pending: []string{stub("graph type reference", "1:16")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedGraphTypeReference @1:16
+				    Reference: ReferenceParameterSpecification @1:16
+			`,
+		},
+		{
+			name: "typed graph type reference", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Name: Identifier @1:14
+			      Name: "g"
+			      Form: regular
+			  Of: TypedGraphTypeReference @1:16
+			    Typed: Typed @1:16
+		`, src: "CREATE GRAPH g :: gt",
 			pending: []string{stub("typed", "1:16"), stub("graph type reference", "1:19")},
 		},
-		{name: "nested", src: "CREATE GRAPH g { NODE a }", pending: []string{stub("nested graph type specification", "1:16"), stub("node type specification", "1:18")}},
-		{name: "graph nested", src: "CREATE GRAPH g GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:22"), stub("node type specification", "1:24")}},
 		{
-			name: "property graph nested", src: "CREATE GRAPH g PROPERTY GRAPH { NODE a }",
+			name: "nested", src: "CREATE GRAPH g { NODE a }", pending: []string{stub("nested graph type specification", "1:16"), stub("node type specification", "1:18")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedNestedGraphTypeSpecification @1:16
+				    Specification: NestedGraphTypeSpecification @1:16
+			`,
+		},
+		{
+			name: "graph nested", src: "CREATE GRAPH g GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:22"), stub("node type specification", "1:24")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Of: TypedNestedGraphTypeSpecification @1:16
+				    Graph: true
+				    Specification: NestedGraphTypeSpecification @1:22
+			`,
+		},
+		{
+			name: "property graph nested", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Name: Identifier @1:14
+			      Name: "g"
+			      Form: regular
+			  Of: TypedNestedGraphTypeSpecification @1:16
+			    Graph: true
+			    Property: true
+			    Specification: NestedGraphTypeSpecification @1:31
+		`, src: "CREATE GRAPH g PROPERTY GRAPH { NODE a }",
 			pending: []string{stub("nested graph type specification", "1:31"), stub("node type specification", "1:33")},
 		},
 		{
-			name: "typed property graph nested", src: "CREATE GRAPH g TYPED PROPERTY GRAPH { NODE a }",
+			name: "typed property graph nested", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Name: Identifier @1:14
+			      Name: "g"
+			      Form: regular
+			  Of: TypedNestedGraphTypeSpecification @1:16
+			    Typed: Typed @1:16
+		`, src: "CREATE GRAPH g TYPED PROPERTY GRAPH { NODE a }",
 			pending: []string{stub("typed", "1:16"), stub("nested graph type specification", "1:37"), stub("node type specification", "1:39")},
 		},
 		{
@@ -253,15 +481,52 @@ func TestParseCreateGraphStatement(t *testing.T) {
 			name: "typed alone", src: "CREATE GRAPH g TYPED", pending: []string{stub("typed", "1:16")},
 			err: `1:21: syntax error: found end of input, expected ANY, PROPERTY, GRAPH, "{" or <graph type reference>`,
 		},
-		{name: "copy of", src: "CREATE GRAPH g ANY AS COPY OF h", pending: []string{stub("graph expression", "1:31")}},
 		{
-			name: "like and copy", src: "CREATE GRAPH g LIKE h AS COPY OF h",
+			name: "copy of", src: "CREATE GRAPH g ANY AS COPY OF h", pending: []string{stub("graph expression", "1:31")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+				    Name: Identifier @1:14
+				      Name: "g"
+				      Form: regular
+				  Open: OpenGraphType @1:16
+				  Source: GraphSource @1:20
+				    Graph: Identifier @1:31
+				      Name: "h"
+				      Form: regular
+			`,
+		},
+		{
+			name: "like and copy", want: `
+			CreateGraphStatement @1:1
+			  Graph: CatalogGraphParentAndName @1:14
+			    Name: Identifier @1:14
+			      Name: "g"
+			      Form: regular
+			  Of: GraphTypeLikeGraph @1:16
+		`, src: "CREATE GRAPH g LIKE h AS COPY OF h",
 			pending: []string{stub("graph type like graph", "1:16"), stub("graph expression", "1:34")},
 		},
-		{name: "in a schema", src: "CREATE GRAPH /s/g ANY", pending: []string{stub("catalog object parent reference", "1:14")}},
-		{name: "under an object", src: "CREATE GRAPH a.g ANY", pending: []string{stub("catalog object parent reference", "1:14")}},
 		{
-			name: "if not exists in a schema", src: "CREATE GRAPH IF NOT EXISTS HOME_SCHEMA/g ANY",
+			name: "in a schema", src: "CREATE GRAPH /s/g ANY", pending: []string{stub("catalog object parent reference", "1:14")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+			`,
+		},
+		{
+			name: "under an object", src: "CREATE GRAPH a.g ANY", pending: []string{stub("catalog object parent reference", "1:14")},
+			want: `
+				CreateGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:14
+			`,
+		},
+		{
+			name: "if not exists in a schema", want: `
+			CreateGraphStatement @1:1
+			  IfNotExists: true
+			  Graph: CatalogGraphParentAndName @1:28
+		`, src: "CREATE GRAPH IF NOT EXISTS HOME_SCHEMA/g ANY",
 			pending: []string{stub("catalog object parent reference", "1:28")},
 		},
 	})
@@ -283,8 +548,20 @@ func TestParseOpenGraphType(t *testing.T) {
 		{name: "not any", src: "GRAPH", err: `1:1: syntax error: found "GRAPH", expected "::", TYPED or ANY`},
 	})
 	testProduction(t, (*parser).parseOpenGraphType, []productionCase{
-		{name: "typed", src: "TYPED ANY", pending: []string{stub("typed", "1:1")}},
-		{name: "double colon", src: ":: ANY PROPERTY GRAPH", pending: []string{stub("typed", "1:1")}},
+		{
+			name: "typed", src: "TYPED ANY", pending: []string{stub("typed", "1:1")},
+			want: `
+				OpenGraphType @1:1
+				  Typed: Typed @1:1
+			`,
+		},
+		{
+			name: "double colon", src: ":: ANY PROPERTY GRAPH", pending: []string{stub("typed", "1:1")},
+			want: `
+				OpenGraphType @1:1
+				  Typed: Typed @1:1
+			`,
+		},
 		{name: "typed not any", src: ":: g", pending: []string{stub("typed", "1:1")}, err: `1:4: syntax error: found "g", expected ANY`},
 	})
 }
@@ -295,14 +572,64 @@ func TestParseOfGraphType(t *testing.T) {
 		{name: "nothing", src: "", err: `1:1: syntax error: found end of input, expected <of graph type>`},
 	})
 	testProduction(t, (*parser).parseOfGraphType, []productionCase{
-		{name: "like", src: "LIKE g", pending: []string{stub("graph type like graph", "1:1")}},
-		{name: "reference", src: "gt", pending: []string{stub("graph type reference", "1:1")}},
-		{name: "reference in a schema", src: "CURRENT_SCHEMA/gt", pending: []string{stub("graph type reference", "1:1")}},
-		{name: "typed reference", src: "TYPED gt", pending: []string{stub("typed", "1:1"), stub("graph type reference", "1:7")}},
-		{name: "nested", src: "{ NODE a }", pending: []string{stub("nested graph type specification", "1:1"), stub("node type specification", "1:3")}},
-		{name: "graph nested", src: "GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:7"), stub("node type specification", "1:9")}},
-		{name: "property graph nested", src: "PROPERTY GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:16"), stub("node type specification", "1:18")}},
-		{name: "typed nested", src: ":: { NODE a }", pending: []string{stub("typed", "1:1"), stub("nested graph type specification", "1:4"), stub("node type specification", "1:6")}},
+		{
+			name: "like", src: "LIKE g", pending: []string{stub("graph type like graph", "1:1")},
+			want: `
+				GraphTypeLikeGraph @1:1
+			`,
+		},
+		{
+			name: "reference", src: "gt", pending: []string{stub("graph type reference", "1:1")},
+			want: `
+				TypedGraphTypeReference @1:1
+				  Reference: CatalogGraphTypeParentAndName @1:1
+			`,
+		},
+		{
+			name: "reference in a schema", src: "CURRENT_SCHEMA/gt", pending: []string{stub("graph type reference", "1:1")},
+			want: `
+				TypedGraphTypeReference @1:1
+				  Reference: CatalogGraphTypeParentAndName @1:1
+			`,
+		},
+		{
+			name: "typed reference", src: "TYPED gt", pending: []string{stub("typed", "1:1"), stub("graph type reference", "1:7")},
+			want: `
+				TypedGraphTypeReference @1:1
+				  Typed: Typed @1:1
+			`,
+		},
+		{
+			name: "nested", src: "{ NODE a }", pending: []string{stub("nested graph type specification", "1:1"), stub("node type specification", "1:3")},
+			want: `
+				TypedNestedGraphTypeSpecification @1:1
+				  Specification: NestedGraphTypeSpecification @1:1
+			`,
+		},
+		{
+			name: "graph nested", src: "GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:7"), stub("node type specification", "1:9")},
+			want: `
+				TypedNestedGraphTypeSpecification @1:1
+				  Graph: true
+				  Specification: NestedGraphTypeSpecification @1:7
+			`,
+		},
+		{
+			name: "property graph nested", src: "PROPERTY GRAPH { NODE a }", pending: []string{stub("nested graph type specification", "1:16"), stub("node type specification", "1:18")},
+			want: `
+				TypedNestedGraphTypeSpecification @1:1
+				  Graph: true
+				  Property: true
+				  Specification: NestedGraphTypeSpecification @1:16
+			`,
+		},
+		{
+			name: "typed nested", src: ":: { NODE a }", pending: []string{stub("typed", "1:1"), stub("nested graph type specification", "1:4"), stub("node type specification", "1:6")},
+			want: `
+				TypedNestedGraphTypeSpecification @1:1
+				  Typed: Typed @1:1
+			`,
+		},
 		{
 			name: "typed any", src: ":: ANY", pending: []string{stub("typed", "1:1")},
 			err: `1:4: syntax error: found "ANY", expected PROPERTY, GRAPH, "{" or <graph type reference>`,
@@ -316,8 +643,22 @@ func TestParseGraphSource(t *testing.T) {
 		{name: "no copy", src: "AS OF g", err: `1:4: syntax error: found "OF", expected COPY`},
 	})
 	testProduction(t, (*parser).parseGraphSource, []productionCase{
-		{name: "graph", src: "AS COPY OF g", pending: []string{stub("graph expression", "1:12")}},
-		{name: "home graph", src: "as copy of home_graph", pending: []string{stub("graph expression", "1:12")}},
+		{
+			name: "graph", src: "AS COPY OF g", pending: []string{stub("graph expression", "1:12")},
+			want: `
+				GraphSource @1:1
+				  Graph: Identifier @1:12
+				    Name: "g"
+				    Form: regular
+			`,
+		},
+		{
+			name: "home graph", src: "as copy of home_graph", pending: []string{stub("graph expression", "1:12")},
+			want: `
+				GraphSource @1:1
+				  Graph: HomeGraph @1:12
+			`,
+		},
 	})
 }
 
@@ -352,8 +693,20 @@ func TestParseDropGraphStatement(t *testing.T) {
 		{name: "not drop", src: "CREATE GRAPH g ANY", err: `1:1: syntax error: found "CREATE", expected DROP`},
 	})
 	testProduction(t, (*parser).parseDropGraphStatement, []productionCase{
-		{name: "in a schema", src: "DROP GRAPH /s/g", pending: []string{stub("catalog object parent reference", "1:12")}},
-		{name: "relative", src: "DROP GRAPH ./g", pending: []string{stub("catalog object parent reference", "1:12")}},
+		{
+			name: "in a schema", src: "DROP GRAPH /s/g", pending: []string{stub("catalog object parent reference", "1:12")},
+			want: `
+				DropGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:12
+			`,
+		},
+		{
+			name: "relative", src: "DROP GRAPH ./g", pending: []string{stub("catalog object parent reference", "1:12")},
+			want: `
+				DropGraphStatement @1:1
+				  Graph: CatalogGraphParentAndName @1:12
+			`,
+		},
 	})
 }
 
@@ -373,26 +726,28 @@ func TestParseCatalogGraphParentAndName(t *testing.T) {
 		`},
 		{name: "reserved", src: "MATCH", err: `1:1: syntax error: found "MATCH", expected <catalog graph parent and name>`},
 	})
-	testProduction(t, (*parser).parseCatalogGraphParentAndName, catalogParentRows("graph name"))
+	testProduction(t, (*parser).parseCatalogGraphParentAndName, catalogParentRows("CatalogGraphParentAndName", "graph name"))
 }
 
-// catalogParentRows are the rows of a <catalog ... parent and name> whose
-// parent is there, the name of the object being a name, called name.
-func catalogParentRows(name string) []productionCase {
+// catalogParentRows are the rows of a <catalog ... parent and name>, whose
+// node is node, where the parent is there, the name of the object being a
+// name, called name. A row that parses pins the node and its position; the
+// parent under it is area REF's to shape.
+func catalogParentRows(node, name string) []productionCase {
 	parent := []string{stub("catalog object parent reference", "1:1")}
 	return []productionCase{
-		{name: "root", src: "/x", pending: parent},
-		{name: "schema", src: "/s/x", pending: parent},
-		{name: "schema and solidus", src: "/a/s/x", pending: parent},
-		{name: "relative", src: "../../s/x", pending: parent},
-		{name: "home schema", src: "HOME_SCHEMA/x", pending: parent},
-		{name: "current schema", src: "current_schema/x", pending: parent},
-		{name: "period", src: "./x", pending: parent},
-		{name: "objects", src: "a.b.x", pending: parent},
-		{name: "delimited object", src: "`a`.x", pending: parent},
-		{name: "schema and objects", src: "/s/a.x", pending: parent},
-		{name: "parameter schema", src: "$$s/x", pending: parent},
-		{name: "parameter schema and objects", src: "$$s a.x", pending: parent},
+		{name: "root", src: "/x", pending: parent, want: node + " @1:1"},
+		{name: "schema", src: "/s/x", pending: parent, want: node + " @1:1"},
+		{name: "schema and solidus", src: "/a/s/x", pending: parent, want: node + " @1:1"},
+		{name: "relative", src: "../../s/x", pending: parent, want: node + " @1:1"},
+		{name: "home schema", src: "HOME_SCHEMA/x", pending: parent, want: node + " @1:1"},
+		{name: "current schema", src: "current_schema/x", pending: parent, want: node + " @1:1"},
+		{name: "period", src: "./x", pending: parent, want: node + " @1:1"},
+		{name: "objects", src: "a.b.x", pending: parent, want: node + " @1:1"},
+		{name: "delimited object", src: "`a`.x", pending: parent, want: node + " @1:1"},
+		{name: "schema and objects", src: "/s/a.x", pending: parent, want: node + " @1:1"},
+		{name: "parameter schema", src: "$$s/x", pending: parent, want: node + " @1:1"},
+		{name: "parameter schema and objects", src: "$$s a.x", pending: parent, want: node + " @1:1"},
 		{name: "root alone", src: "/", pending: parent, err: `1:2: syntax error: found end of input, expected <` + name + `>`},
 		{name: "object alone", src: "a.", pending: parent, err: `1:3: syntax error: found end of input, expected <` + name + `>`},
 	}
@@ -415,8 +770,8 @@ func TestParseGraphReference(t *testing.T) {
 		{name: "reserved", src: "CURRENT_GRAPH", err: `1:1: syntax error: found "CURRENT_GRAPH", expected <graph reference>`},
 		{name: "nothing", src: "", err: `1:1: syntax error: found end of input, expected <graph reference>`},
 	})
-	testProduction(t, (*parser).parseGraphReference, append(catalogParentRows("graph name"),
-		productionCase{name: "parameter", src: "$$g", pending: []string{stub("reference parameter specification", "1:1")}},
+	testProduction(t, (*parser).parseGraphReference, append(catalogParentRows("CatalogGraphParentAndName", "graph name"),
+		productionCase{name: "parameter", src: "$$g", pending: []string{stub("reference parameter specification", "1:1")}, want: "ReferenceParameterSpecification @1:1"},
 	))
 }
 
@@ -442,8 +797,8 @@ func TestParseBindingTableReference(t *testing.T) {
 		{name: "regular name alone", src: "t", err: `1:1: syntax error: found "t", expected <binding table reference>`},
 		{name: "home graph", src: "HOME_GRAPH", err: `1:1: syntax error: found "HOME_GRAPH", expected <binding table reference>`},
 	})
-	testProduction(t, (*parser).parseBindingTableReference, append(catalogParentRows("binding table name"),
-		productionCase{name: "parameter", src: "$$t", pending: []string{stub("reference parameter specification", "1:1")}},
+	testProduction(t, (*parser).parseBindingTableReference, append(catalogParentRows("CatalogBindingTableParentAndName", "binding table name"),
+		productionCase{name: "parameter", src: "$$t", pending: []string{stub("reference parameter specification", "1:1")}, want: "ReferenceParameterSpecification @1:1"},
 	))
 }
 
@@ -457,7 +812,7 @@ func TestParseCatalogBindingTableParentAndName(t *testing.T) {
 		`},
 		{name: "reserved", src: "SELECT", err: `1:1: syntax error: found "SELECT", expected <catalog binding table parent and name>`},
 	})
-	testProduction(t, (*parser).parseCatalogBindingTableParentAndName, catalogParentRows("binding table name"))
+	testProduction(t, (*parser).parseCatalogBindingTableParentAndName, catalogParentRows("CatalogBindingTableParentAndName", "binding table name"))
 }
 
 func TestParseProcedureReference(t *testing.T) {
@@ -476,8 +831,8 @@ func TestParseProcedureReference(t *testing.T) {
 		`},
 		{name: "reserved", src: "CALL", err: `1:1: syntax error: found "CALL", expected <procedure reference>`},
 	})
-	testProduction(t, (*parser).parseProcedureReference, append(catalogParentRows("procedure name"),
-		productionCase{name: "parameter", src: "$$p", pending: []string{stub("reference parameter specification", "1:1")}},
+	testProduction(t, (*parser).parseProcedureReference, append(catalogParentRows("CatalogProcedureParentAndName", "procedure name"),
+		productionCase{name: "parameter", src: "$$p", pending: []string{stub("reference parameter specification", "1:1")}, want: "ReferenceParameterSpecification @1:1"},
 	))
 	// A $$ parameter before a parenthesis is the whole reference: the
 	// parenthesis opens the call's arguments.
@@ -506,7 +861,7 @@ func TestParseCatalogProcedureParentAndName(t *testing.T) {
 		`},
 		{name: "reserved", src: "CALL", err: `1:1: syntax error: found "CALL", expected <catalog procedure parent and name>`},
 	})
-	testProduction(t, (*parser).parseCatalogProcedureParentAndName, catalogParentRows("procedure name"))
+	testProduction(t, (*parser).parseCatalogProcedureParentAndName, catalogParentRows("CatalogProcedureParentAndName", "procedure name"))
 }
 
 // TestCatalogParentAhead pins where a <catalog object parent reference> is
