@@ -261,6 +261,28 @@ func (p *parser) acceptSymbol(sym string) bool {
 	return false
 }
 
+// acceptStandalone consumes the current token if it is the symbol sym, and
+// reports whether it did, as acceptSymbol does; it says in addition that sym is
+// a < or > that stands alone and nests nothing, which the gate's lint then does
+// not take for a bracket.
+//
+// The decision (bd gqlc-ie2fj.2.16): ISO's <left angle bracket> and <right
+// angle bracket> are not always brackets. In the <simplified override ...>
+// productions, <simplified override left> has a < and no >, and <simplified
+// override right> a > and no <; they nest nothing, since a <simplified
+// secondary> nests only through parentheses, so openBracket or closeBracket
+// there would unbalance the depth. The exception lives here, in the
+// foundation's file, rather than in the area that met it, so the gate exempts
+// one helper it owns instead of being blind to one in an area. acceptStandalone
+// refuses every bracket token by a panic, whatever the current token, so it can
+// never consume a bracket MaxDepth should count. TestAcceptStandalone pins it.
+func (p *parser) acceptStandalone(sym string) bool {
+	if bracketTokens[sym] {
+		panic(fmt.Sprintf("parser: acceptStandalone(%q): a bracket nests, so a production consumes it with openBracket or closeBracket (doc.go)", sym))
+	}
+	return p.acceptSymbol(sym)
+}
+
 // expectKeyword consumes the keyword kw, or fails with a *SyntaxError that
 // expects it.
 func (p *parser) expectKeyword(kw string) (token, error) {

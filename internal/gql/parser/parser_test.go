@@ -99,6 +99,27 @@ func TestNextRefusesBrackets(t *testing.T) {
 	}
 }
 
+// TestAcceptStandalone pins the decision of bd gqlc-ie2fj.2.16: a < or > that
+// nests nothing, as in a <simplified direction override>, is consumed by
+// parser.go's acceptStandalone, which refuses every bracket token whether or
+// not it is the current token, so the exception is the foundation's and cannot
+// take a bracket past MaxDepth.
+func TestAcceptStandalone(t *testing.T) {
+	for _, sym := range slices.Concat(bracketOpeners, bracketClosers) {
+		p := mustParser(t, sym)
+		mustPanic(t, func() { p.acceptStandalone(sym) }, "%q at itself", sym)
+		p = mustParser(t, "<")
+		mustPanic(t, func() { p.acceptStandalone(sym) }, "%q at another token", sym)
+		mustTrue(t, p.atSymbol("<"), "a refused call consumes nothing")
+	}
+	for _, sym := range []string{"<", ">", "~", "<~", "-"} {
+		p := mustParser(t, sym+" A")
+		mustTrue(t, p.acceptStandalone(sym), "%q", sym)
+		mustFalse(t, p.acceptStandalone(sym), "%q is consumed once", sym)
+		mustEqual(t, 0, p.depth, "%q counts no nesting", sym)
+	}
+}
+
 // TestAscendRefusesUnderflow holds the depth to a floor of 0 (bd
 // gqlc-ie2fj.2.17): giving back a level nothing counted is a programming error,
 // a production closing what it did not open, and would buy nesting past

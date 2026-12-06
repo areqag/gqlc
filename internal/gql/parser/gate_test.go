@@ -210,8 +210,11 @@ func (s *sourceFacts) read(fset *gotoken.FileSet, file string, f *goast.File) {
 // bracketSymbols are the symbols the lint holds to openBracket and
 // closeBracket: the bracket tokens next refuses, and < and >, which next lets
 // through for the expression engine's comparisons. A production that asks for
-// < or > by name wants a bracket, which the cursor cannot tell, so for those
-// two the lint is the only check (doc.go).
+// < or > by name through expectSymbol or acceptSymbol is taken to want a
+// bracket, which the cursor cannot tell, so for those two the lint is the only
+// check (doc.go). A < or > that nests nothing, as in a <simplified direction
+// override>, is consumed with acceptStandalone (parser.go), which the lint
+// accepts for < and > and refuses for a bracket token (bd gqlc-ie2fj.2.16).
 var bracketSymbols = func() map[string]bool {
 	m := map[string]bool{"<": true, ">": true}
 	for sym := range bracketTokens {
@@ -275,6 +278,12 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 		case "expectSymbol", "acceptSymbol":
 			if len(call.Args) > 0 {
 				s.rawSymbol(fset, call, callee)
+			}
+		case "acceptStandalone":
+			if len(call.Args) > 0 {
+				if sym, isLit := stringLiteral(call.Args[0]); isLit && bracketTokens[sym] {
+					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: acceptStandalone(%q) consumes a bracket; use openBracket or closeBracket", fset.Position(call.Pos()), sym))
+				}
 			}
 		case "atSymbol", "peekSymbol", "isSymbol":
 			if len(call.Args) == 0 {
@@ -872,6 +881,9 @@ func TestSourceFactsBrackets(t *testing.T) {
 		`func init() { f(func(p *parser) bool { return p.atSymbol("(") }, func(p *parser) { p.next() }) }`:                  "",
 		`func init() { f(func(p *parser) { if p.atSymbol("<") { p.next() } }); g(func(p *parser) { p.openBracket("{") }) }`: "init (function literal) tests for a bracket",
 		`func (p *parser) parseA() { if p.atSymbol("/->") { p.next() } }`:                                                   "parseA tests for a bracket",
+		`func (p *parser) parseA() { p.acceptStandalone("(") }`:                                                             `acceptStandalone("(") consumes a bracket`,
+		`func (p *parser) parseA() { if p.atSymbol("<") { p.acceptStandalone("<") } }`:                                      "",
+		`func (p *parser) parseA() { s := "<"; p.acceptStandalone(s) }`:                                                     "",
 		`func (p *parser) parseA() { p.consume() }`:                                                                         "parseA calls consume",
 		`func (p *parser) parseA() { f := p.consume; f() }`:                                                                 "parseA names consume",
 		`func (p *parser) parseA() { p.buf = p.buf[1:] }`:                                                                   "parseA writes the token buffer",

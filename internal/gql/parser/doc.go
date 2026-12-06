@@ -85,18 +85,23 @@
 // gqlc-ie2fj.2.15). Under next sits consume, which takes any token; the gate
 // refuses a call to it, or a write to the token buffer, outside parser.go. And
 // ascend panics rather than take the depth below 0, which would buy nesting
-// past MaxDepth (bd gqlc-ie2fj.2.17). It cannot do that for < and >, which are comparison
+// past MaxDepth (bd gqlc-ie2fj.2.17).
+//
+// The cursor cannot hold < and > the same way, since they are comparison
 // operators as often as brackets: a production that takes one as a bracket,
 // such as the angle brackets of a list type, counts it with descend and
-// ascend, and nothing at run time holds it to that. A lint in the gate gives
-// early warning for both: outside parser.go, a bracket or < > passed to
-// expectSymbol or acceptSymbol, a symbol given to either that is not a
-// literal, or a function, or a function literal, that tests for one and
-// consumes with next without openBracket, closeBracket or descend fails the
-// gate. The lint misses a test made in another function, a test of the
-// token's text, a bracket named by a constant, and a descend elsewhere in the
-// same function (review round 3; a floor, not a census), so for < and > it is
-// a check, not a guarantee.
+// ascend, and nothing at run time holds it to that. A < or > that nests
+// nothing, as in a <simplified direction override>, is consumed with
+// acceptStandalone, parser.go's helper, which refuses every bracket token (bd
+// gqlc-ie2fj.2.16). A lint in the gate gives early warning for both: outside
+// parser.go, a bracket or < > passed to expectSymbol or acceptSymbol, a
+// bracket passed to acceptStandalone, a symbol given to expectSymbol or
+// acceptSymbol that is not a literal, or a function, or a function literal,
+// that tests for one and consumes with next without openBracket, closeBracket
+// or descend fails the gate. The lint misses a test made in another function,
+// a test of the token's text, a bracket named by a constant, and a descend
+// elsewhere in the same function (review round 3; a floor, not a census), so
+// for < and > it is a check, not a guarantee.
 //
 // Tests use testProduction (helpers_test.go): a table of source text and
 // either the golden tree, as ast.Dump prints it, or the exact error text, whose
