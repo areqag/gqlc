@@ -4914,7 +4914,15 @@ vuln-root-residual:
     # The ratchet baseline. Every entry is a package whose in-package tests
     # already import third-party code; the list shrinks as bd gqlc-m5rc converts
     # them and must never grow.
+    #
+    # internal/gql/parser was added knowingly (bd gqlc-ie2fj.2.1): its tests drive
+    # unexported state by design (the cursor, the tokens, every parse function,
+    # and the production gate, which reads the package's own registrations), so
+    # they cannot move to package parser_test. What goes blind is testify's call
+    # edges from those tests, a test-only dependency; the package's non-test
+    # code, which is what ships, stays in govulncheck's graph.
     baseline="$(sort <<'BLIND'
+    internal/gql/parser
     internal/resolver
     BLIND
     )"
