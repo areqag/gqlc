@@ -120,7 +120,9 @@ func (p *parser) next() token {
 }
 
 // consume consumes the current token and returns it, whatever it is, but never
-// end of input. Only next, openBracket and closeBracket call it.
+// end of input. Only next, openBracket and closeBracket call it: the gate
+// refuses a call to it, or a write to buf, outside this file (bd
+// gqlc-ie2fj.2.17).
 func (p *parser) consume() token {
 	t := p.tok()
 	if t.kind == tokEOF {
@@ -179,8 +181,16 @@ func (p *parser) descend(t token) error {
 	return nil
 }
 
-// ascend gives back a level of nesting descend counted.
-func (p *parser) ascend() { p.depth-- }
+// ascend gives back a level of nesting descend counted. Giving back a level
+// nothing counted is a programming error, a production closing what it did not
+// open, and it panics: a depth below 0 would buy nesting past MaxDepth (bd
+// gqlc-ie2fj.2.17).
+func (p *parser) ascend() {
+	if p.depth <= 0 {
+		panic(fmt.Sprintf("parser: ascend at depth %d at %s: a production gave back a level it did not count", p.depth, p.pos()))
+	}
+	p.depth--
+}
 
 // pathRun counts the separators of one path for MaxPathLength. A path
 // production, such as <absolute directory path>, starts one with newPathRun and

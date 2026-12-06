@@ -3,6 +3,7 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -51,16 +52,26 @@ func TestCursorAcceptAndExpect(t *testing.T) {
 	mustErrorText(t, err, `1:15: syntax error: found end of input, expected A`)
 }
 
+// bracketOpeners and bracketClosers are ISO's bracket tokens, written out
+// here so that bracketTokens is pinned by content: a token dropped from the map
+// goes red in TestNextRefusesBrackets rather than passing over one row fewer
+// (bd gqlc-ie2fj.2.17).
+var (
+	bracketOpeners = []string{"(", "[", "{", "-[", "~[", "<-[", "<~[", "-/", "~/", "<-/", "<~/"}
+	bracketClosers = []string{")", "]", "}", "]-", "]~", "]->", "]~>", "/-", "/~", "/->", "/~>"}
+)
+
 // TestNextRefusesBrackets holds that a bracket is consumed only through
 // openBracket or closeBracket (bd gqlc-ie2fj.2.15): next, and so expectSymbol
 // and acceptSymbol, refuse every bracket token, whatever the lookahead that
-// led there; and < > stay consumable, as comparison operators.
+// led there; and < > / . stay consumable, as operators.
 func TestNextRefusesBrackets(t *testing.T) {
-	openers := map[string]bool{
-		"(": true, "[": true, "{": true, "-[": true, "~[": true, "<-[": true, "<~[": true,
-		"-/": true, "~/": true, "<-/": true, "<~/": true,
+	mustSameElements(t, slices.Concat(bracketOpeners, bracketClosers), slices.Collect(maps.Keys(bracketTokens)), "bracketTokens")
+	openers := map[string]bool{}
+	for _, sym := range bracketOpeners {
+		openers[sym] = true
 	}
-	for sym := range bracketTokens {
+	for _, sym := range slices.Concat(bracketOpeners, bracketClosers) {
 		mustContain(t, symbols, sym, "a bracket the lexer never produces")
 		for name, consume := range map[string]func(p *parser){
 			"next":         func(p *parser) { p.next() },
@@ -82,10 +93,25 @@ func TestNextRefusesBrackets(t *testing.T) {
 		}
 		mustTrue(t, p.atEOF(), "%q consumed", sym)
 	}
-	for _, sym := range []string{"<", ">", "<=", "<>", "/", "-", "~", ","} {
+	for _, sym := range []string{"<", ">", "<=", "<>", "/", ".", "-", "~", ","} {
 		p := mustParser(t, sym)
 		mustEqual(t, sym, p.next().text, "next consumes %q", sym)
 	}
+}
+
+// TestAscendRefusesUnderflow holds the depth to a floor of 0 (bd
+// gqlc-ie2fj.2.17): giving back a level nothing counted is a programming error,
+// a production closing what it did not open, and would buy nesting past
+// MaxDepth. It panics, at ascend and so at closeBracket.
+func TestAscendRefusesUnderflow(t *testing.T) {
+	p := mustParser(t, ")")
+	mustPanic(t, func() { p.ascend() }, "ascend at depth 0")
+	mustEqual(t, 0, p.depth, "the refused ascend changed nothing")
+	mustPanic(t, func() { mustNoError(t, p.closeBracket(")")) }, "closeBracket at depth 0")
+	p = mustParser(t, "( )")
+	mustNoError(t, p.openBracket("("))
+	mustNoError(t, p.closeBracket(")"))
+	mustEqual(t, 0, p.depth)
 }
 
 func TestUnexpectedAhead(t *testing.T) {

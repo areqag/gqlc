@@ -82,7 +82,10 @@
 // the arc and simplified-path delimiters (-[ ]-> -/ /-> and the rest,
 // bracketTokens) are consumed by openBracket and closeBracket alone, and every
 // one counts towards MaxDepth, however the production found it (bd
-// gqlc-ie2fj.2.15). It cannot do that for < and >, which are comparison
+// gqlc-ie2fj.2.15). Under next sits consume, which takes any token; the gate
+// refuses a call to it, or a write to the token buffer, outside parser.go. And
+// ascend panics rather than take the depth below 0, which would buy nesting
+// past MaxDepth (bd gqlc-ie2fj.2.17). It cannot do that for < and >, which are comparison
 // operators as often as brackets: a production that takes one as a bracket,
 // such as the angle brackets of a list type, counts it with descend and
 // ascend, and nothing at run time holds it to that. A lint in the gate gives

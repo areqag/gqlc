@@ -224,8 +224,10 @@ var bracketSymbols = func() map[string]bool {
 // openBracket or closeBracket: expectSymbol or acceptSymbol given a bracket,
 // or a symbol that is not a literal, which could be one; or a function that
 // tests for a bracket with atSymbol, peekSymbol or isSymbol and consumes with
-// next, but never opens, closes or descends. Each function literal is its own
-// scope, so two rules registered in one init are judged apart.
+// next, but never opens, closes or descends; or a call to consume, or a write
+// to the token buffer p.buf, either of which takes a token past next's refusal
+// (bd gqlc-ie2fj.2.17). Each function literal is its own scope, so two rules
+// registered in one init are judged apart.
 //
 // It is an early warning, not the guarantee: next refuses the bracket tokens
 // at run time. The lint finds the forms above as written, and misses a test
@@ -243,16 +245,33 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 		return
 	}
 	tests, consumes, counts := false, false, false
+	called := map[goast.Expr]bool{}
 	goast.Inspect(body, func(n goast.Node) bool {
-		if lit, ok := n.(*goast.FuncLit); ok {
-			s.bracketScope(fset, name+" (function literal)", lit.Pos(), lit.Body)
+		switch n := n.(type) {
+		case *goast.FuncLit:
+			s.bracketScope(fset, name+" (function literal)", n.Pos(), n.Body)
 			return false
+		case *goast.SelectorExpr:
+			if n.Sel.Name == "consume" && !called[n] {
+				s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s names consume, which only parser.go's next, openBracket and closeBracket may call", fset.Position(n.Pos()), name))
+			}
+			return true
+		case *goast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if writesBuf(lhs) {
+					s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s writes the token buffer p.buf, which only parser.go's cursor may", fset.Position(lhs.Pos()), name))
+				}
+			}
+			return true
 		}
 		call, ok := n.(*goast.CallExpr)
 		if !ok {
 			return true
 		}
 		switch callee := calleeName(call); callee {
+		case "consume":
+			called[call.Fun] = true
+			s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s calls consume, which takes any token, a bracket too, past MaxDepth; only parser.go's next, openBracket and closeBracket may", fset.Position(call.Pos()), name))
 		case "expectSymbol", "acceptSymbol":
 			if len(call.Args) > 0 {
 				s.rawSymbol(fset, call, callee)
@@ -273,6 +292,25 @@ func (s *sourceFacts) bracketScope(fset *gotoken.FileSet, name string, pos gotok
 	})
 	if tests && consumes && !counts {
 		s.rawBrackets = append(s.rawBrackets, fmt.Sprintf("%s: %s tests for a bracket and consumes with next, but never calls openBracket or closeBracket", fset.Position(pos), name))
+	}
+}
+
+// writesBuf reports whether the assignment target e is the token buffer, or an
+// element or slice of it: p.buf, p.buf[i], p.buf[i:].
+func writesBuf(e goast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *goast.ParenExpr:
+			e = x.X
+		case *goast.IndexExpr:
+			e = x.X
+		case *goast.SliceExpr:
+			e = x.X
+		case *goast.SelectorExpr:
+			return x.Sel.Name == "buf"
+		default:
+			return false
+		}
 	}
 }
 
@@ -834,6 +872,11 @@ func TestSourceFactsBrackets(t *testing.T) {
 		`func init() { f(func(p *parser) bool { return p.atSymbol("(") }, func(p *parser) { p.next() }) }`:                  "",
 		`func init() { f(func(p *parser) { if p.atSymbol("<") { p.next() } }); g(func(p *parser) { p.openBracket("{") }) }`: "init (function literal) tests for a bracket",
 		`func (p *parser) parseA() { if p.atSymbol("/->") { p.next() } }`:                                                   "parseA tests for a bracket",
+		`func (p *parser) parseA() { p.consume() }`:                                                                         "parseA calls consume",
+		`func (p *parser) parseA() { f := p.consume; f() }`:                                                                 "parseA names consume",
+		`func (p *parser) parseA() { p.buf = p.buf[1:] }`:                                                                   "parseA writes the token buffer",
+		`func (p *parser) parseA() { p.buf[0] = token{} }`:                                                                  "parseA writes the token buffer",
+		`func (p *parser) parseA() { n := len(p.buf); _ = n }`:                                                              "",
 	} {
 		got := read("a.go", body)
 		if want == "" {
@@ -844,6 +887,7 @@ func TestSourceFactsBrackets(t *testing.T) {
 		mustContain(t, got[0], want, "%s", body)
 	}
 	mustEmpty(t, read("parser.go", `func (p *parser) openBracket(sym string) { p.expectSymbol(sym) }`), "parser.go defines the helpers")
+	mustEmpty(t, read("parser.go", `func (p *parser) next() token { p.buf = p.buf[1:]; return p.consume() }`), "parser.go owns the cursor")
 }
 
 // TestRegistrationsRecordTheirFile holds registerReadings and registerLexical
