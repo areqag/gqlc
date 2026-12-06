@@ -413,6 +413,8 @@ func TestParsePathValueExpression(t *testing.T) {
 			      Name: "q"
 			      Form: regular
 		`},
+		{name: "a sum is not one", src: "p + q", err: `1:6: syntax error: found end of input`},
+		{name: "a value function is not a path value primary", src: "TRIM(l, 1)", err: `1:11: syntax error: found end of input`},
 		{name: "not a comparison", src: "p = q", err: `1:3: syntax error: found "=", expected end of input`},
 	})
 	testProduction(t, (*parser).parsePathValueConcatenation, []productionCase{
@@ -428,8 +430,8 @@ func TestParsePathValueExpression(t *testing.T) {
 			      Name: "q"
 			      Form: regular
 		`},
-		{name: "a sum is not one", src: "p + q", err: `1:6: syntax error: found end of input`},
 		{name: "primary alone", src: "p", err: `1:2: syntax error: found end of input, expected "||"`},
+		{name: "a sum is not one", src: "p + q", err: `1:6: syntax error: found end of input`},
 	})
 	testProduction(t, (*parser).parsePathValueExpression1, []productionCase{
 		{name: "primary", src: "p.q", want: `
@@ -538,6 +540,7 @@ func TestParsePathValueConstructor(t *testing.T) {
 			    Name: "a"
 			    Form: regular
 		`},
+		{name: "a value function is not a value expression primary", src: "TRIM(l, 1)", err: `1:1: syntax error: found "TRIM", expected <value expression primary>`},
 	})
 	testProduction(t, (*parser).parsePathElementListStep, []productionCase{
 		{name: "step", src: ", e, b", want: `

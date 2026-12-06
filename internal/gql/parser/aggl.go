@@ -14,8 +14,9 @@ import (
 // constructors and <binding variable reference> as primaries, and <property
 // reference>'s . name as a postfix form, whose <property source> is
 // setPrimary. A production that is a value expression of one of the engine's
-// operand sets is the engine at that set: <list value expression> and <path
-// value expression> at setStringValueExpression, <numeric value expression>
+// operand sets is the engine at that set: <list value expression> at
+// setStringValueExpression, <path value expression> at
+// setPathValueExpression, <numeric value expression>
 // at setNumericValueExpression, <value expression primary> (and <path value
 // primary>, the reference value expressions) at setPrimary, <list primary> at
 // setNumericPrimary, and <value expression> at setValueExpression. The
@@ -301,17 +302,22 @@ func (p *parser) parseBindingVariableReference() (*ast.BindingVariableReference,
 	return &ast.BindingVariableReference{Pos: v.Pos, Variable: v}, nil
 }
 
+// setPathValueExpression is <path value expression>: a <path value
+// concatenation> or a <path value primary>, which is a <value expression
+// primary>. Unlike a <list primary>, it is never a value function.
+var setPathValueExpression = setPrimary | levels(bpConcatenation)
+
 // parsePathValueExpression parses a <path value expression>: path value
 // primaries joined by ||. Areas BNUM and VEXP call it.
 func (p *parser) parsePathValueExpression() (ast.ValueExpression, error) {
-	return p.expression(setStringValueExpression)
+	return p.expression(setPathValueExpression)
 }
 
 // parsePathValueConcatenation parses a <path value concatenation>: a path
 // value expression, ||, and a path value primary. It is a path value
 // expression whose last operator is ||.
 func (p *parser) parsePathValueConcatenation() (ast.ValueExpression, error) {
-	return p.concatenation()
+	return p.concatenation(setPathValueExpression)
 }
 
 // parsePathValueExpression1 parses a <path value expression 1>, which is a
@@ -327,10 +333,11 @@ func (p *parser) parsePathValuePrimary() (ast.ValueExpression, error) {
 }
 
 // concatenation reads a <path value concatenation> or <list concatenation>:
-// an expression in the string value expression set, built at the level of ||.
+// an expression in s, the path or list value expression set, built at the
+// level of ||.
 // A primary, a parenthesized concatenation among them, is not one.
-func (p *parser) concatenation() (ast.ValueExpression, error) {
-	e, level, err := p.expressionAt(setStringValueExpression)
+func (p *parser) concatenation(s operandSet) (ast.ValueExpression, error) {
+	e, level, err := p.expressionAt(s)
 	if err != nil {
 		return nil, err
 	}
@@ -429,7 +436,7 @@ func (p *parser) parseListValueExpression() (ast.ValueExpression, error) {
 // expression, ||, and a list primary. It is a list value expression whose last
 // operator is ||.
 func (p *parser) parseListConcatenation() (ast.ValueExpression, error) {
-	return p.concatenation()
+	return p.concatenation(setStringValueExpression)
 }
 
 // parseListValueExpression1 parses a <list value expression 1>, which is a
