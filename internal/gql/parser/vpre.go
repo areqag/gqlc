@@ -481,12 +481,12 @@ func (p *parser) parseDecimalExactNumericType() (*ast.DecimalExactNumericType, e
 	}
 	t := p.next()
 	n := &ast.DecimalExactNumericType{Pos: t.pos, Name: asciiUpper(t.text)}
-	if !p.atSymbol("(") {
-		return n, nil
-	}
 	var err error
-	if n.Precision, n.Scale, err = p.precisionAndScale(); err != nil {
+	if n.Precision, n.Scale, err = p.optionalPrecisionAndScale(); err != nil {
 		return nil, err
+	}
+	if n.Precision == nil {
+		return n, nil // no <not null> without a precision
 	}
 	if n.NotNull, err = p.optionalNotNull(); err != nil {
 		return nil, err
@@ -512,9 +512,12 @@ func (p *parser) optionalPrecision() (*ast.Precision, error) {
 	return prec, nil
 }
 
-// precisionAndScale reads <left paren> <precision> [ <comma> <scale> ] <right
-// paren>.
-func (p *parser) precisionAndScale() (*ast.Precision, *ast.Scale, error) {
+// optionalPrecisionAndScale reads [ <left paren> <precision> [ <comma> <scale>
+// ] <right paren> ], and returns a nil precision when there is none.
+func (p *parser) optionalPrecisionAndScale() (*ast.Precision, *ast.Scale, error) {
+	if !p.atSymbol("(") {
+		return nil, nil, nil
+	}
 	if err := p.openBracket("("); err != nil {
 		return nil, nil, err
 	}
@@ -561,10 +564,8 @@ func (p *parser) parseApproximateNumericType() (*ast.ApproximateNumericType, err
 		n.Name = asciiUpper(p.next().text)
 	case p.atKeyword("FLOAT"):
 		n.Name = asciiUpper(p.next().text)
-		if p.atSymbol("(") {
-			if n.Precision, n.Scale, err = p.precisionAndScale(); err != nil {
-				return nil, err
-			}
+		if n.Precision, n.Scale, err = p.optionalPrecisionAndScale(); err != nil {
+			return nil, err
 		}
 	case p.atKeyword("DOUBLE"):
 		p.next()
