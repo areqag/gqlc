@@ -562,7 +562,9 @@ func (p *parser) parentSplit(reading *parentReading, n, pairs int, absolute bool
 // longerParent reports whether the longer parent may be taken when the schema
 // name it would end with is followed, n tokens ahead, by a name: whether
 // nameThen accepts the caller's name, which stands past the <object name>s and
-// periods that open at n (objectNames).
+// periods that open at n (objectNames). It looks past no more pairs than
+// MaxPathLength allows, since the parse refuses a longer run at the bound
+// (TestCreateGraphParentReadsNoFurtherThanTheBound).
 func (r *parentReading) longerParent(p *parser, n int) bool {
 	if r.nameThen == nil {
 		return true

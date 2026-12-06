@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -1190,5 +1191,44 @@ func TestPrimitiveAhead(t *testing.T) {
 		mustNoError(t, err, "%q", c.src)
 		mustEqual(t, c.want, got, "%q", c.src)
 		mustEqual(t, 1, p.pos().Column, "%q: primitiveAhead consumes nothing", c.src)
+	}
+}
+
+// TestCreateGraphParentReadsNoFurtherThanTheBound pins longerParent's bound on
+// the <object name> and period pairs it looks past (bd gqlc-ie2fj.2.26). The
+// parse refuses a parent of more than MaxPathLength separators at the bound,
+// so looking further would only lex and buffer input it never reads: with the
+// bound gone the lexer reads all 100 KB here, with it 84 bytes.
+func TestCreateGraphParentReadsNoFurtherThanTheBound(t *testing.T) {
+	src := "CREATE GRAPH /s " + strings.Repeat("o.", 50_000) + "g gt"
+	p, err := newParser([]byte(src), nil)
+	mustNoError(t, err)
+	_, err = p.parseCreateGraphStatement()
+	err = p.finish(err)
+	mustErrorIs(t, err, ErrPathTooLong)
+	mustEqual(t, `1:80: syntax error: path has too many segments: found "."`, err.Error())
+	mustTrue(t, p.lx.off < 4<<10, "the lexer read %d bytes of %d", p.lx.off, len(src))
+}
+
+// TestGraphNameThenTypeMatchesCreatedGraphType holds CREATE GRAPH's parent
+// split to the type parser (bd gqlc-ie2fj.2.26): graphNameThenTypeAhead must
+// accept a type after the graph's name exactly where createdGraphType reads
+// one, since both decide from createdGraphTypeAhead.
+func TestGraphNameThenTypeMatchesCreatedGraphType(t *testing.T) {
+	for _, typ := range []string{
+		"ANY", "ANY GRAPH", "ANY PROPERTY GRAPH", "::ANY", "TYPED ANY",
+		"LIKE g", ":: LIKE g", "TYPED LIKE g",
+		"gt", "::gt", "TYPED gt", "/s/gt", ":: /s/gt", "../s/gt", "$$gt", "HOME_SCHEMA/gt", "CURRENT_SCHEMA/gt", "s.gt",
+		"{(:A)}", "GRAPH {(:A)}", "PROPERTY GRAPH {(:A)}", ":: {(:A)}", "TYPED GRAPH {(:A)}",
+		"", "1", ":: 1", "TYPED", "AS COPY OF g", "::", "TYPED TYPED gt",
+	} {
+		p, err := newParser([]byte("g "+typ), nil)
+		mustNoError(t, err)
+		ahead := p.graphNameThenTypeAhead(0)
+		q, err := newParser([]byte(typ), nil)
+		mustNoError(t, err)
+		_, _, err = q.createdGraphType()
+		reads := q.finish(err) == nil && q.atEOF()
+		mustEqual(t, reads, ahead, "%q", typ)
 	}
 }
