@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/chibidi-io/gqlc/internal/gql/ast"
@@ -111,6 +110,26 @@ func TestSchemaReference(t *testing.T) {
 			name: "path too long", src: "/a/b/s", opts: []Option{MaxPathLength(2)},
 			err: `1:5: syntax error: path has too many segments: found "/"`,
 		},
+		// A double period counts as a separator, as each solidus does.
+		{
+			name: "relative path too long", src: "../../s", opts: []Option{MaxPathLength(2)},
+			err: `1:4: syntax error: path has too many segments: found ".."`,
+		},
+		{name: "path at the bound", src: "/a/b/s", opts: []Option{MaxPathLength(3)}, want: `
+			AbsoluteCatalogSchemaReference @1:1
+			  Directory: AbsoluteDirectoryPath @1:1
+			    Path: SimpleDirectoryPath @1:2
+			      Directories: [2]
+			        [0] Identifier @1:2
+			          Name: "a"
+			          Form: regular
+			        [1] Identifier @1:4
+			          Name: "b"
+			          Form: regular
+			  Schema: Identifier @1:6
+			    Name: "s"
+			    Form: regular
+		`},
 	})
 }
 
@@ -562,6 +581,25 @@ func TestCatalogObjectParentReference(t *testing.T) {
 			name: "path too long", src: "/a/b/s/g", opts: []Option{MaxPathLength(3)},
 			err: `1:7: syntax error: path has too many segments: found "/"`,
 		},
+		// The parent reference is one path: the periods after its object names
+		// count with its solidi.
+		{
+			name: "objects make the path too long", src: "/a/s/o.p.g", opts: []Option{MaxPathLength(4)},
+			err: `1:9: syntax error: path has too many segments: found "."`,
+		},
+		// The period of a <predefined schema reference> is a name, not a
+		// separator.
+		{name: "period is not a separator", src: "./g", opts: []Option{MaxPathLength(1)}, want: `
+			parentAndName @1:1
+			  Parent: SchemaObjectParentReference @1:1
+			    Schema: RelativeCatalogSchemaReference @1:1
+			      Predefined: PredefinedSchemaReference @1:1
+			        Schema: .
+			    Solidus: true
+			  Name: Identifier @1:3
+			    Name: "g"
+			    Form: regular
+		`},
 	})
 }
 
@@ -689,7 +727,5 @@ func TestREFSyntaxErrors(t *testing.T) {
 	}
 	_, err = p.parseSchemaReference()
 	var se *SyntaxError
-	if !errors.As(err, &se) {
-		t.Fatalf("got %v, want a *SyntaxError", err)
-	}
+	mustErrorAs(t, err, &se)
 }

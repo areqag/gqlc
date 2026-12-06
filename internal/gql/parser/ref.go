@@ -24,8 +24,14 @@ import (
 // followed by whatever g is, the longer parent is taken: no lookahead this
 // production can make sees the caller's continuation.
 //
-// The path separators a reference consumes go through pathSeparator, so a
-// bound on path length can be counted in one place.
+// # Path length
+//
+// A reference is one path for MaxPathLength, however many of this file's
+// productions it spans: the outermost starts a pathRun and hands it down, and
+// every separator consumed, solidus, double period or the period after an
+// object name, goes through pathSeparator or acceptPathSeparator, which count
+// it. The <period> that is a <predefined schema reference> is a name, not a
+// separator, and does not count.
 
 // External object reference: ISO's body defers to the Syntax Rules, so what the
 // parser does there is gqlc's own reading (readings.go).
@@ -46,17 +52,17 @@ func init() {
 // parseSchemaReference parses a <schema reference>. Areas PROG and QRES call
 // it.
 func (p *parser) parseSchemaReference() (ast.SchemaReference, error) {
-	return p.schemaReference(false)
+	return p.schemaReference(p.newPathRun(), false)
 }
 
 // schemaReference parses a <schema reference>; when parent is set it is the
 // head of a <catalog object parent reference>, and ends where parentSplit says.
-func (p *parser) schemaReference(parent bool) (ast.SchemaReference, error) {
+func (p *parser) schemaReference(run *pathRun, parent bool) (ast.SchemaReference, error) {
 	switch {
 	case p.atSymbol("/"):
-		return widen[ast.SchemaReference](p.absoluteCatalogSchemaReference(parent))
+		return widen[ast.SchemaReference](p.absoluteCatalogSchemaReference(run, parent))
 	case p.atRelativeCatalogSchemaReference():
-		return widen[ast.SchemaReference](p.relativeCatalogSchemaReference(parent))
+		return widen[ast.SchemaReference](p.relativeCatalogSchemaReference(run, parent))
 	case p.tok().kind == tokSubstitutedParameter:
 		return widen[ast.SchemaReference](p.parseReferenceParameterSpecification())
 	default:
@@ -85,10 +91,10 @@ func (p *parser) atPredefinedSchemaReference() bool {
 // parseAbsoluteCatalogSchemaReference parses an <absolute catalog schema
 // reference>.
 func (p *parser) parseAbsoluteCatalogSchemaReference() (*ast.AbsoluteCatalogSchemaReference, error) {
-	return p.absoluteCatalogSchemaReference(false)
+	return p.absoluteCatalogSchemaReference(p.newPathRun(), false)
 }
 
-func (p *parser) absoluteCatalogSchemaReference(parent bool) (*ast.AbsoluteCatalogSchemaReference, error) {
+func (p *parser) absoluteCatalogSchemaReference(run *pathRun, parent bool) (*ast.AbsoluteCatalogSchemaReference, error) {
 	t := p.tok()
 	if !isSymbol(t, "/") {
 		return nil, p.unexpected(production("absolute catalog schema reference"))
@@ -99,10 +105,12 @@ func (p *parser) absoluteCatalogSchemaReference(parent bool) (*ast.AbsoluteCatal
 		dirs, root = p.parentSplit(1, pairs, true)
 	}
 	if root {
-		p.acceptPathSeparator("/")
+		if _, err := p.pathSeparator(run, "/"); err != nil {
+			return nil, err
+		}
 		return &ast.AbsoluteCatalogSchemaReference{Pos: t.pos}, nil
 	}
-	dir, err := p.absoluteDirectoryPath(dirs)
+	dir, err := p.absoluteDirectoryPath(run, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -116,10 +124,10 @@ func (p *parser) absoluteCatalogSchemaReference(parent bool) (*ast.AbsoluteCatal
 // parseRelativeCatalogSchemaReference parses a <relative catalog schema
 // reference>.
 func (p *parser) parseRelativeCatalogSchemaReference() (*ast.RelativeCatalogSchemaReference, error) {
-	return p.relativeCatalogSchemaReference(false)
+	return p.relativeCatalogSchemaReference(p.newPathRun(), false)
 }
 
-func (p *parser) relativeCatalogSchemaReference(parent bool) (*ast.RelativeCatalogSchemaReference, error) {
+func (p *parser) relativeCatalogSchemaReference(run *pathRun, parent bool) (*ast.RelativeCatalogSchemaReference, error) {
 	t := p.tok()
 	if p.atPredefinedSchemaReference() {
 		pre, err := p.parsePredefinedSchemaReference()
@@ -140,7 +148,7 @@ func (p *parser) relativeCatalogSchemaReference(parent bool) (*ast.RelativeCatal
 			dirs, _ = p.parentSplit(n, dirs, false)
 		}
 	}
-	dir, err := p.relativeDirectoryPath(dirs)
+	dir, err := p.relativeDirectoryPath(run, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -172,36 +180,34 @@ func (p *parser) parsePredefinedSchemaReference() (*ast.PredefinedSchemaReferenc
 // parseAbsoluteDirectoryPath parses an <absolute directory path>. Area CAT
 // calls it.
 func (p *parser) parseAbsoluteDirectoryPath() (*ast.AbsoluteDirectoryPath, error) {
-	return p.absoluteDirectoryPath(-1)
+	return p.absoluteDirectoryPath(p.newPathRun(), -1)
 }
 
 // absoluteDirectoryPath parses an <absolute directory path> whose simple
 // directory path takes at most limit directories, or every one there is when
 // limit is negative.
-func (p *parser) absoluteDirectoryPath(limit int) (*ast.AbsoluteDirectoryPath, error) {
-	t, err := p.pathSeparator("/")
+func (p *parser) absoluteDirectoryPath(run *pathRun, limit int) (*ast.AbsoluteDirectoryPath, error) {
+	t, err := p.pathSeparator(run, "/")
 	if err != nil {
 		return nil, err
 	}
 	dir := &ast.AbsoluteDirectoryPath{Pos: t.pos}
-	if limit != 0 && p.directoryPairsAhead(0) > 0 {
-		if dir.Path, err = p.simpleDirectoryPath(limit); err != nil {
-			return nil, err
-		}
+	if dir.Path, err = p.optionalSimpleDirectoryPath(run, limit); err != nil {
+		return nil, err
 	}
 	return dir, nil
 }
 
 // parseRelativeDirectoryPath parses a <relative directory path>.
 func (p *parser) parseRelativeDirectoryPath() (*ast.RelativeDirectoryPath, error) {
-	return p.relativeDirectoryPath(-1)
+	return p.relativeDirectoryPath(p.newPathRun(), -1)
 }
 
 // relativeDirectoryPath parses a <relative directory path> whose simple
 // directory path takes at most limit directories, or every one there is when
 // limit is negative.
-func (p *parser) relativeDirectoryPath(limit int) (*ast.RelativeDirectoryPath, error) {
-	t, err := p.pathSeparator("..")
+func (p *parser) relativeDirectoryPath(run *pathRun, limit int) (*ast.RelativeDirectoryPath, error) {
+	t, err := p.pathSeparator(run, "..")
 	if err != nil {
 		return nil, err
 	}
@@ -210,37 +216,56 @@ func (p *parser) relativeDirectoryPath(limit int) (*ast.RelativeDirectoryPath, e
 		return dir, nil
 	}
 	for p.atSymbol("/") && p.peekSymbol(1, "..") {
-		p.acceptPathSeparator("/")
-		p.acceptPathSeparator("..")
-		dir.Parents++
-	}
-	if _, err := p.pathSeparator("/"); err != nil {
-		return nil, err
-	}
-	if limit != 0 && p.directoryPairsAhead(0) > 0 {
-		if dir.Path, err = p.simpleDirectoryPath(limit); err != nil {
+		if err := p.parentStep(run); err != nil {
 			return nil, err
 		}
+		dir.Parents++
+	}
+	if _, err := p.pathSeparator(run, "/"); err != nil {
+		return nil, err
+	}
+	if dir.Path, err = p.optionalSimpleDirectoryPath(run, limit); err != nil {
+		return nil, err
 	}
 	return dir, nil
 }
 
+// parentStep consumes a solidus and the double period after it, one more
+// parent in a <relative directory path>.
+func (p *parser) parentStep(run *pathRun) error {
+	if _, err := p.pathSeparator(run, "/"); err != nil {
+		return err
+	}
+	_, err := p.pathSeparator(run, "..")
+	return err
+}
+
+// optionalSimpleDirectoryPath parses the <simple directory path> that may end
+// a directory path, of at most limit directories, or of every one there is when
+// limit is negative. It returns nil when limit is 0 or no directory follows.
+func (p *parser) optionalSimpleDirectoryPath(run *pathRun, limit int) (*ast.SimpleDirectoryPath, error) {
+	if limit == 0 || p.directoryPairsAhead(0) == 0 {
+		return nil, nil
+	}
+	return p.simpleDirectoryPath(run, limit)
+}
+
 // parseSimpleDirectoryPath parses a <simple directory path>.
 func (p *parser) parseSimpleDirectoryPath() (*ast.SimpleDirectoryPath, error) {
-	return p.simpleDirectoryPath(-1)
+	return p.simpleDirectoryPath(p.newPathRun(), -1)
 }
 
 // simpleDirectoryPath parses a <simple directory path> of at most limit
 // directories, or of every one there is when limit is negative. It always
 // reads one.
-func (p *parser) simpleDirectoryPath(limit int) (*ast.SimpleDirectoryPath, error) {
+func (p *parser) simpleDirectoryPath(run *pathRun, limit int) (*ast.SimpleDirectoryPath, error) {
 	path := &ast.SimpleDirectoryPath{Pos: p.pos()}
 	for {
 		name, err := p.parseDirectoryName()
 		if err != nil {
 			return nil, err
 		}
-		if _, err := p.pathSeparator("/"); err != nil {
+		if _, err := p.pathSeparator(run, "/"); err != nil {
 			return nil, err
 		}
 		path.Directories = append(path.Directories, name)
@@ -255,20 +280,23 @@ func (p *parser) simpleDirectoryPath(limit int) (*ast.SimpleDirectoryPath, error
 // this file). Areas CAT and STMT call it, after atCatalogObjectParentReference.
 func (p *parser) parseCatalogObjectParentReference() (ast.CatalogObjectParentReference, error) {
 	t := p.tok()
+	run := p.newPathRun()
 	if p.atSchemaReference() {
-		schema, err := p.schemaReference(true)
+		schema, err := p.schemaReference(run, true)
 		if err != nil {
 			return nil, err
 		}
 		ref := &ast.SchemaObjectParentReference{Pos: t.pos, Schema: schema}
-		ref.Solidus = p.acceptPathSeparator("/")
-		if ref.Objects, err = p.objectNames(); err != nil {
+		if ref.Solidus, err = p.acceptPathSeparator(run, "/"); err != nil {
+			return nil, err
+		}
+		if ref.Objects, err = p.objectNames(run); err != nil {
 			return nil, err
 		}
 		return ref, nil
 	}
 	if p.atIdentifier() && p.peekSymbol(1, ".") {
-		objects, err := p.objectNames()
+		objects, err := p.objectNames(run)
 		if err != nil {
 			return nil, err
 		}
@@ -286,14 +314,16 @@ func (p *parser) atCatalogObjectParentReference() bool {
 
 // objectNames reads the <object name>s of a <catalog object parent reference>,
 // each followed by a period, for as long as there are any.
-func (p *parser) objectNames() ([]*ast.Identifier, error) {
+func (p *parser) objectNames(run *pathRun) ([]*ast.Identifier, error) {
 	var names []*ast.Identifier
 	for p.atIdentifier() && p.peekSymbol(1, ".") {
 		name, err := p.parseObjectName()
 		if err != nil {
 			return nil, err
 		}
-		p.acceptPathSeparator(".")
+		if _, err := p.pathSeparator(run, "."); err != nil {
+			return nil, err
+		}
 		names = append(names, name)
 	}
 	return names, nil
@@ -348,27 +378,26 @@ func (p *parser) parseExternalObjectReference() (*ast.ExternalObjectReference, e
 }
 
 // pathSeparator consumes the path separator sym, a solidus, a period or a
-// double period, or fails with a *SyntaxError that expects it.
-func (p *parser) pathSeparator(sym string) (token, error) {
+// double period, and counts it towards run's length. It fails with a
+// *SyntaxError that expects sym when the current token is not sym, and with
+// ErrPathTooLong at the separator when the path grows too long.
+func (p *parser) pathSeparator(run *pathRun, sym string) (token, error) {
 	if !p.atSymbol(sym) {
 		return token{}, p.unexpected(quoteSymbol(sym))
 	}
-	return p.consumePathSeparator(), nil
+	t := p.next()
+	return t, run.separator(t)
 }
 
 // acceptPathSeparator consumes the current token if it is the path separator
-// sym, and reports whether it did.
-func (p *parser) acceptPathSeparator(sym string) bool {
+// sym, counting it as pathSeparator does, and reports whether it did.
+func (p *parser) acceptPathSeparator(run *pathRun, sym string) (bool, error) {
 	if !p.atSymbol(sym) {
-		return false
+		return false, nil
 	}
-	p.consumePathSeparator()
-	return true
+	_, err := p.pathSeparator(run, sym)
+	return err == nil, err
 }
-
-// consumePathSeparator consumes the current token, which is a path separator.
-// Every separator area REF reads is consumed here.
-func (p *parser) consumePathSeparator() token { return p.next() }
 
 // identifierAhead reports whether the token n places ahead is an <identifier>.
 func (p *parser) identifierAhead(n int) bool {
