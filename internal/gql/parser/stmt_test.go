@@ -182,6 +182,21 @@ func TestParseCopyOfGraphType(t *testing.T) {
 	testProduction(t, (*parser).parseCopyOfGraphType, []productionCase{
 		{name: "no copy", src: "OF g", err: `1:1: syntax error: found "OF", expected COPY`},
 		{name: "no of", src: "COPY g", err: `1:6: syntax error: found "g", expected OF`},
+		// The else-branch: what cannot open a graph type reference goes to
+		// <external object reference>, which area REF reads as having no
+		// syntax, so it refuses (bd gqlc-ie2fj.2.9).
+		{
+			name: "external object reference", src: "COPY OF 'http://example.com/t'",
+			err: `1:9: syntax error: found "'http://example.com/t'", expected <external object reference>`,
+		},
+		{name: "graph type reference", src: "COPY OF $$p", want: `
+			CopyOfGraphType @1:1
+			  Reference: ReferenceParameterSpecification @1:9
+			    Parameter: SubstitutedParameterReference @1:9
+			      Name: Identifier @1:11
+			        Name: "p"
+			        Form: extended
+		`},
 	})
 }
 
